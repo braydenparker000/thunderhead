@@ -241,8 +241,9 @@ export function createGrade(gl) {
      * @param {{ width: number, height: number }} size @param {string} from @param {string} to @param {number} share
      *   how far one has come from the one place to the other @param {number} late @param {{ all: number, live: number[] }} stir
      *   the candles' flicker @param {ArrayLike<number>} view
+     * @param {number} [grain] how much, if not as ever
      */
-    frame({ width, height }, from, to, share, late, stir, view) {
+    frame({ width, height }, from, to, share, late, stir, view, grain = GRAIN) {
       const [a, b] = [PRINTS[from] ?? PRINTS.desk, PRINTS[to] ?? PRINTS.desk];
       const [stops, own, corners] = a.map((v, i) => lerp(v, b[i], share));
       const e = 2 ** ((stops + LATE.stops * late) / 2.2);
@@ -252,7 +253,7 @@ export function createGrade(gl) {
         was = look;
         seed = (seed * 7.31 + 13.7) % 211;
       }
-      told.set([e * (1 + 0.05 * balance), e, e * (1 - 0.1 * balance), corners, 2 / width, 2 / height, seed, GRAIN]);
+      told.set([e * (1 + 0.05 * balance), e, e * (1 - 0.1 * balance), corners, 2 / width, 2 / height, seed, grain]);
       told.set([dusk(late), MOON, stir.all, 0, ...stir.live], 8);
       gl.bindBuffer(gl.UNIFORM_BUFFER, ubo);
       gl.bufferSubData(gl.UNIFORM_BUFFER, 0, told);

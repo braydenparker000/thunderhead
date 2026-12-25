@@ -86,34 +86,98 @@ export function picture(gl, src, { repeat = false, mips = false, aniso = 1 } = {
   const t = texture(gl);
   plainUnpack(gl);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  if (mips) gl.generateMipmap(gl.TEXTURE_2D);
+  read(gl, { repeat, mips, aniso });
+  return t;
+}
+/** How the texture now bound is read. @param {WebGL2RenderingContext} gl
+ * @param {{ repeat?: boolean, mips?: boolean, aniso?: number }} o */
+function read(gl, { repeat = false, mips = false, aniso = 1 }) {
   if (repeat) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
   }
-  if (mips) {
-    gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    const ext = aniso > 1 ? gl.getExtension('EXT_texture_filter_anisotropic') : null;
-    if (ext)
-      gl.texParameterf(
-        gl.TEXTURE_2D,
-        ext.TEXTURE_MAX_ANISOTROPY_EXT,
-        Math.min(aniso, gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)),
-      );
+  if (!mips) return;
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  const ext = aniso > 1 ? gl.getExtension('EXT_texture_filter_anisotropic') : null;
+  if (ext)
+    gl.texParameterf(
+      gl.TEXTURE_2D,
+      ext.TEXTURE_MAX_ANISOTROPY_EXT,
+      Math.min(aniso, gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)),
+    );
+}
+
+// --- pictures as the graphics card itself reads them (ASTC): a quarter to a ninth of the memory and nothing to decode; made
+// beforehand (thunderhead-spaces worlds/py/astc.py), in packs of their own (`<name>-a.bin`), for the phones that have it
+
+/** Whether this phone reads them. @param {WebGL2RenderingContext} gl */
+export const presses = (gl) =>
+  Boolean(gl.getExtension('WEBGL_compressed_texture_astc')?.getSupportedProfiles().includes('ldr'));
+/** A picture's shape in its pack: width, height, a block's side, how many sizes; and for a piece of another picture where on
+ * it it goes (dots, from the foot). @typedef {number[]} Shape */
+/** A file of a pack. @typedef {Blob & { shape?: Shape }} Packed */
+/** @param {WebGL2RenderingContext} gl @param {number} b */
+const formatOf = (gl, b) => /** @type {any} */ (gl.getExtension('WEBGL_compressed_texture_astc'))[`COMPRESSED_RGBA_ASTC_${b}x${b}_KHR`];
+/** Room for such a picture, empty. @param {WebGL2RenderingContext} gl @param {Shape} shape */
+export function pressed(gl, [w, h, b, levels]) {
+  const t = texture(gl);
+  gl.texStorage2D(gl.TEXTURE_2D, levels, formatOf(gl, b), w, h);
+  return t;
+}
+/** Sends rows of it up, from the one its blocks begin at (whole rows of blocks, or the last). @param {WebGL2RenderingContext} gl
+ * @param {WebGLTexture} t @param {Shape} shape @param {Uint8Array} blocks all of it @param {number} from @param {number} rows
+ * @param {number} [level] @param {number[]} [at] the corner of the piece, when it is one */
+export function press(gl, t, [w, h, b], blocks, from, rows, level = 0, [x, y] = [0, 0]) {
+  const line = Math.ceil(w / b) * 16;
+  const n = Math.min(rows, h - from);
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  const part = blocks.subarray((from / b) * line, (from / b + Math.ceil(n / b)) * line);
+  gl.compressedTexSubImage2D(gl.TEXTURE_2D, level, x, y + from, w, n, formatOf(gl, b), part);
+}
+/** What a picture has where a piece may be laid on it. @param {Uint8Array} blocks @param {Shape} shape the picture's
+ * @param {Shape} piece */
+export function under(blocks, [w], [pw, ph, b, , x, y]) {
+  const line = Math.ceil(w / b) * 16;
+  const own = Math.ceil(pw / b) * 16;
+  const got = new Uint8Array(own * Math.ceil(ph / b));
+  for (let i = 0, at = (y / b) * line + (x / b) * 16; i < got.length; i += own, at += line)
+    got.set(blocks.subarray(at, at + own), i);
+  return got;
+}
+/** A picture of a pack as a texture, whichever way it is kept there. @param {WebGL2RenderingContext} gl
+ * @param {Map<string, Packed>} files @param {string} name without its ending
+ * @param {{ repeat?: boolean, mips?: boolean, aniso?: number }} [o] */
+export async function kept(gl, files, name, o = {}) {
+  const f = files.get(`${name}.astc`);
+  if (!f?.shape) {
+    const b = await decode(/** @type {Blob} */ (files.get(`${name}.webp`)));
+    const t = picture(gl, b, o);
+    b.close();
+    return t;
   }
+  const all = new Uint8Array(await f.arrayBuffer());
+  let [w, h, b, levels] = f.shape;
+  const t = pressed(gl, f.shape);
+  for (let k = 0, at = 0; k < levels; k++) {
+    press(gl, t, [w, h, b], all.subarray(at), 0, h, k);
+    at += Math.ceil(w / b) * Math.ceil(h / b) * 16;
+    [w, h] = [Math.max(1, w >> 1), Math.max(1, h >> 1)];
+  }
+  read(gl, { ...o, mips: levels > 1 });
   return t;
 }
 
 /** A pack of files (a length, a table of names, the files one after another), opened without copying any.
- * @param {Blob} pack @returns {Promise<Map<string, Blob>>} */
+ * @param {Blob} pack @returns {Promise<Map<string, Packed>>} */
 export async function unpack(pack) {
   const n = new DataView(await pack.slice(0, 4).arrayBuffer()).getUint32(0, true);
-  /** @type {[string, number][]} */
+  /** @type {[string, number, Shape?][]} */
   const table = JSON.parse(await pack.slice(4, 4 + n).text());
   const out = new Map();
   let at = 4 + n;
-  for (const [name, size] of table) {
-    out.set(name, pack.slice(at, at + size));
+  for (const [name, size, shape] of table) {
+    out.set(name, Object.assign(pack.slice(at, at + size), { shape }));
     at += size;
   }
   return out;

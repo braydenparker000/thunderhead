@@ -6,15 +6,18 @@
 // motion is not wanted) one place dissolves into the next. The app's own surfaces, the flames, the dust and the
 // clock's hands live over both. This module holds the camera, the hand's look around, and the frame.
 
-import { Around, axesOf, FACES } from './around.js';
-import { breath, decode, gunzip, picture, programs, quad, texture, unpack } from './gl.js';
+import { Around, axesOf, depthFor, FACES } from './around.js';
+import { breath, decode, gunzip, picture, presses, programs, quad, texture, unpack } from './gl.js';
 import { createGrade } from './grade.js';
+import { createKeep, KEEP } from './keep.js';
 import { clamp, DEG, ease, mat4, multiply, wrap } from './math.js';
 import { lateness, lights, moon, NEAREST } from './night.js';
+import { BEAT, createPace, goes, REST } from './pace.js';
 import { between, reroute } from './path.js';
 import { aim, INTO, PLACES, thingAt } from './places.js';
 import { createRoom } from './room.js';
 import * as S from './shaders.js';
+import { createSmooth, SHOW_FRAG, SHOW_VERT } from './smooth.js';
 import { blend, comeTo, gate, rest, setOff, stride, turned } from './stride.js';
 import { createSurfaces } from './surfaces.js';
 
@@ -29,13 +32,12 @@ const FAR = 6000;
 /** Dots per CSS px: standing still, as sharp as the phone's screen; gliding, what it can draw smoothly. */
 const SHARP = 2.625;
 const SMOOTH = { most: 2.1, first: 1.75, least: 1 };
-/** At rest: pictures a second, and, once nobody has touched the phone a while (ms), fewer; then the flames settle and
- * nothing is drawn at all until a finger comes, so a phone left lying open keeps cool. */
-const REST = { lively: 24, calm: 12, calmAfter: 15e3, stillAfter: 60e3 };
 /** How near one may look, and how long a finger rests on a thing before it opens (ms): the ring round it begins to
  * fill after the first moment. */
 const ZOOM = { least: 0.8, most: 3.4, page: 2.4 };
 const HOLD = { ring: 130, open: 640 };
+/** What only a walk needs of the graphics memory is let go of this long after the last touch (ms). */
+const LETGO = 9e3;
 
 /**
  * @param {{ canvas: HTMLCanvasElement, blob: (path: string) => Promise<Blob>, at?: { id: string, view?: string,
@@ -59,7 +61,7 @@ export async function createSpace({
   const gl = /** @type {WebGL2RenderingContext} */ (
     canvas.getContext('webgl2', {
       alpha: false,
-      antialias: true,
+      antialias: false, // a walk smooths its own edges (smooth.js); the finished pictures have none to smooth
       depth: true,
       stencil: false,
       powerPreference: 'high-performance',
@@ -73,24 +75,28 @@ export async function createSpace({
   let gone = false;
   const alive = () => !gone && !gl.isContextLost();
 
-  // --- the release's own table of contents, and the first place's pictures side by side ------------------------
+  // --- the release's own table of contents, then the first place's pictures ------------------------------------
   /** @type {Map<string, Around>} */
   const arounds = new Map();
   const packs = /** @type {Map<string, Promise<Blob>>} */ (new Map());
   const pack = (/** @type {string} */ id) => {
     let p = packs.get(id);
     if (!p) {
-      p = blob(`still/${id}.bin`);
+      p = blob(named(`still/${id}`));
       p.catch(() => {}).then(() => packs.delete(id));
       packs.set(id, p);
     }
     return p;
   };
   const first = PLACES[start.id] ? start.id : 'desk';
-  void pack(first).catch(() => {});
   const head = await unpack(await blob('room/look.bin'));
   /** @type {import('./room.js').Look} */
   const look = JSON.parse(new TextDecoder().decode(await gunzip(/** @type {Blob} */ (head.get('look.json.gz')))));
+  // a phone whose graphics card reads its own kind of picture (gl.js `presses`) has the packs made of those
+  const own = new Set(presses(gl) ? (look.pressed ?? []) : []);
+  /** A pack's file. @param {string} path */
+  const named = (path) => `${path}${own.has(path.slice(path.lastIndexOf('/') + 1)) ? '-a' : ''}.bin`;
+  void pack(first).catch(() => {});
   const [film, disc] = await Promise.all(
     ['film.webp', 'moon.webp'].map((n) => decode(/** @type {Blob} */ (head.get(n))).then((b) => picture(gl, b, { mips: n === 'moon.webp' }))),
   );
@@ -99,13 +105,17 @@ export async function createSpace({
   on('progress', 0.12);
   const q = quad(gl);
   const grade = createGrade(gl);
-  const [pic, out_, surf, leaf] = await programs(gl, [
+  const [pic, out_, surf, leaf, show, ...keeping] = await programs(gl, [
     [S.PICTURE_VERT, S.pictureFrag(false)],
     [S.PICTURE_VERT, S.pictureFrag(true)],
     [S.SURFACE_VERT, S.SURFACE_FRAG],
     [S.SURFACE_VERT, S.LEAF_FRAG],
+    [SHOW_VERT, SHOW_FRAG],
+    ...KEEP,
   ]);
   const pics = [pic, out_];
+  const smooth = createSmooth(gl, show, q);
+  const stay = createKeep(gl, keeping, q);
   const room = createRoom(gl, look, film, q);
   await room.begin();
   const surfaces = createSurfaces(gl, surf, leaf);
@@ -239,7 +249,8 @@ export async function createSpace({
 
   // --- the picture's size: as tall as the screen has been at this width, so a keyboard only covers it -----------
   const tall = new Map();
-  let smooth = Math.min(devicePixelRatio || 1, SMOOTH.first);
+  const most = devicePixelRatio || 1;
+  const pace = createPace({ first: Math.min(most, SMOOTH.first), least: Math.min(most, SMOOTH.least), most: Math.min(most, SMOOTH.most) });
   const host = /** @type {HTMLElement} */ (canvas.parentElement ?? canvas);
   /** What the canvas's own box is; asked for only when something may have changed it. */
   function measure() {
@@ -258,7 +269,7 @@ export async function createSpace({
       on('keys', keys);
     }
     cover_();
-    wake(400);
+    wake(60);
   }
   const covered = { keys: 0, bar: 0 };
   function cover_() {
@@ -284,11 +295,14 @@ export async function createSpace({
   const around = (id) => {
     let a = arounds.get(id);
     if (!a) {
-      a = new Around(gl, id, look.places[id], pack(id));
+      const p = PLACES[id];
+      // what one will face there comes first
+      const v = aimAt({ id, view: id === here.id ? here.view : trip?.to.id === id ? trip.to.view : p.first });
+      a = new Around(gl, id, look.places[id], pack(id), v, () => wake(60));
       a.letter(sealed);
       const mine = a;
       a.opened.then(
-        () => wake(1500),
+        () => wake(100),
         (e) => {
           if (arounds.get(id) === mine) {
             arounds.delete(id);
@@ -301,8 +315,9 @@ export async function createSpace({
     }
     return a;
   };
-  /** Lets go of every place's pictures but these. @param {string[]} ids */
-  const keep = (ids) => {
+  /** Lets go of every place's pictures but those one stands among, goes to, or may turn back to. */
+  const keep = () => {
+    const ids = [here.id, trip?.from.id, trip?.to.id, trip?.back?.id];
     for (const [id, a] of arounds)
       if (!ids.includes(id) && gonePlace?.around !== a) {
         arounds.delete(id);
@@ -315,6 +330,8 @@ export async function createSpace({
   let last = performance.now();
   let drawn = 0;
   let busy = 0;
+  /** something changed that the last picture does not show */
+  let stale = true;
   let paused = false;
   let quiet = false;
   let failed = false;
@@ -328,8 +345,10 @@ export async function createSpace({
     nap = 0;
     raf = requestAnimationFrame(frame);
   };
+  /** Draws again as soon as may be, and goes on for `ms` more. */
   const wake = (/** @type {number} */ ms = 0) => {
     busy = Math.max(busy, performance.now() + ms);
+    stale = true;
     if (raf || paused || gone) return;
     clearTimeout(nap);
     next();
@@ -340,25 +359,42 @@ export async function createSpace({
   /** how each place's still picture stands over the live room, 0 to 1 */
   let fade = 0;
   let shown = false;
-  const speed = { sum: 0, n: 0, last: 0 };
 
   /** @param {number} t */
   function frame(t) {
     raf = 0;
     if (paused || gone) return;
+    if (t < drawn) drawn = last = touched = busy = t - 1000; // the page's clock was set back
     const idle = t - touched;
-    const moving = Boolean(trip || shift || gonePlace || head_) || t < busy || push.now !== push.to || foot.now !== foot.to;
+    const falls = !still && room.falling(clock, here.id);
+    const moving =
+      Boolean(trip || shift || (gonePlace && arounds.get(here.id)?.ready) || head_) ||
+      t < busy ||
+      push.now !== push.to ||
+      foot.now !== foot.to;
+    const each = moving
+      ? BEAT[trip ? pace.beat : 0]
+      : still || (idle >= REST.stillAfter && !falls)
+        ? REST.still
+        : quiet || idle > REST.calmAfter
+          ? REST.calm
+          : falls
+            ? BEAT[2] // smooth enough for a streak gone in under a second, and half the work of 60
+            : REST.lively;
+    // a screen shows a new picture only at its own beats: the first of them that is not too soon, so all are as long
+    const wait = (stale ? BEAT[trip ? pace.beat : 0] : each) - 2 - (t - drawn);
+    const due = wait <= 0;
     // at rest the next picture is asked for when it is due and not before, so the screen may rest between them too
-    if (moving) next();
-    else if (!still && idle < REST.stillAfter)
-      nap = setTimeout(next, 1000 / (quiet || idle > REST.calmAfter ? REST.calm : REST.lively) - 6);
-    // walking, 60 a second on a 120 Hz screen: the time goes to the picture
-    if (trip && t - drawn < 10.5) return;
+    const rest = moving ? 0 : (due ? each : wait) - 12;
+    if (rest <= 0) next();
+    else nap = setTimeout(next, rest);
+    if (!due) return;
     if (gl.isContextLost()) return;
     drawn = t;
+    stale = false;
     const dt = Math.min(trip ? 0.25 : 0.1, Math.max(0, (t - last) / 1000));
     last = t;
-    clock += dt * clamp((REST.stillAfter - idle) / 3000, 0, 1);
+    clock += dt * goes(idle, falls);
     try {
       step(dt);
       draw(dt);
@@ -451,9 +487,9 @@ export async function createSpace({
   }
   /** Come to a place: only its own pictures stay. */
   function settle() {
-    keep([here.id]);
+    keep();
     around(here.id);
-    wake(1500);
+    wake(100);
     on('arrive', { ...here });
   }
   /** The candles' own flicker: the whole room's, and the desk's, the altar's, the crown's and the rest's. */
@@ -486,22 +522,33 @@ export async function createSpace({
       const d = new Date();
       const late = lateness(d);
       // what the walls are painted with on a walk was laid in at another hour
-      if (Math.abs(late - laid) > 0.08) {
+      if (Math.abs(late - laid) > 0.08 && !trip) {
         laid = late;
         for (const s of room.slots) s.laid.clear();
       }
       night.late = late;
+      room.late(late);
       night.moon = moon(d);
     }
     night.time = seconds();
     lights(night.time, cam.back.map((v) => -v), night.lights);
   }
+  /** the hour the painted pictures were laid in at */
   let laid = lateness(new Date());
   let sealed = false;
-  /** What the live room is painted with: the places at both ends, taken in and measured a piece a frame.
+  /** @type {WebGLRenderbuffer | null} what the places are measured with */
+  let depth = null;
+  /** What the live room is painted with: the places at both ends, taken in and measured a piece a frame. Where one stands
+   * is only measured; its pictures are laid in once a finger comes down, so they are there when one sets off.
    * @param {number} dt */
   function slotsFor(dt) {
     const ids = trip ? [trip.from.id, trip.to.id].filter(Boolean) : [here.id];
+    const soon = Boolean(trip) || fade < 1 || performance.now() - touched < LETGO;
+    for (const s of room.slots) {
+      if (ids.includes(s.id)) {
+        if (!soon && s.pics) s.shut();
+      } else if (s.id && s.w < 0.001) s.shut(true);
+    }
     for (const id of ids) {
       if (room.slots.some((s) => s.id === id)) continue;
       const s = room.slots.filter((x) => !ids.includes(x.id)).sort((x, y) => x.w - y.w)[0];
@@ -511,23 +558,33 @@ export async function createSpace({
     for (const s of room.slots) {
       if (!ids.includes(s.id) || did) continue;
       const a = arounds.get(s.id);
-      const k = a && FACES.find((n) => a.faces[n] && !a.faces[n].bitmap && !s.laid.has(n));
-      if (a && k) {
+      // where one sets off from, all of it at once if need be: the still picture gives way to it
+      const now_ = trip && s.id === trip.from.id && fade > 0.5;
+      for (let k; soon && a && (k = FACES.find((n) => a.faces[n] && !a.faces[n].src && !s.laid.has(n))); ) {
         s.lay(a, k, room.copy, q, night.late, none);
         did = true;
-      } else if (s.left.length) {
-        s.measure(room.measure);
+        if (!now_) break;
+      }
+      if (!did && s.left.length) {
+        depth ??= depthFor(gl);
+        s.measure(room.measure, depth);
         did = true;
       }
+    }
+    if (depth && !room.slots.some((s) => s.left.length)) {
+      gl.deleteRenderbuffer(depth);
+      depth = null;
     }
     const e = trip ? trip.s / trip.way.length : 0;
     const part = (/** @type {number} */ a, /** @type {number} */ b) => ease(clamp((e - a) / (b - a), 0, 1));
     for (const s of room.slots) {
-      s.up = s.whole ? Math.min(1, s.up + dt / 0.5) : 0;
+      const unseen = fade >= 1; // under the still picture, or at the first step off it
+      s.up = !s.whole ? 0 : unseen ? 1 : Math.min(1, s.up + dt / 0.5);
       const on_ = !ids.includes(s.id) ? 0 : !trip ? 1 : s.id === trip.from.id ? 1 - part(0.12, 0.85) : part(0.15, 0.88);
-      s.w += clamp(s.up * on_ - s.w, -dt / 0.55, dt / 0.55);
+      s.w += unseen ? s.up * on_ - s.w : clamp(s.up * on_ - s.w, -dt / 0.55, dt / 0.55);
     }
     if (did) wake(60);
+    if (!soon && smooth.held) smooth.free();
   }
 
   /** @param {number} dt */
@@ -540,27 +597,31 @@ export async function createSpace({
         break;
       }
     const a = arounds.get(here.id);
-    const standing = !trip && Boolean(a?.ready);
+    camera(pos, now, [eye.yaw, eye.pitch], cam);
+    // (with no live room to fall back on, a turn too quick for the pictures still on their way finds the dark there)
+    const standing = !trip && Boolean(a?.sees(cam.PV) || (a && shown && !room.ready && !gonePlace));
     const wasFull = fade >= 1;
+    if (room.ready) slotsFor(dt);
     if (!trip && !gonePlace)
       fade = standing ? (room.ready && shown ? Math.min(1, fade + dt / 0.7) : 1) : Math.max(0, fade - dt / 0.35);
     else if (trip) fade = Math.max(0, fade - dt / 0.35);
     const full = fade >= 1 && standing && !gonePlace;
     if (full !== wasFull || (fade > 0 && fade < 1)) wake(60);
-    if (room.ready) slotsFor(dt);
 
     const moving = Boolean(trip) || (room.ready && !full && !gonePlace);
-    sizeTo(moving ? smooth : Math.min(devicePixelRatio || 1, SHARP));
-    if (trip) pace(dt);
-    else speed.n = 0;
-    camera(pos, now, [eye.yaw, eye.pitch], cam);
+    if (!full) stay.free();
+    if (trip) pace.took(dt * 1000);
+    else pace.rest();
+    sizeTo(moving ? pace.dots : Math.min(devicePixelRatio || 1, SHARP));
     const f = flicker();
     const time = seconds();
     hour();
     const [left, come, share] = trip
       ? [trip.back?.id ?? trip.from.id, trip.to.id, ease(trip.s / trip.way.length)]
       : [gonePlace?.from.id ?? here.id, here.id, gonePlace ? ease(gonePlace.t) : 1];
-    grade.frame(canvas, left, come, share, night.late, f, cam.PV);
+    /** @param {{ width: number, height: number }} [size] @param {number} [grain] */
+    const print = (size = canvas, grain) => grade.frame(size, left, come, share, night.late, f, cam.PV, grain);
+    print();
     const shot = { flick: f.all, live: f.live, none, night };
     const m = {
       viewProj: cam.PV,
@@ -580,47 +641,60 @@ export async function createSpace({
       pixel: (2 * cam.ty) / canvas.height,
       night,
     };
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const live_ = moving && room.ready;
+    if (live_) smooth.begin(canvas.width, canvas.height);
+    else gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.depthMask(true);
     gl.clearColor(0.006, 0.005, 0.004, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const spec = look.places[here.id];
-    const slot = room.slots.find((s) => s.id === here.id && !s.left.length) ?? null;
-    const far = slot ? { tex: slot.far, from: slot.spec.eye, turn: slot.turn } : null;
+    const slot = room.slots.find((s) => s.id === here.id && !s.left.length);
+    const far = slot?.far ? { tex: slot.far, from: slot.spec.eye, turn: slot.turn } : null;
     const surface = { viewProj: cam.PV, flick: f.all, film, place: here.id, far, late: grade.dusk(night.late) };
 
     if (gonePlace && a) {
-      // the place left, and the new one coming up over it
+      // the place left, whole and alight, and the new one coming up over it
       const old = gonePlace;
-      const c = camera(/** @type {Vec3} */ (old.around.spec.eye), old.aim, old.look, other);
+      const was = old.around.spec;
+      const c = camera(/** @type {Vec3} */ (was.eye), old.aim, old.look, other);
       const share = ease(old.t);
       if (old.around.ready) old.around.draw(pics, q, { ...shot, viewProj: c.PV, fade: 1 });
-      surfaces.draw({
-        ...surface,
-        viewProj: c.PV,
-        place: old.around.id,
-        far: null,
-        still: true,
-        fade: 1 - share,
-      });
-      if (a.ready) a.draw(pics, q, { ...shot, viewProj: cam.PV, fade: share });
+      surfaces.draw({ ...surface, viewProj: c.PV, place: old.around.id, far: null, still: true, fade: 1 });
+      room.show(was.seen, night.late);
+      room.alive(
+        { ...m, viewProj: c.PV, eye: was.eye, right: c.right, up: c.up, back: c.back },
+        { still: true, at: old.around.id, clock: was.clock > 0.4, dust: !still },
+      );
+      if (a.sees(cam.PV)) a.draw(pics, q, { ...shot, viewProj: cam.PV, fade: share });
       else old.t = Math.min(old.t, 0.001);
       room.show(spec.seen, night.late);
       surfaces.draw({ ...surface, still: true, fade: share });
       room.alive(m, { still: true, at: here.id, gain: share, clock: spec.clock > 0.4, dust: !still });
     } else if (full && a) {
-      a.draw(pics, q, { ...shot, viewProj: cam.PV, fade: 1 });
+      const o = { ...shot, viewProj: cam.PV, fade: 1 };
+      // a dot of the picture straight ahead, in the screen's own
+      const dot = canvas.height / cam.ty / Math.max(1, ...Object.values(a.faces).map((x) => x.size));
+      let other_ = false;
+      const { done, more } = stay.show(a, o, night.late.toFixed(2), dot, ({ size, grain, ...p }) => {
+        if (size || other_) print(size, grain);
+        other_ = Boolean(size);
+        a.draw(pics, q, { ...o, ...p });
+      });
+      if (other_) print();
+      if (!done) a.draw(pics, q, o);
+      if (more) wake(60);
       surfaces.draw({ ...surface, still: true, fade: 1 });
       room.show(spec.seen, night.late);
       room.alive(m, { still: true, at: here.id, clock: spec.clock > 0.4, dust: !still });
     } else if (room.ready) {
       room.draw(m);
-      if (fade > 0 && a?.ready) a.draw(pics, q, { ...shot, viewProj: cam.PV, fade: ease(fade) });
+      if (fade > 0 && a) a.draw(pics, q, { ...shot, viewProj: cam.PV, fade: ease(fade) });
       surfaces.draw({ ...surface, still: false, fade: 1 });
       room.show(null, night.late);
       room.alive(m, { still: false, at: here.id, dust: !still });
     }
+    if (live_) smooth.end();
     if (standing && !shown) {
       shown = true;
       on('shown');
@@ -644,27 +718,6 @@ export async function createSpace({
     door = gate(trip, door, dt, need);
     return door;
   }
-  /** Gliding drawn as sharp as this phone can keep smooth: measured as it goes. @param {number} dt */
-  function pace(dt) {
-    if (speed.n++ < 6) {
-      speed.sum = 0;
-      return;
-    }
-    speed.sum += dt;
-    if (speed.n % 12) return;
-    const each = speed.sum / 12;
-    speed.sum = 0;
-    if (each > 1 / 38 && smooth > SMOOTH.least) smooth = Math.max(SMOOTH.least, smooth * 0.86);
-    else if (
-      each < 1 / 56 &&
-      smooth < Math.min(devicePixelRatio || 1, SMOOTH.most) &&
-      performance.now() - speed.last > 4000
-    ) {
-      smooth = Math.min(devicePixelRatio || 1, SMOOTH.most, smooth * 1.08);
-      speed.last = performance.now();
-    }
-  }
-
   // --- going somewhere ---------------------------------------------------------------------------------------------
   /** The way there from here. @param {At} from @param {At} to @param {Trip | null} [was] the walk one is on now */
   function set_off(from, to, was = null) {
@@ -696,6 +749,7 @@ export async function createSpace({
         const was = trip;
         const k = set_off({ id: '', view: '' }, to, was);
         k.back = was.back ?? was.from;
+        keep();
         on('turn', { to });
       }
       wake(200);
@@ -715,7 +769,7 @@ export async function createSpace({
         near.x = near.y = 0;
       }
       here = to;
-      wake(700);
+      wake();
       on('view', { ...here });
       return true;
     }
@@ -737,9 +791,8 @@ export async function createSpace({
       here = to;
       fade = 1;
       shift = null;
-      if (!next.ready) wake(200);
       on('leave', { from, to });
-      wake(1500);
+      wake(100);
       return true;
     }
     shift = null;
@@ -787,7 +840,11 @@ export async function createSpace({
     const r = canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
-  const seen = (/** @type {number} */ x, /** @type {number} */ y) => thingAt(pos, rayAt(x, y));
+  /** What stands under a finger, unless a wall does before it. */
+  const seen = (/** @type {number} */ x, /** @type {number} */ y) => {
+    const ray = rayAt(x, y);
+    return thingAt(pos, ray, room.reach(pos, ray, (28 * cam.ty) / screen.h, door));
+  };
   const letGo = () => {
     clearTimeout(hand.ring);
     clearTimeout(hand.hold);
@@ -837,6 +894,7 @@ export async function createSpace({
     const { x, y } = point(e);
     fingers.set(e.pointerId, { x, y });
     touched = performance.now();
+    wake();
     if (fingers.size === 2 && !trip && !gonePlace) {
       letGo();
       running = false;
@@ -958,7 +1016,7 @@ export async function createSpace({
   const seen_ = () => {
     if (document.hidden) return;
     about();
-    wake(300);
+    wake(60);
   };
   document.addEventListener('visibilitychange', seen_);
 
@@ -966,10 +1024,12 @@ export async function createSpace({
   measure();
   foot.now = foot.to;
   now = aimAt(here);
+  camera(pos, now, [eye.yaw, eye.pitch], cam);
   {
+    // as soon as all that is in sight is there; the rest follows
     const a = around(first);
     let n = 0;
-    while (alive() && !a.ready) {
+    while (alive() && !a.sees(cam.PV)) {
       if (a.feed(true)) on('progress', 0.15 + (++n / FACES.length) * 0.85);
       if (!arounds.has(first)) await a.opened; // it could not be opened: say so
       await breath();
@@ -983,7 +1043,7 @@ export async function createSpace({
     if (loading || room.ready || !floats || jump || !alive()) return;
     loading = true;
     try {
-      if (await room.load((n) => blob(`room/${n}`), alive)) {
+      if (await room.load((n) => blob(named(`room/${n}`)), alive)) {
         const [r, l] = [room.texture('vellumR_c'), room.texture('vellumL_c')];
         if (r && l && look.live.pageR) surfaces.leafOf(look.live.pageR, [r, l]);
         on('live');
@@ -1031,7 +1091,7 @@ export async function createSpace({
       about();
       push.to = v;
       if (now_) push.now = v;
-      wake(400);
+      wake();
     },
     /** A part of what is seen this moment, as a picture (window px: x, y, width, height). @param {number[]} r */
     grab([x, y, w, h]) {
@@ -1061,13 +1121,13 @@ export async function createSpace({
     bar(px) {
       covered.bar = px;
       cover_();
-      wake(200);
+      wake();
     },
     /** How much of its head is, CSS px. @param {number} px */
     head(px) {
       if (px === screen.top) return;
       screen.top = px;
-      wake(200);
+      wake();
     },
     /** @param {(e: PointerEvent) => boolean} f */
     take(f) {
@@ -1084,7 +1144,7 @@ export async function createSpace({
       } else {
         last = performance.now();
         about();
-        wake(300);
+        wake(60);
       }
     },
     /** A sealed letter lies on the desk while something waits to be read. @param {boolean} v */
@@ -1107,10 +1167,13 @@ export async function createSpace({
       wake(200);
     },
     /** For the tests and the workshop. */
+    /** The packs this phone reads: the room's and those of the places given. @param {string[]} ids */
+    packs: (ids) => ['room/light', 'room/room', 'room/tex', ...ids.map((id) => `still/${id}`)].map(named),
     probe: () => ({
       ...here,
       fade,
-      smooth,
+      smooth: pace.dots,
+      beat: pace.beat,
       dots: screen.dots,
       triangles: room.triangles,
       trip: trip && { from: trip.from.id, to: trip.to.id, t: trip.s / trip.way.length, dir: trip.dir, v: trip.v },

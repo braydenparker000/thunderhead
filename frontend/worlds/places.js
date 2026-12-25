@@ -110,8 +110,9 @@ const SILL = 13;
 /**
  * What the ray from an eye points at: the thing it passes nearest the middle of, for its size (a little beyond its
  * edge still counts), the nearer of two as near. @param {number[]} eye @param {number[]} d the ray, any length
+ * @param {number} [reach] how far one sees that way (metres): what lies wholly beyond it is behind a wall
  */
-export function thingAt(eye, d) {
+export function thingAt(eye, d, reach = Number.POSITIVE_INFINITY) {
   const L = Math.hypot(d[0], d[1], d[2]);
   let best = null;
   let least = 1.12;
@@ -120,7 +121,7 @@ export function thingAt(eye, d) {
     if (t.id === 'clock' && eye[2] > SILL) continue;
     const v = [t.at[0] - eye[0], t.at[1] - eye[1], t.at[2] - eye[2]];
     const far = Math.hypot(v[0], v[1], v[2]);
-    if (far < 0.2) continue;
+    if (far < 0.2 || far - t.r - 0.5 > reach) continue;
     const cos = (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / (far * L);
     const off = Math.acos(Math.max(-1, Math.min(1, cos)));
     // small far-off things take a fingertip's width all the same
