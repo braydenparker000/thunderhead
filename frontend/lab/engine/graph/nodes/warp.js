@@ -24,8 +24,9 @@ const CODE = replace(WARP, [
 /** Sensor pixels read round what `reach` finds: the cubic's 2 (and the clip bits' 1), the 16 places a side it looks at
  * missing a bulge of the lens between them, and a margin. */
 export const REACH_PAD = 8;
-/** The scene node a level's picture is laid out from (WP2's; the photo may say otherwise). When L0 detail has neither
- * noise reduction nor sharpening active, read `scene.l0` directly instead of copying 240² tiles through N2.
+/** The scene node a level's picture is laid out from (WP2's; the photo may say otherwise). When L0 detail has nothing
+ * to do (no noise reduction, no sharpening, no grain to put back), read `scene.l0` directly instead of copying 240² tiles
+ * through N2.
  * @param {Record<string, any>} meta @param {number} level @param {import('../node.js').Ctx} [ctx] */
 export const sceneOf = (meta, level, ctx) => {
   const custom = meta.scene?.(level);
@@ -33,7 +34,7 @@ export const sceneOf = (meta, level, ctx) => {
   if (level !== 0) return { id: 'proxy', level };
   if (ctx?.photo) {
     const d = detailOf(ctx.edit, ctx);
-    if (!d.noise && !d.sharp) return { id: 'scene.l0', level: 0 };
+    if (!d.noise && !d.sharp && !d.grain) return { id: 'scene.l0', level: 0 };
   }
   return { id: 'detail.l0', level: 0 };
 };

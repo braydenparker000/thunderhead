@@ -16,6 +16,7 @@ const { sensorArgs, sceneProducer, ttaOf, sharpOf, grainOf, noiseStartAt, asked 
 const { detailFields } = await import('../frontend/lab/engine/graph/nodes/detail.js');
 const { sceneFields } = await import('../frontend/lab/engine/graph/nodes/scene.js');
 const { noiseStart } = await import('../frontend/photos/app/session/values.js');
+const { sceneOf } = await import('../frontend/lab/engine/graph/nodes/warp.js');
 
 test('the mosaic from a buffer: every read swapped, the rest as it was', () => {
   const m = { buffer: /** @type {any} */ ({}), width: 7725, height: 5151 };
@@ -75,6 +76,12 @@ test('Noise 0 to 100: all the grain to none of it, the network never asked again
   assert.deepEqual(sceneFields(ctx(10).edit, ctx(10)), sceneFields(ctx(90).edit, ctx(90)), 'the scene (the network\'s blocks) is the same at Noise 10 and 90');
   assert.notDeepEqual(detailFields(ctx(10).edit, ctx(10)), detailFields(ctx(90).edit, ctx(90)), 'the detail node is what Noise moves');
   assert.deepEqual(detailFields(ctx(10).edit, ctx(10)).grain, [0.9, 3.2]); assert.equal(detailFields(ctx(100).edit, ctx(100)).grain, undefined, '100: nothing put back, no grain pass');
+});
+
+test('the grain put back at 100 % does not wait for Sharpening', () => {
+  const at = (/** @type {number} */ noise) => /** @type {any} */ ({ photo: { id: 'p', meta: { xtrans: true, phase: [0, 0], width: 7725, height: 5151, iso: 3200 } }, edit: { detail: { sharpen: { amount: 0 }, noise: { starfish: noise } } }, level: 0, tier: 'best', purpose: 'view' });
+  assert.deepEqual(sceneOf(at(0).photo.meta, 0, at(30)), { id: 'detail.l0', level: 0 }, 'Noise under 100 puts grain back, which detail.l0 does');
+  assert.deepEqual(sceneOf(at(0).photo.meta, 0, at(100)), { id: 'scene.l0', level: 0 }, 'at 100 there is nothing to do');
 });
 
 test('the nodes as declared', () => {
