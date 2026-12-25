@@ -205,7 +205,7 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
   /** @type {Paper} */
   const day = paper(FRAME.R.x0, 0, () => chatRoll(ink, { ...state, date: date() }));
   const brief = paper(FRAME.L.x0, 40, () => briefingRoll(ink, state.briefing));
-  // (a bound leaf is a roll in the page's own measure, that does not move)
+  // (a bound leaf is a roll that does not move)
   const past = () =>
     paper(FRAME.R.x0, 26, () =>
       state.laid
@@ -271,7 +271,7 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
     footOld = true;
     wake();
   };
-  /** Shown again. The page's own step is asked for first, so the picture has it. */
+  /** Shown again; the page's own step comes first. */
   const show = () => {
     wake();
     space.changed();
@@ -417,7 +417,7 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
       give(t.photo);
     }
   }
-  /** Writes what is missing in sight, at most `most` strips; when nothing is, one that will soon be in sight.
+  /** Writes what is missing in sight, at most `most` strips; or else one that soon will be.
    * @param {Paper} p @param {number} most @param {number} way @returns {{ wrote: number, more: boolean }} */
   function fill(p, most, way) {
     const { lo, hi, last } = span(p);

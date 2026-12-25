@@ -83,18 +83,24 @@ What is shown of rise and sway is about half to three quarters of what was measu
 Judged by eye, not measured: the run at 4.6 metres a second (a brisk run, not a race), two treads at a time at a run, how the
 doors swing, how one comes to rest at each place, and how much of it all is shown.
 
-## The book (`hours.js`, `pages.js`, `book.js`, `bookview.js`)
+## The book (`hours.js`, `pages.js`, `book.js`, `bookview.js`, `glide.js`)
 
 A view of home's own conversation (`th/chat`), which still sends, keeps and retries everything: the chat says what it
-shows after each paint (`th:chat`), and the book writes that, by hand, on the vellum of the room's own book. The painted
+shows after each paint (`th:chat`), and the book sets that on the vellum of the room's own book. The painted
 borders are the room's ("That part is beautiful"); all that is written inside them is the phone's. The whole page is
 always in view with a little of the desk round it, on every height of screen; two fingers bring it nearer.
 
-The writing is ink: it lies in the vellum's grain, pools at the ends of a stroke, thins where the quill ran dry, and
-shines a moment while it is wet; gold leaf catches the candles. What is painted (the great letters, the ribbons, the sprays,
-the seal, the month's letters, a pointing hand) comes from one sheet of painted pieces (`room/hand.webp`, `room.js`
-`look.hand`), made after real leaves and laid on as what it does to the vellum under it. Until the sheet is there (it is asked for again
-once the phone is online, or the book is opened) the pen draws plain ones.
+There are two hands. The book's own words are printed, in a bastard letter such as the first presses cut after the scribes
+(`PRINT` in `book.js`, the one place where the type is chosen): upright on a straight line, black, in full columns. The
+owner's are written, with a quill, in blue, and wander a little. Red is for headings, dates and what is stressed; brown for
+what is said aside. There is no slanted print: such a letter never had one.
+
+Both are ink, and it is alive: the edge of a letter is a little rough, the ink thicker here than there, and the vellum's
+grain shows in it. But no stroke is ever thinner than it was cut or paler than its neighbours, and the ink's texture is the
+letter's own: it lies still in the words while the page moves (`INK`, `shaders.js`). What is painted (the great letters,
+the ribbons, the sprays, the seal, the month's letters, a pointing hand) comes from one sheet of painted pieces
+(`room/hand.webp`, `room.js` `look.hand`), made after real leaves and laid on as what it does to the vellum under it. Until
+the sheet is there (it is asked for again once the phone is online, or the book is opened) the pen draws plain ones.
 
 The same ink writes the music sheet on the organ (`sheet.js`: painted M and P for Music and Podcasts; with something on, a
 gold bead on the rail and a seal that plays and pauses) and the name of what is being read, on the library's open book
@@ -104,8 +110,9 @@ gold bead on the rail and a seal that plays and pauses) and the name of what is 
   the desk.
 - Today is the day's conversation under its date and a rubric for each hour, or, before there is any, a painted letter
   and where to write. What one asked is in blue, the answer in black after a gilt initial, with its lists, code, pictures,
-  voice notes, choices and sources in place. An answer that comes while the book is open is written by the pen; a wait
-  shows a spray being drawn. A drag reads back.
+  voice notes, choices and sources in place. What one asks goes up to the head of the page, and its answer comes under it.
+  New words of an answer come up as ink that takes on paper, from pale to black in less than a second, and are never
+  behind what has arrived; a wait shows a spray being drawn. A quotation has one red mark, at its start. A drag reads back.
 - One writes at the page's foot, as many lines as it takes. The wax seal beside them listens while the line is empty,
   sends once something is written, and stops the mind while it works; the roundel tips in a photograph or a file.
 - With the keyboard up, what is written moves up over it. The room does not move or change its size.
@@ -122,10 +129,26 @@ gold bead on the rail and a seal that plays and pauses) and the name of what is 
   end of Today, with a "Got it".
 - What a page cannot hold is on the plain page (home's own conversation, over the darkened room).
 
+**How a page is laid out.** What a page holds is a roll (`Roll`, `pages.js`): laid out whole when it changes, measured from
+its own top. A column's lines are broken for the whole paragraph at once and drawn out to the margin by their spaces and,
+unseen, by a hair in the letters' width (`evenly`, `GIVE`): no space grows beyond one and a half. A line that would want
+more is left short, for a hole is worse than a ragged end. No word is broken: over 228 full lines that saved one short line
+in twenty, for 2 to 9 KB of rules.
+
+**How it moves.** The roll is written on strips of texture (1088 by 400 dots, 1.2 to a page unit), each once, and only again
+when what stands on it has changed (`marks`, `changed`). A page scrolls by where its strips are drawn (`uOff`): no canvas is
+painted and nothing uploaded for it but the next strip ahead of the finger, one or two to a frame. The head, the foot, the
+seal and a wait's penwork lie still on strips of their own, and the words fade under the ribbons and at the foot in the
+shader. What can be touched is kept by strip and goes with it. The page follows the finger by the events' own times, and a
+throw is Android's own: its friction, its curve, one throw after another gathering speed; past its end a page gives a
+little and comes back (`glide.js`). Memory: some 50 MB in all (2.3 a strip), where two
+canvases and textures of whole pages took 60 to 93. On a desk computer with 60 messages a frame of scrolling costs 3 ms of
+script where it cost 70 to 96, and a fifth of a megabyte on average where it was 7 to 11 (2026-12-25).
+
 ## The month-books (`volume.js`, `binder.js`, `months.js`)
 
-Each month's conversations are a volume of their own, opened from its name in Past days: same vellum, borders, hands and
-painted things as today's page.
+Each month's conversations are a volume of their own, opened from its name in Past days: same vellum, borders, type, hand
+and painted things as today's page.
 
 - A title leaf (whose book it is, what is in it, where one stopped), a calendar of its days with the leaf each begins on,
   every conversation a chapter under its day's heading, and a last leaf that leads to the months on either side. The month
@@ -249,16 +272,26 @@ Besides what is modelled for it (the README beside its sources says how):
 
 ## Type
 
-EB Garamond and Geist Mono, and the three Hours faces (subsets of Felipa, Bilbo Swash Caps and UnifrakturCook, renamed
-because their licences reserve their names), each with its licence beside it (`worlds/fonts/`). The painted letters are drawn
-over Uncial Antiqua (OFL) in the pictures, never as a font.
+EB Garamond and Geist Mono, and four Hours faces, each with its licence beside it (`worlds/fonts/`). The painted letters are
+drawn over Uncial Antiqua (OFL) in the pictures, never as a font.
+
+- Hours Print, the book's own type: Grenze Gotisch (Omnibus-Type, OFL, no reserved name), which the owner chose "but like
+  25% less bold". Cut from its variable font with fontTools: weight 358 for the text, 505 for what is stressed; its 232
+  letters and marks, with the hyphens and dashes it lacks; the capital I drawn anew without its loops, which read as a J;
+  kerning, ligatures and accents kept, hints dropped. 13,824 and 14,216 bytes.
+- Hours Swash (Bilbo Swash Caps), the owner's hand; Hours Rubric (UnifrakturCook), headings and the ribbons; Hours Hand
+  (Felipa), the music sheet and the floor plan. Subsets, renamed because their licences reserve their names.
+
+A browser that has not read the stylesheet yet says at once that a face is loaded, and means none. The book asks until it
+is given each (`allFaces`, `book.js`), writes meanwhile in what there is, and then sets everything again.
 
 ## Checks
 
 `tests/worlds.test.mjs` (the places and the plan, the whole page in view, what a tap lands on, the hour and the moon, the
 leaf, the painting, the music sheet, the stylesheet's scope, the fonts), `tests/worlds-walk.test.mjs` (the ways
 between all places clear of what stands about, and that nothing jumps on them, walking, running or changing one's mind),
-`tests/worlds-hours.test.mjs` (what the book writes), `tests/worlds-volume.test.mjs` (the month-books),
+`tests/worlds-hours.test.mjs` (what the book writes), `tests/worlds-book.test.mjs` (that scrolling writes nothing, how a page
+is thrown, how its lines are set, faces that come late), `tests/worlds-volume.test.mjs` (the month-books),
 `tests/worlds-engine.test.mjs` (the pace, the files kept, taps and walls) and `tests/worlds-browser.test.mjs`
 (the whole look in a browser with a small invented room, WebGL2 drawn in software). The size limits are in
 `scripts/stage.mjs`. The real pictures are looked at by eye, and its speed on the phone itself.

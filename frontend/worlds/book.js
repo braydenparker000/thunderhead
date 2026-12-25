@@ -52,8 +52,8 @@ export const HANDS = {
 /** The faces the pages use: load them before drawing. */
 export const FACES = ['Hours Print', 'Hours Swash', 'Hours Rubric', 'Hours Hand', 'EB Garamond'];
 
-/** Asks for the faces until each has come: before the space's stylesheet is in, the browser says it is done, with none (the
- * book was then drawn in another face, and kept it). One that cannot be read is not asked for again. */
+/** Asks for the faces until each has come: before the space's stylesheet is in, the browser says it is done, with none. One
+ * that cannot be read is not asked for again. */
 async function fetchFaces() {
   let left = [...FACES.map((f) => `40px "${f}"`), `700 40px "${PRINT.face}"`];
   for (let ms = 40; ; ms = Math.min(3000, ms * 1.6)) {

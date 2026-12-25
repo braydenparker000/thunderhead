@@ -396,9 +396,13 @@ const budgets = [
   // (2026-12-25, the fifth pass's first part; the owner said yes to 650,000 first) JS 636,555 measured: the walk (path.js,
   // stride.js), the light and its developing (grade.js, shaders.js), drawing only what is needed and when (pace.js, keep.js,
   // pieces.js, smooth.js; compressed pictures in assets.js), and the month-books (binder.js, volume.js, months.js).
+  // (2026-12-25, the book in strips and in print) JS 644,979 measured, the limit as it was: glide.js (how a page is thrown),
+  // the strips and the full columns are new in it. Fonts 94,676 to 122,716, as measured: the book's own type in two weights
+  // (Hours Print, 13,824 and 14,216), chosen by the owner because the pen's letters were too thin to read. They are cached
+  // with the rest of the look's code, only on a phone that has it on.
   ['worlds JS bytes', sum(/^worlds\/.*\.js$/), 650_000],
   ['worlds CSS bytes', sum(/^worlds\/.*\.css$/), 23_000],
-  ['worlds font bytes', sum(/^worlds\/fonts\/.*\.woff2$/), 94_676],   // EB Garamond and its marks, Geist Mono, the three Hours faces
+  ['worlds font bytes', sum(/^worlds\/fonts\/.*\.woff2$/), 122_716],   // EB Garamond and its marks, Geist Mono, the four Hours faces (one in two weights)
 ];
 const over = budgets.filter(([, value, limit]) => value > limit);
 for (const [name, value, limit] of budgets) console.log(`${name}: ${value} (limit ${limit})`);
