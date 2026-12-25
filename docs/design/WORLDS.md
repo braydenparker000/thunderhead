@@ -112,6 +112,11 @@ with the room stays.
 - Standing still, one sees a path-traced picture: at each place six faces all round, sharpest where one faces, 3,328
   pixels at most (`around.js`). While walking, the pictures of where one was and where one is going are painted onto the live room
   from their own eyes, so the walk keeps their detail and there is no cut at either end.
+- Everything is developed alike, as the last thing its shader does (`grade.js`): one small cube of colours takes the brown
+  off pale stone, leaves gold and paper theirs, deepens the dark and takes what is too bright toward white; then a fine
+  grain, which lies still while the eye does and keeps the dark from banding. Nothing is drawn twice for it. Each place has
+  its exposure, balance and corners in one table there (`PRINTS`). The far candles' light is let down at every hour, with
+  the maps the small hours use, and the moon's brought up; flames glow of their own, and stir with the light they give.
 - Live over both: flames, dust, stars, the clock's hands, the doors, the book's pages, the banner, the music sheet,
   the painting and the library's open book (`surfaces.js`), each lit by the light baked where it lies. Now and then a star falls across the
   great window or the window seat's (`room.js` `fall`; none with a still background or reduced motion).
