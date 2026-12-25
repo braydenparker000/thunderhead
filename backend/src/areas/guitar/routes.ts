@@ -36,17 +36,13 @@ export const guitarRoutes = new Hono<AppEnv>()
   )
   .get('/guitar/songs/:id', guard('GET /v1/guitar/songs/:id'), async (c) => {
     const id = Number(c.req.param('id'));
-    // The optional ?rev= lets the app pass the revisionId from search results, so the Worker can
-    // use the revision API directly instead of scraping the HTML page.
-    const rev = c.req.query('rev') ? Number(c.req.query('rev')) : undefined;
-    return c.json({ song: await answer(() => getSong(id, rev)) });
+    return c.json({ song: await answer(() => getSong(id)) });
   })
   .get('/guitar/songs/:id/score', guard('GET /v1/guitar/songs/:id/score'), async (c) => {
     const id = Number(c.req.param('id'));
-    const rev = c.req.query('revision') ? Number(c.req.query('revision')) : undefined;
     return c.json(
       await answer(async () => {
-        const meta = await getSong(id, rev);
+        const meta = await getSong(id);
         if (String(meta.revisionId) !== c.req.query('revision'))
           throw new SourceError('This tab changed. Choose the song again to load the latest tracks.', 409);
         const input = c.req.query('parts') ?? '';

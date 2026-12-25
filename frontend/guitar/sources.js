@@ -46,7 +46,7 @@ export async function search(query, source = 'all', signal) {
   const q = encodeURIComponent(query);
   const wanted = source === 'all' ? ['songsterr', 'gprotab'] : [source];
   const settled = await Promise.allSettled(wanted.map(name => name === 'songsterr'
-    ? request(`search?q=${q}`, { signal }).then(d => (d.results || []).map(r => ({ source: 'songsterr', id: r.songId, revisionId: r.revisionId, title: r.title, artist: r.artist, tracks: r.tracks || [] })))
+    ? request(`search?q=${q}`, { signal }).then(d => (d.results || []).map(r => ({ source: 'songsterr', id: r.songId, title: r.title, artist: r.artist, tracks: r.tracks || [] })))
     : request(`gprotab/search?q=${q}`, { signal }).then(d => (d.results || []).map(r => ({ source: 'gprotab', id: r.path, title: r.title, artist: r.artist })))));
   const out = {};
   wanted.forEach((name, i) => { out[name] = settled[i].status === 'fulfilled' ? { results: settled[i].value } : { error: settled[i].reason?.message || 'Unavailable' }; });
@@ -87,10 +87,7 @@ export async function openSong(song, { keep = false, signal } = {}) {
 async function openSongsterr(song, keep, signal) {
   const key = 's' + song.id;
   let meta, fromCache = false;
-  // Pass the revisionId from search results so the Worker can use the revision API directly (no HTML
-  // scraping). Saved songs reopened by id still work: the Worker falls back to the page-based path.
-  const revParam = song.revisionId ? `?rev=${song.revisionId}` : '';
-  try { meta = (await request(`songs/${song.id}${revParam}`, { signal })).song; if (keep) putSaved(key + '|meta', JSON.stringify(meta), 'application/json'); }
+  try { meta = (await request(`songs/${song.id}`, { signal })).song; if (keep) putSaved(key + '|meta', JSON.stringify(meta), 'application/json'); }
   catch (e) { meta = await getSaved(key + '|meta', 'json'); if (!meta) throw e; fromCache = true; }
   const parts = new Map();
   async function part(ids) {
