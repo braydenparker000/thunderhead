@@ -110,10 +110,18 @@ void main() {
   gl_Position = uViewProj * vec4(vPos, 1.);
 }`;
 
+/** How many sizes a slot's pictures have, each half the last: what is far off is read from a small one, or it glitters. */
+export const SIZES = 3;
+/** The film's table as a cube: one look in it. */
+const FILMED = `
+uniform mediump sampler3D uFilm;
+vec3 develop(vec3 c) { return texture(uFilm, (clamp((log2(max(c, vec3(4e-4))) + 11.) / 17.5, 0., 1.) * 47. + .5) / 48.).rgb; }
+`;
 /**
  * The room's surface: its picture lit by the baked light, the room's reflection in it, and on polished floors each
  * lamp's own long streak. Over it, while gliding, the finished pictures of the places at either end are painted
- * where they could see it (`uSlot`).
+ * where they could see it (`uSlot`), the truer of the two at each spot; and where they cover it nothing else is
+ * worked out at all, which on most of a walk is most of what one sees.
  * @param {{ color: boolean, normal: boolean, orm: boolean, floor: boolean, pipe: boolean, lamps: number }} o
  */
 export const roomFrag = (o) => `${HEAD}
@@ -122,100 +130,99 @@ ${o.normal ? '#define NORMAL' : ''}
 ${o.orm ? '#define ORM' : ''}
 ${o.floor ? '#define FLOOR' : ''}
 ${o.pipe ? '#define PIPE' : ''}
-#define LAMPS ${o.lamps}
-#define TILES ${Math.ceil(o.lamps / 3)}
 in vec3 vPos;
-in vec3 vNor;
-in vec4 vTan;
+in mediump vec3 vNor;
+in mediump vec4 vTan;
 in vec2 vUv;
 in vec2 vLm;
-in float vStir;
-uniform sampler2D uColorMap, uNormalMap, uOrmMap, uLight, uEnv, uShade;
-uniform sampler2D uLow; // what is left of the light when the candles burn low, as a root
-uniform vec3 uEye, uAlbedo, uGlow;
-uniform vec3 uFinish; // roughness, metal, relief
-uniform float uScale, uPixel;
-uniform vec4 uLamp[LAMPS]; // web axes, and how bright
-uniform float uWide[LAMPS];
+in mediump float vStir;
+uniform mediump sampler2D uColorMap, uNormalMap, uOrmMap, uLight, uShade;
+uniform mediump sampler2D uLow; // what is left of the light when the candles burn low, as a root
+uniform mediump samplerCube uEnv; // what stands round the room, as a root, blurred more in each smaller size
+uniform vec3 uEye;
+uniform mediump vec3 uAlbedo, uGlow;
+uniform mediump vec3 uFinish; // roughness, metal, relief
+uniform float uScale, uPixel, uLate;
+uniform vec4 uLamp[${o.lamps}]; // those whose streaks one may see: web axes, and how bright
+uniform vec4 uKind[${o.lamps}]; // where on the sheet its shadows are, and in which colour; how wide it is
+uniform int uMany;
 uniform vec4 uGrid; // half the floor's side, columns, rows
-uniform highp sampler2DArray uPicA, uPicB, uFarA, uFarB;
+uniform mediump sampler2DArray uPicA, uPicB;
+uniform highp sampler2DArray uFarA, uFarB;
 uniform vec3 uFromA, uFromB;
 uniform mat3 uTurnA, uTurnB;
 uniform vec2 uSlot;
 out vec4 color;
-${FILM}
+${FILMED}
 ${GRADED}
 ${FACING}
 const vec3 PROBE = vec3(0., 7., 0.), HALF = vec3(10.6, 9.5, 10.6), MID = vec3(0., 9., 0.);
 
-vec3 sheet(vec2 e, float k) { // one of the six blurs of the room's reflection, on one sheet
-  bool big = k < 1.5;
-  vec2 z = big ? vec2(1024., 512.) : vec2(512., 256.);
-  float i = k - 2.;
-  vec2 o = big ? vec2(0., k * 512.) : vec2(mod(i, 2.) * 512., floor(i / 2. + .01) * 256. + 1024.);
-  vec3 c = textureLod(uEnv, (o + vec2(e.x * (z.x - 4.) + 2., clamp(e.y * z.y, .5, z.y - .5))) / vec2(1024., 1536.), 0.).rgb;
-  return c * c;
-}
-vec3 mirrored(vec2 e, float rough) {
-  float f = clamp((log2(rough) + 3.) / .6, 0., 5.), k = floor(min(f, 4.999));
-  return mix(sheet(e, k), sheet(e, k + 1.), f - k) * 16.;
-}
-float farness(highp sampler2DArray far, vec2 q, float i) {
-  const float t = .8 / 1024.;
-  return max(max(textureLod(far, vec3(q + vec2(-t, -t), i), 0.).r, textureLod(far, vec3(q + vec2(t, -t), i), 0.).r),
-             max(textureLod(far, vec3(q + vec2(-t, t), i), 0.).r, textureLod(far, vec3(q + vec2(t, t), i), 0.).r));
-}
-vec4 brush(highp sampler2DArray pic, highp sampler2DArray far, vec3 from, mat3 turn, float w, vec3 N0) {
+// how well a place saw this spot, 0 to 1; where that is on its pictures, and how small they may be read there (at); and how
+// coarse they are, and with that how far short of the truth (off: for they were seen from another side)
+float sight(highp sampler2DArray far, vec3 from, mat3 turn, float w, vec3 N0, vec3 V, float nv, float D, out vec4 at, out vec2 off) {
   vec3 v = vPos - from;
-  float d = length(v);
-  vec3 at = facing(turn * v);
-  vec3 c = textureLod(pic, at, 0.).rgb;
-  float z = farness(far, at.xy, at.z);
-  float slant = abs(dot(N0, v / d));
-  float slack = d * .009 / max(slant, .07) + .03;
-  float behind = d - 1. / max(z, .0005);
-  vec3 V = vPos - uEye;
-  float D = length(V);
+  float d = length(v), slant = abs(dot(N0, v)) / d, same = -dot(v, V) / d;
   // how many screen dots one dot of the picture is stretched over: past a few, the live room is the sharper
-  float thin = d / max(slant, .02) * (2. / ${TILE}.) / (D / max(abs(dot(N0, V / D)), .02) * uPixel);
-  return vec4(c, (1. - smoothstep(slack, slack * 2.4, behind)) * (1. - smoothstep(2.1, 5.5, thin)) * w);
+  float even = d * (2. / ${TILE}.) / (D * uPixel), thin = even * max(nv, .02) / max(slant, .02);
+  off = vec2(.5 * log2(even * thin));
+  at = vec4(facing(turn * v), clamp(-off.x - .4, 0., ${SIZES - 1}.));
+  off.y += 5. * (1. - same);
+  float a = (1. - smoothstep(1.8, 4., thin)) * w;
+#ifdef FLOOR
+  a *= smoothstep(.86, .97, same); // (what a floor mirrors goes with the eye)
+#endif
+  if (a < .003) return 0.;
+  float slack = d * .009 / max(slant, .07) + .03;
+  return a * (1. - smoothstep(slack, slack * 2.4, d - 1. / max(textureLod(far, at.xyz, 0.).r, .0005)));
 }
-void main() {
-  vec3 N0 = normalize(vNor);
+#if defined(COLOR) || defined(ORM) || defined(NORMAL)
+vec2 uv, ux, uy;
+float fine;
+/** which of a surface picture's sizes to read, so much coarser: told, for on a side street of the program the card may not ask */
+vec4 drawn(mediump sampler2D t, float more) { return textureLod(t, uv, fine + more + log2(float(textureSize(t, 0).x))); }
+#endif
+vec3 lit(vec3 N0, vec3 V, float bend) {
 #ifdef COLOR
-  vec3 s = texture(uColorMap, vUv * uScale).rgb;
-  vec3 alb = mix(s / 12.92, pow((s + .055) / 1.055, vec3(2.4)), step(.04045, s));
+#ifdef FLOOR
+  mediump vec3 s = textureGrad(uColorMap, uv, ux, uy).rgb;
 #else
-  vec3 alb = uAlbedo;
+  mediump vec3 s = drawn(uColorMap, 0.).rgb;
+#endif
+  mediump vec3 alb = s * (s * (s * .3053 + .6822) + .0125);
+#else
+  mediump vec3 alb = uAlbedo;
 #endif
 #ifdef ORM
-  vec3 orm = texture(uOrmMap, vUv * uScale).rgb;
+  mediump vec3 orm = drawn(uOrmMap, 0.).rgb;
 #else
-  vec3 orm = vec3(1., uFinish.x, uFinish.y);
+  mediump vec3 orm = vec3(1., uFinish.x, uFinish.y);
 #endif
   vec3 N = N0;
 #ifdef NORMAL
   vec3 tt = normalize(vTan.xyz), bt = cross(N0, tt) * vTan.w;
-  vec3 nt = texture(uNormalMap, vUv * uScale).xyz * 2. - 1.;
+  mediump vec3 nt = drawn(uNormalMap, 0.).xyz * 2. - 1.;
   N = normalize(tt * nt.x * uFinish.z + bt * nt.y * uFinish.z + N0 * nt.z);
+  bend += max(.98 - length(nt), 0.); // many small slopes in one dot are a rougher one, not a glint
 #endif
-  vec3 V = normalize(uEye - vPos);
-  vec3 e = texture(uLight, vLm).rgb, o = dusk(texture(uLow, vLm).rgb, alb), L = e * e * 4. * o * o;
+  mediump vec3 e = textureLod(uLight, vLm, 0.).rgb, L = e * e * 4.;
+  if (uLate > 0.) {
+    e = dusk(textureLod(uLow, vLm, 0.).rgb, alb);
+    L *= e * e;
+  }
   float nv = clamp(abs(dot(N, V)), 0., 1.) + .001;
-  vec3 tx = dFdx(N0), ty = dFdy(N0);
-  float rough = clamp(sqrt(orm.g * orm.g + min((dot(tx, tx) + dot(ty, ty)) * .6, .22)), .08, 1.), metal = orm.b;
+  float rough = clamp(sqrt(orm.g * orm.g + min(bend, .22)), .08, 1.);
+  mediump float metal = orm.b;
   // the room's reflection, corrected for where this spot stands in it
   vec3 R = reflect(-V, N), inv = 1. / (R + 1e-4);
   vec3 a = (MID + HALF - vPos) * inv, b = (MID - HALF - vPos) * inv, f = max(a, b);
-  vec3 D = normalize(vPos + R * max(min(min(f.x, f.y), f.z), 0.) - PROBE);
-  vec2 euv = vec2(atan(D.z, D.x) / (2. * PI) + .5, asin(clamp(D.y, -1., 1.)) / PI + .5);
-  vec3 env = mirrored(euv, rough);
-  vec3 F0 = mix(vec3(.04), alb, metal);
+  mediump vec3 env = textureLod(uEnv, vPos + R * max(min(min(f.x, f.y), f.z), 0.) - PROBE, clamp((log2(rough) + 3.) / .6, 0., 5.)).rgb;
+  mediump vec3 F0 = mix(vec3(.04), alb, metal);
   vec4 r = rough * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04); // Karis' fit of the reflection table
   float a4 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
-  vec2 ab = vec2(-1.04, 1.04) * a4 + r.zw;
-  float occ = clamp(sqrt(dot(L, vec3(.3, .5, .2)) * 3.2), .06, 1.) * orm.r;
-  vec3 spec = env * (F0 * ab.x + ab.y) * occ;
+  mediump vec2 ab = vec2(-1.04, 1.04) * a4 + r.zw;
+  mediump float occ = clamp(sqrt(dot(L, vec3(.3, .5, .2)) * 3.2), .06, 1.) * orm.r;
+  vec3 spec = env * env * 16. * (F0 * ab.x + ab.y) * occ;
 #ifdef PIPE
   // an organ pipe's sides see only its dark neighbours
   spec *= smoothstep(-.25, .95, dot(R, vec3(-vPos.x, 0., -vPos.z) / (length(vPos.xz) + .01))) + .08;
@@ -224,27 +231,67 @@ void main() {
   // the floor sees the candles themselves: long streaks towards you, as on any polished floor
   float al = rough * rough, k = al * .5, gv = nv * (1. - k) + k;
   vec2 g = clamp(vec2(vPos.x, -vPos.z) / (uGrid.x * 2.) + .5, .006, .994);
-  vec3 sees[TILES];
-  for (int t = 0; t < TILES; t++)
-    sees[t] = textureLod(uShade, (g + vec2(mod(float(t), uGrid.y), floor(float(t) / uGrid.y + .001))) / uGrid.yz, 0.).rgb;
-  for (int i = 0; i < LAMPS; i++) {
+  for (int i = 0; i < uMany; i++) {
     vec3 l = uLamp[i].xyz - vPos;
     float d2 = dot(l, l), dl = sqrt(d2);
     vec3 l1 = l / dl, h = normalize(l1 + V);
     float nl = clamp(dot(N, l1), 0., 1.), nh = clamp(dot(N, h), 0., 1.);
-    float wide = clamp(al + uWide[i] * .5 / dl, 0., 1.), a2 = wide * wide, q = nh * nh * (a2 - 1.) + 1.;
+    float wide = clamp(al + uKind[i].w / dl, 0., 1.), a2 = wide * wide, q = nh * nh * (a2 - 1.) + 1.;
     vec3 F = F0 + (1. - F0) * pow(1. - clamp(dot(h, V), 0., 1.), 5.);
-    spec += F * sees[i / 3][i % 3] * (al * al / (q * q * PI)) * nl / ((nl * (1. - k) + k) * gv * 4.) * vec3(1., .715, .43) * uLamp[i].w / d2;
+    float sees = textureLod(uShade, (g + uKind[i].xy) / uGrid.yz, 0.)[int(uKind[i].z)];
+    spec += F * sees * (al * al / (q * q * PI)) * nl / ((nl * (1. - k) + k) * gv * 4.) * vec3(1., .715, .43) * uLamp[i].w / d2;
   }
 #endif
-  vec3 c = develop(alb * (1. - metal) * L + spec + (uGlow.x < 0. ? alb * -uGlow : uGlow));
-  if (uSlot.x + uSlot.y > .001) {
-    vec4 p = uSlot.x > .001 ? brush(uPicA, uFarA, uFromA, uTurnA, uSlot.x, N0) : vec4(0.);
-    vec4 q = uSlot.y > .001 ? brush(uPicB, uFarB, uFromB, uTurnB, uSlot.y, N0) : vec4(0.);
-    float t = p.a + q.a;
-    c = c * (1. - min(t, 1.)) + (p.rgb * p.a + q.rgb * q.a) / max(t, 1.);
+  return develop(alb * (1. - metal) * L + spec + (uGlow.x < 0. ? alb * -uGlow : uGlow));
+}
+void main() {
+  vec3 N0 = normalize(vNor), V = uEye - vPos, tx = dFdx(N0), ty = dFdy(N0);
+  float D = length(V);
+  V /= D;
+#if defined(COLOR) || defined(ORM) || defined(NORMAL)
+  // (a little finer than one look at a dot would have it: many are taken, smooth.js)
+  uv = vUv * uScale;
+  ux = dFdx(uv) * .75;
+  uy = dFdy(uv) * .75;
+  fine = .25 * log2(max(dot(ux, ux) * dot(uy, uy), 1e-20));
+#endif
+  float nv = abs(dot(N0, V));
+  vec4 pa, pb;
+  vec2 wa = vec2(9.), wb = vec2(9.);
+  float a = 0., b = 0.;
+  if (uSlot.x > .001) a = sight(uFarA, uFromA, uTurnA, uSlot.x, N0, V, nv, D, pa, wa);
+  if (uSlot.y > .001) b = sight(uFarB, uFromB, uTurnB, uSlot.y, N0, V, nv, D, pb, wb);
+  // the truer of the two over the other
+  a *= 1. - b * smoothstep(-.35, .35, wa.y - wb.y);
+  mediump vec3 c = (1. - a) * (1. - b) > .004 ? lit(N0, V, (dot(tx, tx) + dot(ty, ty)) * .6) : vec3(0.);
+  if (b * (1. - a) > .004) c = mix(c, textureLod(uPicB, pb.xyz, pb.w).rgb, b);
+  if (a > .004) c = mix(c, textureLod(uPicA, pa.xyz, pa.w).rgb, a);
+#ifdef COLOR
+  // what a picture is too coarse to have of the surface's own drawing
+  float more = mix(b > .004 ? wb.x : 0., wa.x, a);
+  if (more > .02 && a + b > .5) {
+    vec3 f = (drawn(uColorMap, 0.).rgb + .05) / (drawn(uColorMap, more + .85).rgb + .05);
+    c *= mix(vec3(1.), clamp(f, .4, 2.2), min(more * 2.5, 1.) * (1. - (1. - a) * (1. - b)));
   }
+#endif
   color = vec4(graded(c * vStir), 1.);
+}`;
+/** The room's reflection, in six blurs on one sheet, laid round a ball (`uEnv`): one side of it (`uSide`: right, down and
+ * out), in one blur. */
+export const BALL_FRAG = `${HEAD}
+in vec2 vUv;
+uniform sampler2D uSheet;
+uniform float uBlur;
+uniform mat3 uSide;
+out vec4 color;
+void main() {
+  vec3 D = normalize(uSide * vec3(vUv * 2. - 1., 1.));
+  vec2 e = vec2(atan(D.z, D.x) / (2. * PI) + .5, asin(clamp(D.y, -1., 1.)) / PI + .5);
+  bool big = uBlur < 1.5;
+  vec2 z = big ? vec2(1024., 512.) : vec2(512., 256.);
+  float i = uBlur - 2.;
+  vec2 o = big ? vec2(0., uBlur * 512.) : vec2(mod(i, 2.) * 512., floor(i / 2. + .01) * 256. + 1024.);
+  color = textureLod(uSheet, (o + vec2(e.x * (z.x - 4.) + 2., clamp(e.y * z.y, .5, z.y - .5))) / vec2(1024., 1536.), 0.);
 }`;
 
 /** The room as distances from a place's eye (one over them), for what each picture could see. */
@@ -327,6 +374,15 @@ void main() {
   float rest = clamp(1. - q.x - q.y - q.z, 0., 1.);
   c *= (dot(q, uLive.xyz) + rest * uLive.w + 1.) * uFlick * dusk(texture(uDim, st).rgb, c);
   color = vec4(graded(c), uFade);
+}`;
+/** The nearest thing round each dot of the distances (one over them): a thin candle is not to be painted on the wall behind. */
+export const WIDE_FRAG = `${HEAD}
+uniform sampler2D uPic;
+out vec4 color;
+void main() {
+  float m = 0.;
+  for (int i = 0; i < 9; i++) m = max(m, texelFetch(uPic, clamp(ivec2(gl_FragCoord.xy) + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), textureSize(uPic, 0) - 1), 0).r);
+  color = vec4(m, 0., 0., 1.);
 }`;
 /** A picture laid into a slot's sheet, for painting on the live room. */
 export const COPY_VERT = `${HEAD}
