@@ -1,8 +1,7 @@
 // @ts-check
-// The book on the desk, live (docs/design/WORLDS.md "The book"). Its pages are ink (pages.js, book.js), laid over the rendered
-// vellum in strips, each a stretch of what a page holds on a texture of its own, written again only when that has changed. A
-// page moves by where its strips are drawn (surfaces.js); the next are written ahead of the finger. The head, the foot and
-// the seal lie still on strips of their own.
+// The book on the desk, live (docs/design/WORLDS.md "How it moves"): its pages (pages.js, book.js) are written once on strips
+// of texture, a page scrolls by where they are drawn (surfaces.js), and the next are written ahead of the finger. The head,
+// the foot and the seal lie still on strips of their own.
 
 import { allFaces, blank, FRAME, PAGE, seal, takeSheet, takeSky } from './book.js';
 import { createGlide } from './glide.js';
@@ -25,28 +24,22 @@ import {
 } from './pages.js';
 import { meshUv } from './surfaces.js';
 
-/** @typedef {import('./surfaces.js').MeshDef} MeshDef */
-/** @typedef {import('./surfaces.js').Strip} Strip */
-/** @typedef {import('./book.js').Item} Item */
-/** @typedef {import('./pages.js').Briefing} Briefing */
-/** @typedef {import('./pages.js').Month} Month */
-/** @typedef {import('./pages.js').Found} Found */
-/** @typedef {import('./pages.js').Roll} Roll */
-/** @typedef {import('./book.js').BookAttachment} BookAttachment */
-/** @typedef {import('./book.js').PageHit} PageHit */
-/** @typedef {CanvasRenderingContext2D} Ctx */
+/** @import { BookAttachment, Ctx, Item, PageHit } from './book.js' */
+/** @import { Glide } from './glide.js' */
+/** @import { Briefing, Found, Month, Roll } from './pages.js' */
+/** @import { MeshDef, Sheet, Strip } from './surfaces.js' */
 
 /** A leaf of a bound book, and whether it has photographs. @typedef {{ photos?: boolean, draw: Roll['draw'] }} Painter */
 /** A strip: what can be touched on it, and whether it is to be written again.
  * @typedef {{ tex: WebGLTexture, photo: WebGLTexture | null, hits: PageHit[], old: boolean }} Tile */
 /** A page: what it holds and how that is laid out (`old`: it is to be again), how far it is read, its strips by their number,
  * and what lies still on it. @typedef {{ x: number, roll: Roll, lays: () => Roll, old: boolean, pictures: boolean, end: number,
- *   most: () => number, glide: import('./glide.js').Glide, tiles: Map<number, Tile>, head: Strip | null, headOld: boolean,
- *   headHits: PageHit[], foot: Strip[], sheet: import('./surfaces.js').Sheet }} Paper */
+ *   most: () => number, glide: Glide, tiles: Map<number, Tile>, head: Strip | null, headOld: boolean,
+ *   headHits: PageHit[], foot: Strip[], sheet: Sheet }} Paper */
 
-/** The seal grows ready over this long once there is something to send, and rises again after a press (seconds). */
+/** The seal grows ready, and rises after a press, over this long (seconds). */
 const SEAL_WAKES = 0.18;
-/** What is written stops here when nothing covers the page's foot (pu). */
+/** Where the page ends when nothing covers its foot (pu). */
 const FOOT = FRAME.R.y1 - 8;
 /** The leaf turns over in this (ms). */
 const TURN = 950;
@@ -88,7 +81,6 @@ export function changed(was, is) {
 }
 
 /**
- * The book's live pages.
  * @param {{ space: Pick<import('./space.js').Space, 'surfaces' | 'changed' | 'toScreen' | 'look'>, scale?: number,
  *   date?: () => Date, blob?: (path: string) => Promise<Blob>, needs?: (months: string[]) => void }} o `blob`: a file of the
  *   release; `needs`: months one has come to in the past days whose own days are not here
@@ -153,7 +145,7 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
     found: null,
     finding: false,
     leaf: -1,
-    /** the seal: whether there is something to send, how ready it looks, how far it is pressed */
+    /** whether there is something to send; how ready the seal looks, how far it is pressed */
     send: false,
     ready: 0,
     pressed: 0,
@@ -212,11 +204,11 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
         ? { top: 0, height: 0, ink: FRAME.R.y1, draw: state.laid.draw }
         : pastRoll(ink, { months: state.months, found: state.finding || state.found ? state.found : null }),
     );
-  /** The sheet of the past days, or the leaf of a bound book in its place; and a second while one of those turns. */
+  /** The past days, or a bound book's leaf in their place; and a second while one of those turns. */
   let mine = past();
   /** @type {Paper | null} */
   let spare = null;
-  /** What lies under the leaf that turns, and what is written on that one: today's page, or a bound book's leaf. */
+  /** What lies under the leaf that turns, and what is written on that one. */
   let under = mine;
   let over = day;
   const verso = surfaces.add(mesh.verso, null, 'ink', { order: 4, at, gain: 1.25 });
@@ -237,7 +229,7 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
   let every = 48;
   /** How far one had read in the past days when a volume was laid there. */
   let pastAt = 0;
-  /** Stops a turn under way; whoever waited for it is told it did not end. */
+  /** Stops a turn; whoever waited for it is told it did not end. */
   const stopTurn = () => {
     cancelAnimationFrame(turning);
     turning = 0;
@@ -292,7 +284,7 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
     state.keeps = state.asked && Math.abs(s - lastAsk()) < 6 ? 'ask' : day.most() - s < 6 ? 'end' : s;
   };
 
-  /** All of it is laid out and written again: the painter's sheet or the faces have come. */
+  /** All is written again: the painter's sheet or the faces have come. */
   const anew = () => {
     for (const b of bits.values()) paintBit(b);
     footOld = true;
@@ -303,7 +295,7 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
   };
   void allFaces().then(anew);
 
-  // what the painter did comes with the release, and the words do not wait for it
+  // the words do not wait for the painter's part
   let painted = '';
   /** @param {string} path */
   const picture = async (path) => (blob ? createImageBitmap(await blob(path)) : null);
@@ -631,7 +623,7 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
       else for (const p of [day, brief, mine]) clear(p, (i) => i < span(p).lo || i > span(p).hi);
       wake();
     },
-    /** What else the page says: off the record, what is wrong, a quotation, a hint, the work under way, the voice, a preview.
+    /** What else the page says.
      * @param {Partial<{ otr: boolean, status: { kind: string, text: string } | null, about: string, hint: string,
      *   working: boolean, find: string, findIndex: number, voice: 'idle' | 'listening' | 'finishing',
      *   playingPick: string }>} patch */
@@ -732,20 +724,20 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
       state.pending = list;
       footAgain();
     },
-    /** What the asker is writing, and where the pen is (-1: not writing).
+    /** The draft, and where the pen is in it (-1: not writing).
      * @param {string} s @param {number} [caret] */
     setDraft(s, caret = -1) {
       if (s === state.draft && caret === state.caret) return;
       Object.assign(state, { draft: s, caret });
       footAgain();
     },
-    /** Whether there is something to send: the seal at the line's end shows it. @param {boolean} v */
+    /** Whether there is something to send: the seal shows it. @param {boolean} v */
     setSend(v) {
       if (v === state.send) return;
       state.send = v;
       wake();
     },
-    /** The seal gives under the finger that sends. */
+    /** The seal gives under the finger. */
     press() {
       state.pressed = 1;
       wake();
@@ -842,7 +834,7 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
       const l = pageAt(mesh.verso, space.toScreen, x, y);
       return l ? { page: /** @type {const} */ ('verso'), ...l } : null;
     },
-    /** What is to be touched at a point of a page (pu): the ribbons and the foot before the words, a reply's own words last.
+    /** What is touched at a point of a page (pu): the ribbons and the foot before the words, a reply's own words last.
      * @param {'recto' | 'verso' | 'table'} on @param {number} x @param {number} y */
     hitTarget(on, x, y) {
       const p = on === 'recto' ? day : on === 'verso' ? brief : mine;

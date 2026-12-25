@@ -1,9 +1,7 @@
 // @ts-check
-// The great banner in the hall: the menu and Settings, worked in gold thread on crimson velvet (the owner,
-// 2026-12-22: "Settings can live on a stylized banner in a hall way outside the great doors"). The velvet and its border
-// are rendered; the thread is the phone's, sewn on where the cloth hangs. At rest it shows the conversations and Settings'
-// headings as Settings has them (apps/settings/pages.js); a heading opens its leaf of pages, each of which opens over the
-// hall. "Plain menu" at the foot is home's own.
+// The great banner in the hall: the menu and Settings (docs/design/WORLDS.md "The banner"). The velvet and its border are
+// rendered; the thread is the phone's, sewn on where the cloth hangs. Settings' headings are as Settings has them
+// (apps/settings/pages.js); a heading opens its leaf of pages, each of which opens over the hall.
 
 import { partOfDay } from '/th/convos/model.js';
 import { mindName } from '/th/copy.js';
@@ -13,17 +11,16 @@ import { allFaces, loadFaces } from './book.js';
 import { meshUv } from './surfaces.js';
 
 /**
- * What a place on the banner does: home's (now, every, search, plain, a Settings page) or the banner's own (a leaf,
- * back to the rest, Look's controls).
+ * What a place on the banner does: home's part, or the banner's own (`leaf`, `rest`, `still`, `text`).
  * @typedef {{ kind: 'now' | 'every' | 'search' | 'plain' | 'rest' | 'still' }
  *   | { kind: 'leaf', leaf: string } | { kind: 'page', page: string, focus?: string }
  *   | { kind: 'text', v: 's' | 'm' | 'l' }} Go
  */
 /** A place on the banner (in its units) and what it does. @typedef {{ rect: number[], go: Go, label: string }} Hit */
 
-/** The banner's units: its cloth from the staff to the tips of its tongues, about a millimetre each. */
+/** The banner's units, about a millimetre each. */
 export const CLOTH = { W: 1024, H: 2380 };
-/** Settings' headings' emblems, in the order Settings has them. */
+/** Emblems, in the order of Settings' headings. */
 const EMBLEMS = ['look', 'home', 'apps', 'mind', 'account', 'about'];
 /** A page's thread goes, and the next comes, over these (ms). */
 const OUT = 130;
@@ -35,6 +32,7 @@ const CREAM = '#ffeaa8';
 const DIM = '#f3d67e';
 
 /** @typedef {{ face: string, size: number, ink: string, track?: number }} Thread */
+/** @import { Ctx } from './book.js' */
 const T = /** @type {Record<string, Thread>} */ ({
   title: { face: 'Hours Rubric', size: 118, ink: GOLD },
   label: { face: 'EB Garamond', size: 74, ink: CREAM },
@@ -60,13 +58,13 @@ const stored = (key, def) => {
 
 // ---------------------------------------------------------------------------------------------- the needle's means
 
-/** Sets a hand. @param {CanvasRenderingContext2D} ctx @param {Thread} h */
+/** @param {Ctx} ctx @param {Thread} h */
 function hand(ctx, h) {
   ctx.font = `${h.face === 'EB Garamond' ? '500 ' : ''}${h.size}px "${h.face}", "EB Garamond", Georgia, serif`;
   /** @type {any} */ (ctx).letterSpacing = `${h.track ?? 0}px`;
 }
-/** Sews one line and gives its width: a shadow in the nap, then the thread standing off it.
- * @param {CanvasRenderingContext2D} ctx @param {Thread} h @param {string} text @param {number} x @param {number} y
+/** Sews one line and gives its width.
+ * @param {Ctx} ctx @param {Thread} h @param {string} text @param {number} x @param {number} y
  * @param {'left' | 'center' | 'right'} [align] */
 function sew(ctx, h, text, x, y, align = 'left') {
   hand(ctx, h);
@@ -79,15 +77,15 @@ function sew(ctx, h, text, x, y, align = 'left') {
   ctx.fillText(text, x, y);
   return ctx.measureText(text).width;
 }
-/** The hand a little smaller, if it must be, to sew a text within a width.
- * @param {CanvasRenderingContext2D} ctx @param {Thread} h @param {string} text @param {number} max */
+/** The hand, smaller if need be for a text to fit.
+ * @param {Ctx} ctx @param {Thread} h @param {string} text @param {number} max */
 function fit(ctx, h, text, max) {
   hand(ctx, h);
   const w = ctx.measureText(text).width;
   return w <= max ? h : { ...h, size: Math.floor((h.size * max) / w) };
 }
-/** Names joined with a point between, as many as fit in a width.
- * @param {CanvasRenderingContext2D} ctx @param {Thread} h @param {string[]} names @param {number} max */
+/** As many names, joined with points, as fit.
+ * @param {Ctx} ctx @param {Thread} h @param {string[]} names @param {number} max */
 function listed(ctx, h, names, max) {
   hand(ctx, h);
   for (let n = names.length; n > 0; n--) {
@@ -96,8 +94,8 @@ function listed(ctx, h, names, max) {
   }
   return names[0] ?? '';
 }
-/** Draws a shape as couched gold: its shadow, then itself. @param {CanvasRenderingContext2D} ctx
- * @param {(c: CanvasRenderingContext2D) => void} shape @param {{ fill?: string, line?: number, ink?: string }} o */
+/** Draws a shape as couched gold. @param {Ctx} ctx
+ * @param {(c: Ctx) => void} shape @param {{ fill?: string, line?: number, ink?: string }} o */
 function couch(ctx, shape, o) {
   for (const [dx, dy, ink] of /** @type {[number, number, string][]} */ ([
     [2.2, 3, 'rgba(16,0,2,.6)'],
@@ -119,7 +117,7 @@ function couch(ctx, shape, o) {
     ctx.restore();
   }
 }
-/** A running stitch between two rows. @param {CanvasRenderingContext2D} ctx @param {number} x0 @param {number} x1
+/** A running stitch between two rows. @param {Ctx} ctx @param {number} x0 @param {number} x1
  * @param {number} y */
 function stitch(ctx, x0, x1, y) {
   ctx.save();
@@ -133,7 +131,7 @@ function stitch(ctx, x0, x1, y) {
   ctx.stroke();
   ctx.restore();
 }
-/** @param {CanvasRenderingContext2D} c @param {number} x @param {number} y @param {number} r0 @param {number} r1
+/** @param {Ctx} c @param {number} x @param {number} y @param {number} r0 @param {number} r1
  * @param {number} n @param {number} [turn] */
 function starPath(c, x, y, r0, r1, n, turn = 0) {
   for (let i = 0; i < 2 * n; i++) {
@@ -144,7 +142,7 @@ function starPath(c, x, y, r0, r1, n, turn = 0) {
   }
   c.closePath();
 }
-/** Between two parts: a star between two stitched lines. @param {CanvasRenderingContext2D} ctx @param {number} y */
+/** Between two parts. @param {Ctx} ctx @param {number} y */
 function ornament(ctx, y) {
   const x = CLOTH.W / 2;
   for (const s of [-1, 1]) {
@@ -160,7 +158,7 @@ function ornament(ctx, y) {
   }
   couch(ctx, (c) => starPath(c, x, y, 13, 36, 8), {});
 }
-/** An arrowhead: right (1) or left (−1). @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y
+/** An arrowhead: right (1) or left (−1). @param {Ctx} ctx @param {number} x @param {number} y
  * @param {number} s @param {number} [dir] */
 const chevron = (ctx, x, y, s, dir = 1) =>
   couch(
@@ -172,7 +170,7 @@ const chevron = (ctx, x, y, s, dir = 1) =>
     },
     { line: s * 0.22 },
   );
-/** The drawn switch. @param {CanvasRenderingContext2D} ctx @param {number[]} r [x0, y0, x1, y1] @param {boolean} on */
+/** The drawn switch. @param {Ctx} ctx @param {number[]} r [x0, y0, x1, y1] @param {boolean} on */
 function toggle(ctx, r, on) {
   const [x0, y0, x1, y1] = r;
   const h = (y1 - y0) / 2;
@@ -186,7 +184,7 @@ function toggle(ctx, r, on) {
   couch(ctx, (c) => c.arc(on ? x1 - h : x0 + h, y0 + h, h - 12, 0, Math.PI * 2), { ink: on ? CREAM : DIM });
 }
 
-/** The emblems, each sewn within a ring. @type {Record<string, (c: CanvasRenderingContext2D, r: number) => void>} */
+/** The emblems, each sewn within a ring. @type {Record<string, (c: Ctx, r: number) => void>} */
 const EMBLEM = {
   // the sun, for the conversation of the day
   now: (c, r) => {
@@ -278,7 +276,7 @@ const EMBLEM = {
     }
   },
 };
-/** @param {CanvasRenderingContext2D} ctx @param {string} id @param {number} x @param {number} y @param {number} r */
+/** @param {Ctx} ctx @param {string} id @param {number} x @param {number} y @param {number} r */
 function emblem(ctx, id, x, y, r) {
   couch(ctx, (c) => c.arc(x, y, r, 0, Math.PI * 2), { line: r * 0.07 });
   couch(
@@ -293,11 +291,10 @@ function emblem(ctx, id, x, y, r) {
 // ----------------------------------------------------------------------------------------------- the pages
 
 /**
- * A section of Settings as the banner has it: its heading, emblem and pages (About's Check for update is Settings'
- * own row, which opens with it marked).
+ * A section of Settings. (About's Check for update is Settings' own row, which opens with it marked.)
  * @typedef {{ id: string, heading: string, rows: { label: string, go: Go }[], line: string[] }} Section
  */
-/** @returns {Section[]} Settings' headings and pages now (the mind as it is called) */
+/** @returns {Section[]} as they are now (the mind as it is called) */
 function sections() {
   return SECTIONS.map(([heading, pages], i) => {
     const id = EMBLEMS[i] ?? heading;
@@ -321,7 +318,7 @@ const LEAF = { top: 520, end: 2084, row: 196 };
 const TEXT = { emblem: 206, x: 292, side: 872 };
 
 /** The banner at rest: the conversations, then Settings' headings.
- * @param {CanvasRenderingContext2D} ctx @param {Section[]} secs @param {Hit[]} hits */
+ * @param {Ctx} ctx @param {Section[]} secs @param {Hit[]} hits */
 function rest(ctx, secs, hits) {
   const cx = CLOTH.W / 2;
   sew(ctx, fit(ctx, T.title, 'Conversations', 700), 'Conversations', cx, 240, 'center');
@@ -354,7 +351,7 @@ function rest(ctx, secs, hits) {
 }
 
 /** A heading's leaf: back to the rest, its emblem and name, its pages (Look: its controls).
- * @param {CanvasRenderingContext2D} ctx @param {Section} s @param {Hit[]} hits */
+ * @param {Ctx} ctx @param {Section} s @param {Hit[]} hits */
 function leaf(ctx, s, hits) {
   chevron(ctx, 168, 206, 30, -1);
   sew(ctx, T.link, 'Settings', 198, 226);
@@ -376,8 +373,8 @@ function leaf(ctx, s, hits) {
   if (end + 170 < LEAF.end) ornament(ctx, end + 110);
 }
 
-/** Look's own controls (as Settings › Look has them in this look, which is always night): the text size, the still
- * background, and the rest of Appearance. @param {CanvasRenderingContext2D} ctx @param {Hit[]} hits */
+/** Look's own controls, as Settings › Look has them in this look, which is always night.
+ * @param {Ctx} ctx @param {Hit[]} hits */
 function look(ctx, hits) {
   const { top } = LEAF;
   const h = 210;
@@ -433,8 +430,8 @@ function look(ctx, hits) {
 }
 
 /**
- * The banner's thread, drawn: the page (the rest or a leaf), and the glow under a finger. Returns its places.
- * @param {CanvasRenderingContext2D} ctx @param {{ leaf: string | null, press: Hit | null }} o @returns {Hit[]}
+ * Draws a page (the rest or a leaf) and the glow under a finger; returns its places.
+ * @param {Ctx} ctx @param {{ leaf: string | null, press: Hit | null }} o @returns {Hit[]}
  */
 export function drawBanner(ctx, o) {
   /** @type {Hit[]} */
@@ -468,11 +465,9 @@ export const hitAt = (hits, x, y) =>
 // ----------------------------------------------------------------------------------------------- live
 
 /**
- * The banner in the hall, live.
  * @param {{ space: import('./space.js').Space, canvas: HTMLCanvasElement, here: () => boolean,
  *   act: (go: Go) => void, drawn?: () => void }} o
- *   here: whether one stands before it with nothing over it; act: what home does for a place; drawn: after each
- *   drawing (its places may have changed)
+ *   here: whether one stands before it with nothing over it; drawn: its places may have changed
  */
 export function createBanner({ space, canvas, here, act, drawn }) {
   const def = space.look.live.banner;
@@ -480,7 +475,7 @@ export function createBanner({ space, canvas, here, act, drawn }) {
   const cloth = document.createElement('canvas');
   cloth.width = CLOTH.W;
   cloth.height = CLOTH.H;
-  const ctx = /** @type {CanvasRenderingContext2D} */ (cloth.getContext('2d'));
+  const ctx = /** @type {Ctx} */ (cloth.getContext('2d'));
   const tex = surfaces.canvasTexture();
   const surface = surfaces.add(def, tex, 'thread', { order: 2, gain: 3.1, at: ['hall'], page: [CLOTH.W, CLOTH.H] });
   /** @type {(() => void)[]} */
@@ -626,7 +621,7 @@ export function createBanner({ space, canvas, here, act, drawn }) {
     },
     /** A finger that has begun to look around presses nothing. */
     letGo: up,
-    /** As one comes to it: at rest, read afresh (the hour, Look's controls, the mind's name). */
+    /** As one comes to it: at rest, read afresh. */
     opened() {
       open = null;
       press = null;

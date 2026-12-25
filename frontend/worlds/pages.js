@@ -1,8 +1,7 @@
 // @ts-check
-// The open book's pages, laid out (docs/design/WORLDS.md "The book"): on the right today's conversation, and at its foot
-// where one writes; on the left the day's Briefing; under the leaf the past days, and the search. What a page holds is a
-// roll: laid out whole when it changes, written a stretch at a time and moved (bookview.js), measured from its own top.
-// Page units (pu) throughout: 1120 across, 2080 down (book.js draws).
+// The open book's pages, laid out (docs/design/WORLDS.md "The book"): today's conversation and where one writes, the day's
+// Briefing, the past days and the search. What a page holds is a roll: laid out whole when it changes, written a stretch at
+// a time (bookview.js), measured from its own top. In page units (pu): 1120 across, 2080 down.
 
 import {
   blot,
@@ -47,15 +46,9 @@ import {
   wrapPills,
 } from './book.js';
 
-/** @typedef {import('./book.js').Item} Item */
-/** @typedef {import('./book.js').Hand} Hand */
-/** @typedef {import('./book.js').Para} Para */
-/** @typedef {import('./book.js').PageHit} PageHit */
-/** @typedef {import('./book.js').BookLine} BookLine */
-/** @typedef {import('./book.js').BookAttachment} BookAttachment */
-/** @typedef {CanvasRenderingContext2D} Ctx */
+/** @import { BookAttachment, BookLine, Ctx, Hand, Item, PageHit, Para } from './book.js' */
 
-/** Whether a point (pu) is inside a place on a page. @param {{ x: number, y: number }} p
+/** Whether a point is inside a place. @param {{ x: number, y: number }} p
  * @param {{ x0: number, x1: number, y0: number, y1: number }} r */
 export const inside = (p, r) => p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1;
 
@@ -77,7 +70,7 @@ export const RIBBONS = [
 const RIBBON = { w: 168, gap: 8, y0: 97 };
 
 /**
- * The head of a page: the way back to the desk, and the ribbons.
+ * The way back to the desk, and the ribbons.
  * @param {Ctx} ctx @param {'R' | 'L' | 'T' | 'S'} at the page's own ribbon @returns {PageHit[]}
  */
 export function drawHead(ctx, at) {
@@ -89,7 +82,7 @@ export function drawHead(ctx, at) {
   const x = m.x1 - RIBBONS.length * RIBBON.w - (RIBBONS.length - 1) * RIBBON.gap;
   for (const [i, r] of RIBBONS.entries()) {
     const rx = x + i * (RIBBON.w + RIBBON.gap);
-    // each hangs from the bar at the page's head, its name worked in gold thread; the page's own hangs longer
+    // the page's own hangs longer
     if (!stamp(ctx, `silk-${r.go}${+(r.go === at)}`, rx - 16, RIBBON.y0, RIBBON.w + 32))
       line(ctx, { ...NOTE, ink: r.ink }, r.name, rx + RIBBON.w / 2, 150, { align: 'center' });
     hits.push({ kind: 'go', to: r.go, x0: rx - 4, y0: 0, x1: rx + RIBBON.w + 4, y1: 220 });
@@ -111,7 +104,7 @@ const reach = (a, b) => [a - 40, b + 66];
 
 // ---------------------------------------------------------------- the conversation
 
-/** A line's words in the book's hand, or another: stressed ones in red, code in its own.
+/** A line's words, the stressed ones and code in their own hands.
  * @param {BookLine['runs']} runs @param {Hand} base @returns {{ text: string, hand: Hand, glue?: boolean }[]} */
 const inHand = (runs, base) =>
   runs.map((r, i) => ({
@@ -122,7 +115,7 @@ const inHand = (runs, base) =>
 export const SUB = { ...HANDS.italic, size: 36 };
 
 /** @typedef {{ para: Para, dy: number, mark?: { n?: string, x: number, bar?: boolean } }} SetLine */
-/** Lays the conversation out from its first baseline, 0. @param {Ctx} ctx @param {Item[]} items */
+/** Laid out from its first baseline, 0. @param {Ctx} ctx @param {Item[]} items */
 export function layoutChat(ctx, items) {
   const { x0, x1 } = RECTO;
   /** @typedef {ReturnType<typeof wrapPills>['pills']} Pills */
@@ -311,10 +304,10 @@ export function layoutChat(ctx, items) {
   return { at, height: Math.max(0, last) };
 }
 
-/** The penwork a page is closed with, hanging from a point. @param {Ctx} ctx @param {number} x @param {number} y */
+/** The penwork a page is closed with. @param {Ctx} ctx @param {number} x @param {number} y */
 export const tail = (ctx, x, y) => stamp(ctx, 'tail', x - 77, y, 168);
 
-/** The day's heading: what day it is, and penwork under it. @param {Ctx} ctx @param {Date} date @param {number} y */
+/** The day's heading. @param {Ctx} ctx @param {Date} date @param {number} y */
 export function dayHead(ctx, date, y) {
   const { x0, x1 } = RECTO;
   line(ctx, HANDS.head, runningHead(date), (x0 + x1) / 2, y, { align: 'center' });
@@ -322,8 +315,8 @@ export function dayHead(ctx, date, y) {
 }
 
 /**
- * Writes a conversation that is laid out, its first line at `y0`, as far as it falls between two baselines (`clip`), the
- * photographs into `photoCtx`. What can be touched is cut at `top` and `end`.
+ * Writes a conversation, its first line at `y0`, as far as it falls between two baselines (`clip`), the photographs into
+ * `photoCtx`. What can be touched is cut at `top` and `end`.
  * @param {Ctx} ctx @param {Ctx | null} photoCtx @param {ReturnType<typeof layoutChat>} lay
  * @param {{ y0: number, clip: [number, number], top: number, end: number, find?: string, findIndex?: number,
  *   playingPick?: string, leaf?: number }} page `leaf`: where a leaf of a bound book begins, which this is a part of
@@ -497,7 +490,6 @@ const looks = (it) =>
   );
 
 /**
- * The conversation, from the day's head down.
  * @param {Ctx} ctx
  * @param {{ date: Date, items: Item[], otr?: boolean, status?: { kind: string, text: string } | null, find?: string,
  *   findIndex?: number, playingPick?: string, empty?: boolean }} page
@@ -541,7 +533,7 @@ export function chatRoll(ctx, page) {
   };
 }
 
-/** Off the record, or word of what is wrong: a line under the ribbons that stays.
+/** A line under the ribbons that stays.
  * @param {Ctx} ctx @param {{ otr?: boolean, status?: { kind: string, text: string } | null }} page @returns {PageHit[]} */
 export function drawNotice(ctx, page) {
   if (!page.otr && !page.status) return [];
@@ -567,7 +559,7 @@ const WRITE = { x: RECTO.x0 + 88, last: RECTO.x1 - 134, lead: 60, most: 5 };
 /** The wax seal: its middle from the foot of the page's frame. */
 const SEAL = { x: RECTO.x1 - 56, up: 74, r: 60 };
 
-/** The draft's last lines, broken where they fill the page's width, two of them clear of the seal. @param {Ctx} ctx @param {string} draft */
+/** The draft's last lines, two of them clear of the seal. @param {Ctx} ctx @param {string} draft */
 export function layoutDraftLines(ctx, draft) {
   ctx.font = fontOf(HANDS.asker);
   const fits = (/** @type {string} */ s, /** @type {number} */ w) => ctx.measureText(s).width * 1.03 <= w;
@@ -606,8 +598,7 @@ export function layoutDraftLines(ctx, draft) {
 let lined = { key: '', out: /** @type {{ text: string, start: number }[]} */ ([]) };
 
 /**
- * What the foot of the page holds now, and where: the bar over it, what is tipped in, a quotation, a hint, the lines.
- * `foot`: how far down the page can be seen (a keyboard covers the rest).
+ * What the foot of the page holds now, and where. `foot`: how far down the page can be seen (a keyboard covers the rest).
  * @param {Ctx} ctx @param {{ draft?: string, pending?: number, about?: string, hint?: string, foot?: number }} o
  */
 export function panelOf(ctx, { draft = '', pending = 0, about = '', hint = '', foot = FOOT }) {
@@ -631,7 +622,7 @@ export function panelOf(ctx, { draft = '', pending = 0, about = '', hint = '', f
   return { ...at, foot, base, lines: lines.map((l, i) => ({ ...l, y: first + i * WRITE.lead })), top: y - 6 };
 }
 
-/** The painted bar the page's frame is made of, across the page over the lines one writes on.
+/** The painted bar over the lines one writes on.
  * @param {Ctx} ctx @param {number} y */
 function bar(ctx, y) {
   const { x0, x1 } = FRAME.R;
@@ -671,7 +662,7 @@ export function draftCharAt(ctx, p, draft, x, y) {
 }
 
 /**
- * The foot of the page: the lines one writes on and what goes with them, and the clip. The seal is laid on by itself.
+ * The foot of the page, without the seal, which is laid on by itself.
  * @param {Ctx} ctx
  * @param {{ draft?: string, caret?: number, ready?: number, pressed?: number, pending?: BookAttachment[], otr?: boolean,
  *   about?: string, hint?: string, voice?: 'idle' | 'listening' | 'finishing', working?: boolean, now?: number,
@@ -783,7 +774,7 @@ export function drawWritingArea(ctx, page, photoCtx = null) {
   });
   return { hits, photos };
 }
-/** The wax seal now: where it stands, how large it has grown and how far it gives, and what is pressed into it.
+/** The wax seal now: where it stands, how large it is, and what is pressed into it.
  * @param {{ ready?: number, pressed?: number, voice?: string, working?: boolean, now?: number }} o @param {number} foot */
 export function sealOf({ ready = 0, pressed = 0, voice, working, now = 0 }, foot) {
   const live = voice === 'listening' ? 0.05 * Math.sin(now / 130) : 0;
@@ -802,7 +793,7 @@ export function drawNewest(ctx, y = 0) {
   if (ctx && !stamp(ctx, 'newest', -42, -42, 84)) blot(ctx, 0, 0, 34, 'blueblack', '↓');
   return { kind: 'newest', x0: x - 62, y0: y - 60, x1: x + 62, y1: y + 60 };
 }
-/** The penwork that grows in the margin while an answer is waited for: its middle, from that line's foot. */
+/** The penwork of a wait: its middle, from that line's foot. */
 export const SPRAYS = { x: RECTO.x0 + 42, y: 16 };
 /** @param {Ctx} ctx @param {number} turn which colour is on which side */
 export function drawSprays(ctx, turn) {
@@ -814,7 +805,6 @@ export function drawSprays(ctx, turn) {
 
 /** @typedef {'sun' | 'moon' | 'cloud' | 'rain' | 'snow' | 'storm' | 'mist'} Sky */
 /**
- * The day's Briefing, as the left page shows it.
  * @typedef {{ date: Date,
  *   weather?: { temp: string, detail: string, sky: Sky, night: boolean, tomorrow?: string, place?: string,
  *     hours?: { at: string, temp: number, rain: number }[] },
@@ -824,7 +814,7 @@ export function drawSprays(ctx, turn) {
 /** The picture of a day's sky, by its name in the release. @param {{ sky: Sky, night: boolean }} w */
 export const skyName = ({ sky: s, night }) => ((s === 'sun' && night) || s === 'moon' ? 'moon1' : `${s}${+night}`);
 
-/** The hours to come: the temperature as a line drawn with a pen, and the chance of rain as blue strokes under it.
+/** The hours to come: the temperature as a line, the chance of rain as blue strokes under it.
  * @param {Ctx} ctx @param {{ at: string, temp: number, rain: number }[]} hours @param {number} x0 @param {number} x1
  * @param {number} y */
 function hoursOf(ctx, hours, x0, x1, y) {
@@ -865,7 +855,7 @@ function hoursOf(ctx, hours, x0, x1, y) {
 }
 
 const SKY = { w: 720, h: 380 };
-/** The left page: the day, its sky, and what it holds. @param {Ctx} ctx @param {Briefing | null} b @returns {Roll} */
+/** The left page. @param {Ctx} ctx @param {Briefing | null} b @returns {Roll} */
 export function briefingRoll(ctx, b) {
   const height = briefing(ctx, b, Infinity, Infinity);
   return {
@@ -957,10 +947,9 @@ function briefing(ctx, b, from, to) {
 // ---------------------------------------------------------------- past days
 
 /** @typedef {{ id?: string, title: string, note?: string, focus?: string }} PastEntry */
-/** A month of the book: its days that hold something, newest first. `letter` is the day's Sunday letter, as calendars
- * had it; `book` is its own volume (`YYYY-MM`) and `bound` how many conversations are in that; `far`: how many there are
- * in all, while they are not all here, and `say` why. @typedef {{ name: string, n: number, book?: string, bound?: number,
- *   far?: number, say?: string,
+/** A month: its days that hold something, newest first, each with its Sunday letter; `book`: its volume (`YYYY-MM`), with
+ * `bound` conversations in it; `far`: how many there are in all, while they are not all here, and `say` why.
+ * @typedef {{ name: string, n: number, book?: string, bound?: number, far?: number, say?: string,
  *   days: { n: number, letter: string, entries: PastEntry[] }[] }} Month */
 /** What a search found. @typedef {{ q: string, busy: boolean, note: string, rows: (PastEntry & { when: string })[] }} Found */
 
@@ -999,7 +988,7 @@ const ROW = 96;
 /** The line one searches on, and where its words stand. */
 export const FIND = { x0: RECTO.x0 + 62, x1: RECTO.x1, y: TOP + 84 };
 
-/** Under the leaf: every past day of the book, or what was found in it.
+/** Every past day of the book, or what was found in it.
  * @param {Ctx} ctx @param {{ months: Month[], found?: Found | null }} o @returns {Roll} */
 export function pastRoll(ctx, { months, found = null }) {
   const { height } = past(ctx, months, found, Infinity, Infinity);
@@ -1027,7 +1016,7 @@ function past(ctx, months, found, from, to) {
       ctx.font = fontOf(hand);
       const s = clipText(ctx, words, x1 - x);
       line(ctx, hand, s, x, y + dy);
-      // what was looked for, underlined in red as a reader marks a line
+      // what was looked for, underlined
       const at = found?.q ? s.toLowerCase().indexOf(found.q.toLowerCase()) : -1;
       if (at < 0) continue;
       const ux = x + widthOf(ctx, hand, s.slice(0, at));
@@ -1062,7 +1051,7 @@ function past(ctx, months, found, from, to) {
   } else
     for (const [i, m] of months.entries()) {
       if (seen(y + 40, 130)) {
-        // its KL, as one painter gave each month its own
+        // its KL
         stamp(ctx, `kl${m.n}`, x0 - 8, y - 54, 276);
         const head = { ...HANDS.head, size: 70, ink: i % 2 ? 'blue' : 'red' };
         line(ctx, head, m.name, x0 + 292, y + 28);
@@ -1112,7 +1101,7 @@ function past(ctx, months, found, from, to) {
   }
   return { height: y - 60, hits, wants };
 }
-/** The head of the past days' page: the ribbons, and the line one searches on, which stays.
+/** The ribbons, and the line one searches on, which stays.
  * @param {Ctx} ctx @param {{ found?: Found | null, finding?: boolean }} o @returns {PageHit[]} */
 export function drawFind(ctx, { found = null, finding = false }) {
   const { x0, x1 } = RECTO;

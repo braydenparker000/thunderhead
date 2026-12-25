@@ -1,6 +1,6 @@
 // @ts-check
-// How a page moves under a finger and after it, as a list does on the phone: a throw goes by how fast the finger left (with
-// Android's own numbers), and past its end a page gives a little and comes back. In page units and ms.
+// How a page moves under a finger and after it, with Android's own numbers (docs/design/WORLDS.md "How it moves"). In page
+// units and ms.
 
 /** Page units to a CSS pixel, where the book is read. */
 const UNIT = 2.8;

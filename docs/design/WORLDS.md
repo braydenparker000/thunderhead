@@ -145,7 +145,8 @@ little and comes back (`glide.js`).
 
 Measured in a headless browser on a server, not on a phone (2026-12-25, 60 messages): a frame of scrolling costs 3 ms of
 script and a fifth of a megabyte on average, where painting the whole page anew cost 70 to 96 ms and 7 to 11 MB; the pages
-hold some 50 MB (2.3 a strip) where they held 60 to 93.
+hold some 50 MB (2.3 a strip) where they held 60 to 93. Drawn by the processor in the graphics chip's place, a whole
+frame of the open book took 206 to 225 ms, where it took 384 to 486.
 
 ## The month-books (`volume.js`, `binder.js`, `months.js`)
 

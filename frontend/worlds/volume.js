@@ -1,7 +1,6 @@
 // @ts-check
-// A month bound as a book of its own, leaf by leaf (docs/design/WORLDS.md "The month-books"), in the same hands as today's
-// page (pages.js, book.js): a chapter's words are laid out once, then cut into leaves where a scribe would turn the page.
-// Which leaf is open, and what is read for it, is binder.js. Page units (pu) throughout, as in book.js.
+// A month bound as a book of its own, leaf by leaf (docs/design/WORLDS.md "The month-books"): a chapter's words are laid out
+// once, then cut into leaves. Which leaf is open, and what is read for it, is binder.js. In page units (pu, book.js).
 
 import {
   clipText,
@@ -29,19 +28,16 @@ import {
 } from './book.js';
 import { dayHead, drawHead, drawItems, layoutChat, NOTE, SUB, sundayLetter, TOP, tail } from './pages.js';
 
-/** @typedef {CanvasRenderingContext2D} Ctx */
-/** @typedef {import('./book.js').Item} Item */
-/** @typedef {import('./book.js').PageHit} PageHit */
+/** @import { Ctx, Item, PageHit, Para } from './book.js' */
 /** @typedef {ReturnType<typeof layoutChat>} Lay */
 /** A stretch of a chapter's setting: from `a` down to `b`. @typedef {{ a: number, b: number }} Cut */
 /** A conversation, as its month's book binds it. `n`: its messages.
  * @typedef {{ id: string, day: string, title: string, named: boolean, note: string, n: number }} Chapter */
 
-/** How the words are set decides where the leaves fall: a change to that is a new number, and the leaves are counted
- * again (binder.js keeps the counts). */
-export const SET = 2; // 1 was written in another hand, on lines a little closer
+/** A change to how the words are set moves where the leaves fall: a new number here, and binder.js counts them again. */
+export const SET = 2;
 
-/** Where the words begin on a chapter's first leaf and on its others, and the last line they come down to. */
+/** Where the words begin on a chapter's first leaf and on its others, and end. */
 const AREA = { first: TOP + 336, rest: TOP + 116, foot: FRAME.R.y1 - 100 };
 const FOLIO = FRAME.R.y1 - 40;
 
@@ -69,7 +65,7 @@ export function rowsOf(lay) {
     if (was && a < was.b - 4) Object.assign(was, { b: Math.max(was.b, b), keep });
     else rows.push({ a, b, keep });
   };
-  /** A paragraph's lines, first baseline `y`. @param {import('./book.js').Para} p @param {number} y @param {boolean} [on] */
+  /** A paragraph's lines, first baseline `y`. @param {Para} p @param {number} y @param {boolean} [on] */
   const lines = (p, y, on = false) => {
     const n = p.lines;
     const cap = p.cap ? 2 : 1; // the great letter and the lines beside it
@@ -119,9 +115,9 @@ export function rowsOf(lay) {
   return rows;
 }
 
-/** Cuts a chapter into leaves: as many whole rows as a leaf holds, and never a heading left alone at its foot.
+/** Cuts a chapter into leaves, no heading left alone at a foot.
  * @param {{ a: number, b: number, keep: boolean }[]} rows @param {number} first how much the first leaf holds
- * @param {number} rest how much every other does @returns {Cut[]} */
+ * @param {number} rest how much the others do @returns {Cut[]} */
 export function cuts(rows, first, rest) {
   /** @type {Cut[]} */
   const out = [];
@@ -141,7 +137,7 @@ export function cuts(rows, first, rest) {
   return out.length ? out : [{ a: -38, b: 16 }];
 }
 
-/** A gathering: as much of a conversation as is read at once, set and cut. The chapter's first begins under its heading.
+/** As much of a conversation as is read at once, set and cut. `first`: under the chapter's heading.
  * @param {Ctx} ctx @param {Item[]} items @param {boolean} first */
 export function gather(ctx, items, first) {
   const lay = layoutChat(ctx, items);
@@ -150,7 +146,7 @@ export function gather(ctx, items, first) {
 }
 /** @typedef {ReturnType<typeof gather>} Gathering */
 
-/** Which leaf of a gathering a message stands on; where in it a word was found, if it goes on over several.
+/** Which leaf a message stands on, or the found word in it.
  * @param {Gathering} g @param {number} index the message's place among the items @param {string} [word] */
 export function leafAt(g, index, word = '') {
   const e = g.lay.at.find((x) => x.index === index);
@@ -170,7 +166,7 @@ export function leafAt(g, index, word = '') {
 
 // ---------------------------------------------------------------- the leaves
 
-/** The page's number at its foot, between two balls of gold. Nothing stands there until it is certain.
+/** The page's number at its foot, once it is certain.
  * @param {Ctx} ctx @param {number} n */
 function folio(ctx, n) {
   if (!n) return;
@@ -180,7 +176,7 @@ function folio(ctx, n) {
   const w = widthOf(ctx, hand, roman(n)) / 2 + 30;
   for (const s of [-1, 1]) goldDot(ctx, xm + s * w, FOLIO - 11, 8);
 }
-/** Red words that lead somewhere, underlined as a reader marks them.
+/** Red words that lead somewhere, underlined.
  * @param {Ctx} ctx @param {string} words @param {number} x @param {number} y @param {'left' | 'center' | 'right'} align
  * @returns {{ x0: number, y0: number, x1: number, y1: number }} where they are pressed */
 function leads(ctx, words, x, y, align = 'left') {
@@ -193,13 +189,11 @@ function leads(ctx, words, x, y, align = 'left') {
 /** The silk laid where one stopped, down the leaf's outer edge. @param {Ctx} ctx @param {number} to how far down */
 const ribbon = (ctx, to) => silk(ctx, RECTO.x1 + 1, FRAME.R.y0 + 6, 36, to - FRAME.R.y0);
 
-/**
- * One leaf of a chapter: under its day's heading, or going on from the leaf before.
+/** A leaf of a chapter.
  * @param {Ctx} ctx
  * @param {{ chapter: Chapter, g: Gathering, i: number, first: boolean, last: boolean, folio: number, part?: [number, number],
- *   find?: string, findIndex?: number, playingPick?: string, stopped?: boolean }} o `i`: which of the gathering's leaves;
- *   `first`: the chapter's own first; `last`: its last; `part`: only what stands between two places on it; `stopped`: the
- *   silk lies here
+ *   find?: string, findIndex?: number, playingPick?: string, stopped?: boolean }} o `first`, `last`: of the
+ *   chapter; `part`: only what stands between two places on it; `stopped`: the silk lies here
  * @param {Ctx | null} [photoCtx] @returns {{ hits: PageHit[], photos: boolean }}
  */
 export function drawLeaf(ctx, o, photoCtx = null) {
@@ -270,11 +264,10 @@ export function drawLeaf(ctx, o, photoCtx = null) {
 /** How many, as a book says it. @param {number} n @param {string} one @param {string} many */
 const count = (n, one, many) => `${n === 1 ? 'one' : roman(n)} ${n === 1 ? one : many}`;
 
-/**
- * The first leaf: whose book it is, and what is in it.
+/** The title leaf.
  * @param {Ctx} ctx
  * @param {{ month: string, chapters: Chapter[], leaves: number, open: boolean, stopped: { day: string, folio: number } | null }} o
- *   `leaves`: how many it has, once they are counted; `open`: the month is not over; `stopped`: where the silk lies
+ *   `leaves`: 0 until counted; `open`: the month is not over; `stopped`: where the silk lies
  * @returns {PageHit[]}
  */
 export function drawTitle(ctx, { month, chapters, leaves, open, stopped }) {
@@ -345,12 +338,11 @@ export function calendarOf(month, chapters, until = '9') {
 const ROW = 90;
 const PER_LEAF = 16;
 
-/**
- * A leaf of the calendar.
+/** A leaf of the calendar.
  * @param {Ctx} ctx
  * @param {{ month: string, rows: ReturnType<typeof calendarOf>[number], i: number, folioOf: (c: Chapter) => number,
- *   stopped?: string }} o `i`: which of its leaves; `folioOf`: the number of the leaf a chapter begins on, or 0;
- *   `stopped`: the conversation the silk lies in
+ *   stopped?: string }} o `folioOf`: the number of the leaf a chapter begins on, or 0; `stopped`: the
+ *   conversation the silk lies in
  * @returns {PageHit[]}
  */
 export function drawDays(ctx, { month, rows, i, folioOf, stopped = '' }) {
@@ -401,7 +393,7 @@ export function drawDays(ctx, { month, rows, i, folioOf, stopped = '' }) {
   return hits;
 }
 
-/** The last leaf: the month closed, and the books on either side of it.
+/** The last leaf, with the books on either side.
  * @param {Ctx} ctx @param {{ month: string, chapters: Chapter[], open: boolean, before: string, after: string }} o
  *   `before`, `after`: the months next to it that have a book, or '' @returns {PageHit[]} */
 export function drawEnd(ctx, { month, chapters, open, before, after }) {

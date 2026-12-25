@@ -1,8 +1,7 @@
 // @ts-check
-// The live surfaces: pictures the phone draws itself and lays on things in the room (the book's pages, the banner, the sheet
-// on the organ, the painting), each a mesh exactly where the thing stands, with the light that falls on it. Ink soaks into
-// what it lies on ('ink'), thread is sewn on it ('thread'), paint lies over it in the room's own light ('over'), a glow is
-// added ('glow'). In a still picture, what stands before a surface is found from the place's distance map.
+// The live surfaces: pictures the phone draws itself and lays on things in the room, each on a mesh where the thing stands,
+// with the light that falls on it: soaked in ('ink'), sewn on ('thread'), laid over ('over') or added ('glow'). In a still
+// picture, what stands before a surface is found from the place's distance map.
 
 import { bindTextures, mesh, plainUnpack, texture } from './gl.js';
 
@@ -45,7 +44,7 @@ export function createSurfaces(gl, prog, leafProg) {
   let leaf = null;
   const turn = { t: -1, sheet: /** @type {Sheet | null} */ (null), paper: /** @type {WebGLTexture[]} */ ([]) };
 
-  /** A texture for a canvas the page draws, with mipmaps so it stays clean at a slant and from afar. */
+  /** A texture for a canvas; mipmaps keep it clean at a slant and from afar. */
   const canvasTexture = (most = 4) => {
     const t = texture(gl);
     if (aniso)
@@ -111,7 +110,7 @@ export function createSurfaces(gl, prog, leafProg) {
       gl.drawElements(gl.TRIANGLES, (b - a) * 3, gl.UNSIGNED_SHORT, a * 6);
     }
   };
-  /** What every surface is drawn with. @param {Moment} o */
+  /** @param {Moment} o */
   const bound = (o) =>
     bindTextures(gl, prog, [
       ['uFilm', o.film],
@@ -122,7 +121,7 @@ export function createSurfaces(gl, prog, leafProg) {
   return {
     canvasTexture,
     fill,
-    /** A strip's texture, `w` by `h`; it takes a canvas of that very size (`fill`). @param {number} w @param {number} h */
+    /** A strip's texture; it takes a canvas of that very size (`fill`). @param {number} w @param {number} h */
     strip(w, h) {
       const t = canvasTexture(2);
       gl.texStorage2D(gl.TEXTURE_2D, 4, gl.RGBA8, w, h);
@@ -130,8 +129,7 @@ export function createSurfaces(gl, prog, leafProg) {
     },
     /** Lets a strip's memory go. @param {WebGLTexture} t */
     drop: (t) => gl.deleteTexture(t),
-    /**
-     * Adds a surface showing a texture, or (`null`) a sheet given to it later.
+    /** Adds a surface showing a texture, or (`null`) a sheet given to it later.
      * @param {MeshDef} def @param {WebGLTexture | null} tex @param {Mode} mode
      * @param {{ order?: number, opacity?: number, gain?: number, at?: string[], page?: number[] }} [o] `page`: its size in its own
      *   units; `at`: the places whose still pictures always show it (others, once the room is measured from there); `gain`:
@@ -163,8 +161,8 @@ export function createSurfaces(gl, prog, leafProg) {
       leaf = { ...meshOf(grid, gl.DYNAMIC_DRAW), def };
       turn.paper = paper;
     },
-    /** The turning leaf: what is written on its front, and how far it has turned (0 lying on the right, 1 on the left; under
-     * 0, no leaf). @param {Sheet | null} sheet @param {number} t */
+    /** What is written on the turning leaf, and how far it has turned (0 on the right, 1 on the left; under 0, no leaf).
+     * @param {Sheet | null} sheet @param {number} t */
     setLeaf(sheet, t) {
       turn.sheet = sheet;
       turn.t = sheet ? t : -1;
@@ -240,8 +238,7 @@ export function createSurfaces(gl, prog, leafProg) {
 /** @typedef {ReturnType<typeof createSurfaces>} Surfaces */
 
 /**
- * The right-hand page as a leaf turned by `t`: it lifts from its outer edge, bows as a sheet does, and lies down on
- * the left. Worked out in the book's own frame (across, up the page, out of it).
+ * The right-hand page as a leaf turned by `t`, worked out in the book's own frame (across, up the page, out of it).
  * @param {MeshDef} def the right-hand page, u across from the fold @param {number} t @returns {MeshDef}
  */
 export function leafGrid(def, t) {
@@ -316,7 +313,7 @@ const cross = (/** @type {number[]} */ a, /** @type {number[]} */ b) => [
 ];
 /** @type {WeakMap<MeshDef, { us: number[], vs: number[], at: Map<string, number> }>} */
 const grids = new WeakMap();
-/** A page mesh's point (and its light) at a place on it: the mesh is a grid of its u and v. @param {MeshDef} def
+/** A page mesh's point (and its light) at (u, v): the mesh is a grid of them. @param {MeshDef} def
  * @param {number} u @param {number} v @returns {{ p: number[], l: number[] }} */
 function sample(def, u, v) {
   let g = grids.get(def);

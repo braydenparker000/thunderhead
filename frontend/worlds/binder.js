@@ -1,20 +1,17 @@
 // @ts-check
 // The month-books, opened (docs/design/WORLDS.md "The month-books"): which volume lies on the desk, which of its leaves is
-// up, and what is read for it. A volume is never read whole: a leaf needs its month's list and its own conversation's
-// messages, two hundred at a time (a gathering), and only the last few gatherings are held. The pages' numbers are counted
-// once, a conversation at a time while one reads, and shown only once they are certain, so a number never changes under
-// one; the phone keeps the counts and where one stopped, and not a word. What the leaves look like is volume.js.
+// up, and what is read for it, never the whole volume. The phone keeps counts and where one stopped, and not a word. What
+// the leaves look like is volume.js.
 import { roman } from './book.js';
 import { calendarOf, dateOf, drawDays, drawEnd, drawLeaf, drawTitle, gather, leafAt, nameOf, SET } from './volume.js';
 
-/** @typedef {import('../../shared/contract/api.ts').Thread} Thread */
-/** @typedef {import('../../shared/contract/api.ts').ThreadMonth} ThreadMonth */
-/** @typedef {import('./volume.js').Chapter} Chapter */
-/** @typedef {import('./book.js').Item} Item */
+/** @import { Thread, ThreadMonth } from '../../shared/contract/api.ts' */
+/** @import { Item } from './book.js' */
+/** @import { Chapter } from './volume.js' */
 /** A leaf of a volume: `q` its conversation's gathering, `i` its place there.
  * @typedef {{ k: 'title' } | { k: 'days', i: number } | { k: 'leaf', c: Chapter, q: number, i: number } | { k: 'end' }} Place */
-/** What is known of a conversation's leaves: `after` the seq each gathering is read from, `q` how many leaves each has,
- * `whole` once that is all of them; it holds for as long as the conversation has `n` messages.
+/** What is known of a conversation's leaves while it has `n` messages: `after` the seq each gathering is read from, `q` how
+ * many leaves each has, `whole` once that is all of them.
  * @typedef {{ n: number, after: number[], q: number[], whole: boolean }} Count */
 /** What the phone keeps of a volume. @typedef {{ set: number, counts: Record<string, Count>,
  *   stopped?: { id: string, q: number, i: number } | null }} Kept */
@@ -25,7 +22,7 @@ import { calendarOf, dateOf, drawDays, drawEnd, drawLeaf, drawTitle, gather, lea
  * @typedef {{ month: string, chapters: Chapter[], days: ReturnType<typeof calendarOf>, kept: Kept, open: boolean,
  *   before: string, after: string, held: Map<string, Gathering>, as: number }} Open */
 
-/** Gatherings held at once: the one that is read, and those one comes from and goes to. */
+/** Gatherings held at once: the one read, and those next to it. */
 const HELD = 4;
 /** Between two conversations that are counted (ms). */
 const REST = 260;
@@ -50,8 +47,8 @@ export const bound = (items) =>
       return rest;
     });
 
-/** What is kept of a volume, for the conversations that are still in it: what was counted another way, or has changed or
- * gone since, is counted again. @param {Kept | null | undefined} was @param {Chapter[]} chapters @returns {Kept} */
+/** What still holds of what was kept: what was counted another way, has changed or is gone is counted again.
+ * @param {Kept | null | undefined} was @param {Chapter[]} chapters @returns {Kept} */
 export function keptOf(was, chapters) {
   const same = was?.set === SET;
   /** @type {Record<string, Count>} */
@@ -64,7 +61,7 @@ export function keptOf(was, chapters) {
   return { set: SET, counts, stopped: s && counts[s.id] ? (same ? s : { ...s, q: 0, i: 0 }) : null };
 }
 const sum = (/** @type {number[]} */ l) => l.reduce((a, b) => a + b, 0);
-/** The number of a leaf, counted from the first leaf of the first conversation, or 0 while one before it is not counted.
+/** A leaf's number in its volume, or 0 while one before it is not counted.
  * @param {Kept} kept @param {Chapter[]} chapters @param {string} id @param {number} [q] @param {number} [i] */
 export function numberOf(kept, chapters, id, q = 0, i = 0) {
   let n = 0;
@@ -81,8 +78,8 @@ export const leavesIn = (kept, chapters) =>
   chapters.every((c) => kept.counts[c.id]?.whole) ? sum(chapters.map((c) => sum(kept.counts[c.id].q))) : 0;
 
 /**
- * A volume as it stands on the shelf: `spine` what is written on its back, `leaves` how thick it is (`sure`: counted, else
- * guessed from its messages), `open` while its month is not over.
+ * A volume on the shelf: `leaves` how thick it is (`sure`: counted, else guessed from its messages), `open` while its month
+ * is not over.
  * @typedef {{ month: string, year: number, n: number, name: string, spine: string, conversations: number, leaves: number,
  *   sure: boolean, open: boolean }} Volume
  */
@@ -105,7 +102,6 @@ export function volumeOf(m, kept, today) {
 }
 
 /**
- * Opens and turns the volumes.
  * @param {{ view: Pick<import('./bookview.js').BookView, 'lay' | 'touchLeaf'>,
  *   convos: Pick<typeof import('./months.js'), 'month' | 'months' | 'onward'> &
  *     Pick<typeof import('/th/convos/data.js'), 'thread'>,
@@ -113,9 +109,9 @@ export function volumeOf(m, kept, today) {
  *   items: (messages: any[]) => Item[], title: (t: Thread) => string, today: () => { id: string, day: string },
  *   say: (line: string) => void, came?: (items: Item[]) => void, on?: (label: string) => void, counted?: () => void,
  *   still?: () => boolean, ctx?: () => CanvasRenderingContext2D, rest?: (ms: number) => Promise<void> }} o `items`:
- *   messages as the page writes them; `today`: the conversation that is not over, and its day; `came`: items that are
- *   about to be painted (their photographs are fetched); `on`: another leaf is up, and what it is; `counted`: a volume's
- *   leaves are all counted; `still`: motion troubles one, and a leaf is there at once; `rest`: waits, for the test
+ *   messages as the page writes them; `today`: the conversation that is not over; `came`: items about to be painted (their
+ *   photographs are fetched); `on`: another leaf is up; `counted`: a volume's leaves all are; `still`: motion troubles one;
+ *   `rest`: waits, for the test
  */
 export function createBinder({
   view,
@@ -144,9 +140,9 @@ export function createBinder({
   /** Goes up with every change that is heard of. */
   let news = 0;
   let renewing = false;
-  /** Told apart by each time a volume was shut: what was on its way to the desk then is not laid there any more. */
+  /** How often a volume was shut: what was on its way then is not laid. */
   let shuts = 0;
-  /** The last leaf of a conversation that was read here: there the silk goes. @type {Extract<Place, { k: 'leaf' }> | null} */
+  /** The last leaf read here: there the silk goes. @type {Extract<Place, { k: 'leaf' }> | null} */
   let read = null;
   /** Deleted here, and still in the volume that lies open. @type {Set<string>} */
   const lost = new Set();
@@ -184,8 +180,8 @@ export function createBinder({
   const save = () => {
     if (vol) store.set(key(vol.month), vol.kept).catch(() => {});
   };
-  /** A volume's list as it is now, with what the phone keeps of it. Today's conversation is not in it yet, and none off
-   * the record is. @param {string} month @param {Kept} [has] what is known of it already @returns {Promise<Open>} */
+  /** A volume's list now, with what the phone keeps of it; without today's conversation and any off the record.
+   * @param {string} month @param {Kept} [has] what is known of it already @returns {Promise<Open>} */
   async function volume(month, has) {
     const as = news;
     const [all, was, months] = await Promise.all([
@@ -209,7 +205,7 @@ export function createBinder({
       as,
     };
   }
-  /** The volume of a month: the one that lies open, unless something has changed since. @param {string} month */
+  /** A month's volume: the open one, unless something has changed since. @param {string} month */
   const taken = (month) =>
     vol?.month !== month ? volume(month) : vol.as === news ? Promise.resolve(vol) : volume(month, vol.kept);
 
@@ -350,7 +346,7 @@ export function createBinder({
     await view.lay(p, still() ? 0 : way);
     return true;
   }
-  /** Brings a volume to the desk, open at a leaf, in place of the one that lies there.
+  /** Lays a volume on the desk, open at a leaf.
    * @param {Open} v @param {Place} to @param {-1 | 1} way @param {{ word: string, index: number }} [found] */
   async function bring(v, to, way, found = NONE) {
     const was = vol;
@@ -434,8 +430,8 @@ export function createBinder({
     busy = true;
     void view.lay(null, still() ? 0 : -1).then(rested);
   }
-  /** Something has changed: the open volume is bound again as it is now, its list read until nothing changed meanwhile.
-   * One that cannot be had is shut, rather than shown with what may be gone. */
+  /** Something has changed: the open volume is bound again, its list read until nothing changed meanwhile; one that cannot
+   * be had is shut, not shown with what may be gone. */
   async function renew() {
     if (renewing) return;
     renewing = true;
@@ -471,13 +467,13 @@ export function createBinder({
       renewing = false;
     }
   }
-  /** The volume as it is now, in place of the one that lay there. @param {Open} v @param {Open} now */
+  /** The volume as it is now, in place of the old. @param {Open} v @param {Open} now */
   async function bind(v, now) {
     if (JSON.stringify(now.chapters) === JSON.stringify(v.chapters)) {
       v.as = now.as;
       return;
     }
-    // what is held of those that are as they were; of one that is gone, or was added to, nothing
+    // only what is as it was stays held
     for (const c of now.chapters)
       if (v.chapters.some((x) => x.id === c.id && x.n === c.n))
         for (const [name, g] of v.held) if (name.startsWith(`${c.id}/`)) now.held.set(name, g);
@@ -494,8 +490,7 @@ export function createBinder({
     void count();
   }
 
-  /** Counts the leaves that are not counted yet, from the first conversation on: one at a time, nothing of them kept,
-   * and only while the volume lies open. */
+  /** Counts what is not counted yet, one conversation at a time, none of it kept, only while the volume lies open. */
   async function count() {
     const v = vol;
     if (!v) return;
@@ -548,15 +543,15 @@ export function createBinder({
     get items() {
       return (vol && at.k === 'leaf' && vol.held.get(`${at.c.id}/${at.q}`)?.items) || [];
     },
-    /** Takes a month's volume down, at its title leaf. @param {string} month */
+    /** Opens a month's volume at its title leaf. @param {string} month */
     open: (month) =>
       alone(async () => {
         const mine = shuts;
         const v = await taken(month);
         if (mine === shuts) await bring(v, { k: 'title' }, vol && vol.month > month ? -1 : 1);
       }),
-    /** Opens the volume a conversation is bound in, at its first leaf or where a message stands (`word` marked there).
-     * Resolves to false when it is in none (off the record, or gone), so that another page can show it.
+    /** Opens the volume a conversation is bound in, at its first leaf or where a message stands (`word` marked there); false
+     * when it is in none (off the record, or gone).
      * @param {string} id @param {string} [focus] @param {string} [word] @returns {Promise<boolean>} */
     async openAt(id, focus = '', word = '') {
       let there = true;
@@ -621,8 +616,8 @@ export function createBinder({
       playing = id;
       view.touchLeaf();
     },
-    /** Something in the conversations changed (one deleted, named, given back): the volume is bound again as it is now, and
-     * one that is on its way is read again. @param {string} [gone] the one deleted on this phone */
+    /** Something in the conversations changed: the volume, open or on its way, is read again.
+     * @param {string} [gone] the one deleted on this phone */
     changed(gone) {
       news++;
       if (gone && vol?.chapters.some((c) => c.id === gone)) lost.add(gone);
