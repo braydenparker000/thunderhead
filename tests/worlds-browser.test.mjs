@@ -377,9 +377,9 @@ test('the book answers after one turns back to it, searches from the Briefing, a
   await outlast(page, 900);
   await lies('R');
   // Back puts away the sheet that lies over the page, and leaves one at the book
-  assert.ok(await feel(52, () => Boolean(document.querySelector('.worlds-attach-wrap'))), 'the roundel opens what may be tipped in');
+  assert.ok(await feel(52, () => Boolean(document.querySelector('.worlds-cloud'))), 'the roundel opens what may be tipped in');
   await page.goBack();
-  await page.waitForFunction(() => !document.querySelector('.worlds-attach-wrap'));
+  await page.waitForFunction(() => !document.querySelector('.worlds-cloud'));
   await at('book');
   // the search, from the Briefing: across this day to the past ones, with the keys still up; and gone with the book
   await go('L');
@@ -397,6 +397,169 @@ test('the book answers after one turns back to it, searches from the Briefing, a
   await outlast(page, 1200);
   await at('desk');
   assert.equal(await page.inputValue('#q'), 'Half a thought', 'they are still there');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** The plus's menu, at the open book: how often it was drawn, where the plus is, and its opening by a tap there.
+ * @param {import('playwright').Page} page */
+async function plusOf(page) {
+  await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    w.cloud = 0;
+    const f = WebGL2RenderingContext.prototype.drawArraysInstanced;
+    WebGL2RenderingContext.prototype.drawArraysInstanced = function (...a) {
+      if (a[3] === 24) w.cloud++; // the cross, the mist, fifteen pieces and seven cards
+      return f.apply(this, a);
+    };
+  });
+  /** @type {number[]} */
+  let at = [];
+  const open = () => page.evaluate(() => Boolean(document.querySelector('.worlds-cloud')));
+  return {
+    drawn: () => page.evaluate(() => /** @type {any} */ (window).cloud),
+    shut: () => page.waitForFunction(() => !document.querySelector('.worlds-cloud')),
+    tap: () => page.touchscreen.tap(at[0], at[1]),
+    async press() {
+      for (let i = 0; i < 40; i++) {
+        const [x, y] = at.length ? at : [40, 850 - (i % 18) * 12]; // (it is looked for once, up the page's foot)
+        if (i % 18 === 0) await outlast(page, 500);
+        await page.touchscreen.tap(x, y);
+        await outlast(page, 60);
+        if (await open()) {
+          at = [x, y];
+          return;
+        }
+      }
+      assert.fail('the plus opens it');
+    },
+  };
+}
+
+test('the plus sends out a cloud with seven choices; a tap beside it, Escape or Back puts it away, and closed nothing of it is drawn', opts, async () => {
+  const { context, page, errors, at, ready, walks } = await phone({ spot: { id: 'book' } });
+  await ready();
+  await walks();
+  await at('book');
+  const plus = await plusOf(page);
+  await plus.press();
+  await page.waitForFunction(() => /** @type {any} */ (window).cloud > 0 && !document.querySelector('.worlds-cloud.plain'));
+  const cards = await page.evaluate(() =>
+    [...document.querySelectorAll('.worlds-cloud button')].map((b) => {
+      const r = b.getBoundingClientRect();
+      return { name: b.textContent, box: [r.left, r.top, innerWidth - r.right, innerHeight - r.bottom], size: [r.width, r.height] };
+    }),
+  );
+  assert.deepEqual(cards.map((c) => c.name), ['Camera', 'Photos', 'Files', 'Voice memo', 'Remind me', 'Off the record', 'Plain page']);
+  for (const { name, box, size } of cards) {
+    assert.ok(Math.min(...box) >= 14, `${name} lies whole on the screen: ${box}`);
+    assert.ok(Math.min(...size) >= 64, `${name} is a finger wide: ${size}`);
+  }
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Camera', 'a keyboard and a screen reader begin at the first');
+  // beside it, where the Briefing's ribbon hangs: the cloud goes, and the ribbon does not hear of it
+  await page.touchscreen.tap(200, 90);
+  await plus.shut();
+  await outlast(page, 900);
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.worldsPage), 'R', 'the page does not turn');
+  assert.ok(!(await page.evaluate(() => document.querySelector('.worlds-attach-wrap') || document.activeElement?.id === 'q')), 'nor does anything else come of it');
+  const drawn = await plus.drawn();
+  await page.touchscreen.tap(200, 90);
+  await page.waitForFunction(() => document.documentElement.dataset.worldsPage === 'L');
+  await page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('.worlds-pages [data-go="R"]')).click());
+  await page.waitForFunction(() => document.documentElement.dataset.worldsPage === 'R');
+  await outlast(page, 1200);
+  assert.equal(await plus.drawn(), drawn, 'closed, nothing of it is drawn while the pages turn');
+  await plus.press();
+  await page.keyboard.press('Escape');
+  await plus.shut();
+  await outlast(page, 700);
+  await plus.press();
+  await page.goBack();
+  await plus.shut();
+  await at('book');
+  await outlast(page, 700);
+  // a card does what it says, and it goes
+  await plus.press();
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Photos', exact: true }).click()]);
+  assert.ok(chooser.isMultiple());
+  await plus.shut();
+  // a sheet put up within a tap does not hear that very tap's click; it hears the next, and a screen reader's
+  const heard = await page.evaluate(async () => {
+    const { deafen } = await import(/** @type {any} */ ('/worlds/cloud.js'));
+    const wrap = document.createElement('div');
+    const b = wrap.appendChild(document.createElement('button'));
+    let n = 0;
+    b.addEventListener('click', () => n++);
+    deafen(wrap)();
+    const click = (/** @type {number} */ detail) => (b.dispatchEvent(new MouseEvent('click', { bubbles: true, detail })), n);
+    const out = [click(1), click(0)];
+    b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    return [...out, click(1)];
+  });
+  assert.deepEqual(heard, [0, 1, 2]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the menu’s pictures are fetched at the book, not before; until they come, or with nothing to draw on, its cards stand there plainly; left alone it lies still', opts, async () => {
+  const { context, page, errors, asked, at, ready, walks, press } = await phone();
+  let come = () => {};
+  const gate = new Promise((r) => (come = () => r(undefined)));
+  await page.route('**/worlds/menu/*.webp', async (r) => {
+    await gate;
+    await r.continue();
+  });
+  const sheets = () => asked.filter((p) => p.startsWith('/worlds/menu/')).sort();
+  await ready();
+  await walks();
+  await at('desk');
+  await outlast(page, 2000);
+  assert.deepEqual(sheets(), [], 'nothing of it at the desk');
+  await press();
+  await at('book');
+  const plus = await plusOf(page);
+  await plus.press();
+  const plain = () => page.evaluate(() => {
+    const b = [...document.querySelectorAll('.worlds-cloud.plain button')];
+    return { names: b.map((x) => x.textContent).join(), seen: b.length > 0 && getComputedStyle(b[0]).backgroundColor !== 'rgba(0, 0, 0, 0)' };
+  });
+  await outlast(page, 400);
+  const seven = { names: 'Camera,Photos,Files,Voice memo,Remind me,Off the record,Plain page', seen: true };
+  assert.deepEqual(await plain(), seven);
+  assert.deepEqual(sheets(), ['/worlds/menu/cards.webp', '/worlds/menu/cloud.webp']);
+  assert.equal(await plus.drawn(), 0);
+  come();
+  await page.waitForFunction(() => /** @type {any} */ (window).cloud > 0 && document.querySelector('.worlds-cloud:not(.plain)'));
+  assert.equal(await page.evaluate(async () => (await (await caches.open('th-worlds-menu')).keys()).length), 2, 'and kept beside the room’s own files');
+  await page.keyboard.press('Escape');
+  await plus.shut();
+  await outlast(page, 900);
+  // it drifts twelve times a second while one is about, and then lies quite still
+  await page.clock.install({ time: Date.now() });
+  await page.clock.pauseAt(Date.now() + 1000);
+  await page.clock.fastForward(60_000); // (this clock begins at nought: what was timed by the other is over first)
+  await page.clock.runFor(500);
+  await plus.tap();
+  const rate = async () => {
+    const was = await plus.drawn();
+    await page.clock.runFor(2000);
+    return ((await plus.drawn()) - was) / 2;
+  };
+  await page.clock.runFor(1500);
+  const lively = await rate();
+  assert.ok(lively > 6 && lively < 16, `${lively} a second`);
+  await page.clock.fastForward(20_000);
+  await page.clock.runFor(200);
+  assert.equal(await rate(), 0);
+  await page.keyboard.press('Escape');
+  await page.clock.runFor(1500);
+  // a graphics chip that has let go
+  await page.evaluate(() => {
+    WebGL2RenderingContext.prototype.isContextLost = () => true;
+  });
+  await plus.tap();
+  await page.clock.runFor(400);
+  assert.deepEqual(await plain(), seven);
   assert.deepEqual(errors, []);
   await context.close();
 });

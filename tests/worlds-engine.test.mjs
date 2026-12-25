@@ -2,13 +2,17 @@
 // never more pictures than 60 a second, evenly on any screen; a walk at one pace, settled before it from how the ones before
 // it went, and only as sharp as the phone keeps smooth; a wall stands between a finger and what is behind it; every world's files are its own.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { beforeEach, test } from 'node:test';
 import { createAssets, forgetWorld, worldsKept } from '../frontend/worlds/assets.js';
+import { MENU } from '../frontend/worlds/cloud.js';
 import { under, unpack } from '../frontend/worlds/gl.js';
 import { mat4, multiply } from '../frontend/worlds/math.js';
 import { BEAT, createPace, goes, REST, told } from '../frontend/worlds/pace.js';
 import { choose, chosen, cut as cutUp, none, sides } from '../frontend/worlds/pieces.js';
 import { thingAt } from '../frontend/worlds/places.js';
+import { precached } from '../scripts/site-config.mjs';
 
 /** The pictures a screen of `hz` shows in 4 seconds, when each is `ms` after the last at the soonest (space.js `frame`). */
 const shown = (/** @type {number} */ hz, /** @type {number} */ ms) => {
@@ -195,6 +199,13 @@ test('every world keeps its own files: a new release takes the place of that wor
   assert.deepEqual(await worldsKept(), [{ world: '', bytes: 10 }, { world: 'abbey', bytes: 10 }]);
   assert.equal(await forgetWorld('abbey'), true);
   assert.deepEqual((await worldsKept()).map((w) => w.world), ['']);
+});
+test('the menu’s pictures are kept under a version of their bytes, and no release fetches them ahead', async () => {
+  const hash = createHash('sha256');
+  for (const f of MENU.files) hash.update(await readFile(new URL(`../frontend/worlds/menu/${f}`, import.meta.url)));
+  assert.equal(MENU.version, hash.digest('hex').slice(0, 8), 'changed pictures need MENU.version in cloud.js changed with them');
+  assert.ok(MENU.files.every((f) => !precached(`worlds/menu/${f}`)));
+  assert.ok(precached('worlds/cloud.js'));
 });
 test('a full phone gives up the older release first; then it says so, and what came is used all the same', async () => {
   const c = fakeCaches(25);
