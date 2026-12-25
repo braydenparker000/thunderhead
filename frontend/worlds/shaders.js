@@ -208,6 +208,8 @@ vec3 lit(vec3 N0, vec3 V, float bend) {
     e = dusk(textureLod(uLow, vLm, 0.).rgb, alb);
     L *= e * e;
   }
+  // (no light was worked out for the back of a wall: as dim as under a stair)
+  if (!gl_FrontFacing) L = vec3(.03, .021, .013);
   float nv = clamp(abs(dot(N, V)), 0., 1.) + .001;
   float rough = clamp(sqrt(orm.g * orm.g + min(bend, .22)), .08, 1.);
   mediump float metal = orm.b;
@@ -243,7 +245,7 @@ vec3 lit(vec3 N0, vec3 V, float bend) {
   return develop(alb * (1. - metal) * L + spec + (uGlow.x < 0. ? alb * -uGlow : uGlow));
 }
 void main() {
-  vec3 N0 = normalize(vNor), V = uEye - vPos, tx = dFdx(N0), ty = dFdy(N0);
+  vec3 N0 = normalize(gl_FrontFacing ? vNor : -vNor), V = uEye - vPos, tx = dFdx(N0), ty = dFdy(N0);
   float D = length(V);
   V /= D;
 #if defined(COLOR) || defined(ORM) || defined(NORMAL)
