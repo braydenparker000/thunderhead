@@ -372,11 +372,15 @@ export async function createSpace({
   let fade = 0;
   let shown = false;
 
+  /** the screen's own beat (ms), as the shortest of late, and the last of them */
+  let [tick, beat_] = [1000 / 60, 0];
   /** @param {number} t */
   function frame(t) {
     raf = 0;
     if (paused || gone) return;
     if (t < drawn) drawn = last = touched = busy = t - 1000; // the page's clock was set back
+    if (t - beat_ > 4) tick = Math.min(tick * 1.002, t - beat_);
+    beat_ = t;
     const idle = t - touched;
     const falls = !still && room.falling(clock, here.id);
     const moving =
@@ -407,7 +411,7 @@ export async function createSpace({
     const gone_ = Math.max(0, t - last);
     last = t;
     if (!trip) pace.rest();
-    const dt = trip ? pace.took(gone_) / 1000 : Math.min(0.1, gone_ / 1000);
+    const dt = trip ? pace.took(gone_, tick) / 1000 : Math.min(0.1, gone_ / 1000);
     clock += dt * goes(idle, falls);
     try {
       const wait_ = held(dt);

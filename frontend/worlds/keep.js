@@ -1,7 +1,7 @@
 // @ts-check
 // The still one looks at, kept. Once the eye has come to rest, what the place's pictures give is drawn once, made crisper than a
 // single look at them can be, and from then on only laid on the screen again, with the candles' flicker over it; the night
-// outside, which lives but slowly, is drawn anew every other time, there and nowhere else. The pictures' own shader (shaders.js) does all of the
+// outside, which lives but slowly, is drawn anew every third time, there and nowhere else. The pictures' own shader (shaders.js) does all of the
 // drawing here, whatever it makes of a colour; this only remembers it. When anything changes, the pictures are drawn as
 // ever until all is still again.
 
@@ -221,7 +221,7 @@ export function createKeep(gl, [how, sky, crisp, lay], quad) {
         quad.draw(gl.TRIANGLE_STRIP);
         if (n > STEPS) raw = drop(raw);
       }
-      if (glass && (fresh || n % 2)) {
+      if (glass && (fresh || !(n % 3))) {
         onto(kept);
         behind(true);
         gl.enable(gl.DEPTH_TEST);

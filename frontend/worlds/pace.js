@@ -57,9 +57,10 @@ export function createPace({ first, least, most, kept, keep = () => {} }) {
     },
     walks,
     /** A picture of a walk came `ms` after the one before. Returns how far the walk goes on for it, ms: as evenly as the
-     * pictures should come, so that a late one is a pause and never a jump. @param {number} ms */
-    took(ms) {
-      const each = BEAT[beat];
+     * pictures should come, so that a late one is a pause and never a jump. @param {number} ms @param {number} [tick] from one
+     * of the screen's own beats to the next, ms: a picture is as long as so many of them */
+    took(ms, tick = 1000 / 120) {
+      const each = Math.max(BEAT[beat], Math.ceil((BEAT[beat] - 2) / tick) * tick);
       own = own ? own + (clamp(ms, each * 0.9, each * 2) - own) * 0.08 : each;
       if (++n <= SKIP) return own;
       sum += ms;

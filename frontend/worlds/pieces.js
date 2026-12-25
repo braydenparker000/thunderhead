@@ -173,5 +173,5 @@ export function run(gl, from, many, type) {
   if (all) all.multiDrawElementsWEBGL(gl.TRIANGLES, runs.count, from, type, runs.at, from, many);
   else for (let i = from; i < from + many; i++) gl.drawElements(gl.TRIANGLES, runs.count[i], type, runs.at[i]);
 }
-/** The triangles last chosen. @param {number} k */
-export const chosen = (k) => runs.count.subarray(0, k).reduce((n, c) => n + c / 3, 0);
+/** The triangles chosen since the picture began. */
+export const chosen = () => runs.count.subarray(0, runs.n).reduce((n, c) => n + c / 3, 0);
