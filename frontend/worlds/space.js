@@ -371,15 +371,16 @@ export async function createSpace({
       Boolean(trip || shift || (gonePlace && arounds.get(here.id)?.ready) || head_) ||
       t < busy ||
       push.now !== push.to ||
-      foot.now !== foot.to ||
-      falls;
+      foot.now !== foot.to;
     const each = moving
       ? BEAT[trip ? pace.beat : 0]
-      : still || idle >= REST.stillAfter
-        ? REST.still
-        : quiet || idle > REST.calmAfter
-          ? REST.calm
-          : REST.lively;
+      : falls
+        ? BEAT[2] // gone in under a second, over a room at rest: that is smooth enough, and half the work
+        : still || idle >= REST.stillAfter
+          ? REST.still
+          : quiet || idle > REST.calmAfter
+            ? REST.calm
+            : REST.lively;
     // a screen shows a new picture only at its own beats: the first of them that is not too soon, so all are as long
     const wait = (stale ? BEAT[trip ? pace.beat : 0] : each) - 2 - (t - drawn);
     const due = wait <= 0;
