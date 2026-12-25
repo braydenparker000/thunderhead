@@ -28,7 +28,7 @@ test('a file is read whole or not at all', () => {
   assert.throws(() => readSuper(file.slice(0, file.byteLength - 2)), /numbers expected/);
   assert.throws(() => readSuper(new ArrayBuffer(8)), /not a network's file/);
   assert.throws(() => readSuper(new TextEncoder().encode('<!doctype html><title>Sign in</title>').buffer), /not a network's file/);
-  for (const [head, why] of /** @type {const} */ ([[{ format: 'other' }, /shape/], [{ c: [12, 24] }, /shape/], [{ down: [1, 1] }, /shape/], [{ mid: 0 }, /shape/], [{ bend: 2 }, /kind/], [{ name: 'Anvil' }, /kind/], [{ params: 5 }, /numbers expected/]]))
+  for (const [head, why] of /** @type {const} */ ([[{ format: 'other' }, /shape/], [{ c: [12, 24] }, /shape/], [{ down: [1, 1] }, /shape/], [{ mid: 0 }, /shape/], [{ bend: 2 }, /kind/], [{ lastBend: 2 }, /kind/], [{ name: 'Anvil' }, /kind/], [{ params: 5 }, /numbers expected/]]))
     assert.throws(() => readSuper(superFile(SMALL, () => 0, head)), why);
 });
 

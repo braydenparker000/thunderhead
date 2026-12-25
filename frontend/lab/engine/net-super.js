@@ -12,7 +12,7 @@ import { endCode, foldCode, inCode, mulCode, outCode, prepCode, shuffleCode } fr
 export const FORMAT_SUPER = 'thunderhead-supercell';
 const MAGIC = 0x4e534854;   // 'THSN', least byte first
 
-/** @typedef {{ format: string, name: string, c: number[], down: number[], mid: number, up: number[], bend?: number, anchor?: number, params: number }} Shape `bend`: works on the evener scale; `anchor`: a site far above its noise is held to what was measured there
+/** @typedef {{ format: string, name: string, c: number[], down: number[], mid: number, up: number[], bend?: number, anchor?: number, lastBend?: number, params: number }} Shape `bend`: works on the evener scale; `lastBend`: its last layer reads its input through the same bend as the layers before (a body grown from Anvil's); `anchor`: a site far above its noise is held to what was measured there
  * @typedef {{ kind: 'start' | 'block' | 'fold' | 'unfold' | 'end', scale: number, ci: number, co: number, at: number }} Layer `scale`: the one its input is at; `at`: where its weights begin, in numbers
  * @typedef {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean, number]} Pass */
 
@@ -45,7 +45,7 @@ export function readSuper(file) {
   const { c, down, up, mid } = shape;
   if (shape.format !== FORMAT_SUPER || !Array.isArray(c) || c.length < 2 || c.length > 4 || !c.every((x) => whole(x, 1024) && x % 8 === 0) || !whole(mid, 64)
     || ![down, up].every((a) => Array.isArray(a) && a.length === c.length - 1 && a.every((x) => whole(x, 32)))) throw bad('a shape this app does not know');
-  if (![shape.bend, shape.anchor].every((x) => x === undefined || x === 0 || x === 1) || typeof shape.name !== 'string' || !/^Supercell/.test(shape.name)) throw bad('a kind this app does not know');
+  if (![shape.bend, shape.anchor, shape.lastBend].every((x) => x === undefined || x === 0 || x === 1) || typeof shape.name !== 'string' || !/^Supercell/.test(shape.name)) throw bad('a kind this app does not know');
   const from = Math.ceil((8 + n) / 16) * 16, { params } = layersOf(shape);
   if (shape.params !== params || file.byteLength !== from + params * 2) throw bad(`${params} numbers expected, ${(file.byteLength - from) / 2} there`);
   return { shape, weights: new Uint16Array(file, from, params) };
@@ -161,7 +161,7 @@ export async function createSuperRunner(device, net, o = {}) {
         key++;
         for (let y = 0; y < tall; y += rows) {
           const t = Math.min(rows, tall - y), nG = Math.ceil((tw * t) / 4), set = sets.push([w, h, ci4, co4, tw, y, t, nG, oG, l.kind === 'block' ? 1 : 0, vw, vh]) - 1, across = [Math.ceil(tw / 16), Math.ceil(t / 4)];
-          op(l.kind === 'start' || l.kind === 'end' ? first : into, [src, V], set, [...across, ci4]);
+          op(l.kind === 'start' || (l.kind === 'end' && !shape.lastBend) ? first : into, [src, V], set, [...across, ci4]);
           op(l.kind === 'end' ? mulFull : mul, [V, k.U, M], set, [Math.ceil(nG / 16), Math.ceil(oG / 4), 16]);
           if (l.kind === 'end') op(end, [M, k.B, dst], set, [...across, co4]);
           else if (l.kind === 'unfold') op(shuffle, [M, /** @type {GPUBuffer} */ (add), k.B, dst], set, [...across, co4 / 4]);

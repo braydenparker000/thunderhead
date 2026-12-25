@@ -4,7 +4,7 @@
 import { layersOf, toHalf, fromHalf } from '../../frontend/lab/engine/net-super.js';
 import { BEND } from '../../frontend/lab/engine/net-super-wgsl.js';
 
-/** @typedef {{ c: number[], down: number[], mid: number, up: number[], bend?: number, anchor?: number }} Kind */
+/** @typedef {{ c: number[], down: number[], mid: number, up: number[], bend?: number, anchor?: number, lastBend?: number }} Kind */
 
 /** A network's file (net-super.js says how it is laid). @param {Kind} s @param {(at: number) => number} w each number by its place @param {Record<string, any>} [head] */
 export function superFile(s, w, head = {}) {
@@ -68,7 +68,7 @@ export function reference(s, weights, io, W, H) {
     if (l.kind === 'start') x = conv(x, q, l.at, l.co, false);
     else if (l.kind === 'block') x = add(conv(x, q, l.at, l.co, true), x);
     else if (l.kind === 'unfold') { const u = shuffle(conv(x, q, l.at, l.co, true), 2); x = add(u, /** @type {Pic} */ (kept.pop())); }
-    else if (l.kind === 'end') x = conv(x, q, l.at, l.co, false);
+    else if (l.kind === 'end') x = conv(x, q, l.at, l.co, !!s.lastBend);
     else {   // PixelUnshuffle(2), then the 1 × 1 layer
       kept.push(x); const h = x.h / 2, w = x.w / 2, o = new Float64Array(l.co * h * w);
       for (let c = 0; c < l.co; c++) for (let y = 0; y < h; y++) for (let u = 0; u < w; u++) { let t = q[l.at + l.ci * l.co + c]; for (let i = 0; i < l.ci; i++) t += q[l.at + c * l.ci + i] * leaky(x.d[((i >> 2) * x.h + y * 2 + ((i >> 1) & 1)) * x.w + u * 2 + (i & 1)]); o[(c * h + y) * w + u] = t; }

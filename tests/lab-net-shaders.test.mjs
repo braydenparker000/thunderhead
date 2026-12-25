@@ -73,7 +73,7 @@ test('Anvil that does not prove is said, with why, and no other network runs in 
 });
 
 // Supercell (net-super.js): not named yet, so not reached through `compile`; its own passes are made as that would
-for (const f16 of [true, false]) for (const shape of [{ c: [48, 96, 192], down: [1, 2], mid: 5, up: [1, 2], bend: 1 }, { c: [64, 128, 224], down: [1, 2], mid: 2, up: [1, 2] }])
+for (const f16 of [true, false]) for (const shape of [{ c: [48, 96, 192], down: [1, 2], mid: 5, up: [1, 2], bend: 1 }, { c: [64, 128, 224], down: [1, 2], mid: 2, up: [1, 2] }, { c: [64, 96, 160], down: [3, 2], mid: 4, up: [3, 2], bend: 1, lastBend: 1 }])
   test(`Supercell ${shape.c.join('/')}: ${f16 ? 'half floats' : 'full floats'}: its shaders compile and a window's passes are valid`, opts, async () => {
     const g = /** @type {NonNullable<Awaited<ReturnType<typeof nullDevice>>>} */ (await nullDevice({ f16 })), w = madeUp(shape), win = B.V4_WIN;
     const runner = await S.createSuperRunner(g.device, S.readSuper(superFile(shape, (i) => w[i % w.length])), { win, f16 }), made = await B.dressNet(g.device, runner, { modelName: 'Supercell', off: 0, anchored: false });
