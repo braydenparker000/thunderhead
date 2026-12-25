@@ -103,6 +103,7 @@ test('a late picture is a pause and never a jump; and a screen of 90 is not take
   assert.ok(seen.every((s, i) => !i || Math.abs(s.on - seen[i - 1].on) < 1.5), 'and as evenly after');
   // (what comes later altogether is walked at its own rate, or a slow phone would walk slowly)
   assert.ok(Math.abs(walk(createPace(DOTS), 10, () => 24).at(-1).on - 25) < 0.5);
+  assert.ok(walk(createPace(DOTS), 10, () => 95).at(-1).on > 90);
   const q = createPace(DOTS);
   for (let i = 0; i < 5; i++) walk(q, 10, () => 5, 90);
   assert.equal(q.beat, 0);

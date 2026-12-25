@@ -61,7 +61,8 @@ export function createPace({ first, least, most, kept, keep = () => {} }) {
      * of the screen's own beats to the next, ms: a picture is as long as so many of them */
     took(ms, tick = 1000 / 120) {
       const each = Math.max(BEAT[beat], Math.ceil((BEAT[beat] - 2) / tick) * tick);
-      own = own ? own + (clamp(ms, each * 0.9, each * 2) - own) * 0.08 : each;
+      // (a phone that is late every time is followed, by and by: else one would walk slowly on it)
+      own = own ? own + clamp(clamp(ms, each * 0.9, 100) - own, -own, own) * 0.08 : each;
       if (++n <= SKIP) return own;
       sum += ms;
       slow = Math.max(slow, ms);

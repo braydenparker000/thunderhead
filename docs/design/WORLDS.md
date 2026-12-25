@@ -38,12 +38,12 @@ leaves for its own page. On the way back one stands exactly where one stood, loo
   and its app's own name: a tap walks there, a finger held goes in ("The list is super dumb and feels very cheap"). There
   is no other bar, and no chat box over the room: words begun anywhere go to the book.
 - One walks as a person does ("Let's just have normal walking speed no fades or anything but tapping and holding starts a
-  sprint"): 1.4 metres a second on the flat, each stair tread by tread, slower in the bends and in the last pace before a shut
-  door. The eyes turn first, the body after them, the feet last; one looks where the way leads, at the goal once it can be
-  seen, down at a step or a sill before it, up under the dome. Every step has its fall and its catch, no two alike. One is at
-  one's pace, and stands, within a step or two; a step or two is taken without turning round. A finger held on the way
-  runs (4.6 metres a second), until it is let go: one leans, and the stride lengthens. A tap on another thing changes the
-  way from the step one is on, and on the plate turns back.
+  sprint"): 1.4 metres a second on the flat, slower in the bends and in the last pace before a shut door. The eyes turn first,
+  the body after them; one looks where the way leads, at the goal once it can be seen, down a little before a stair, up under
+  the dome. A walk is a glide ("the walking feels really bouncy", the owner, 2026-12-24): no more than 4 millimetres of rise and
+  fall in all, 8 at a run, and no sway, no knock at the heel, no roll and no nod with the steps; a stair is one smooth slope.
+  A finger held on the way runs (4.6 metres a second), until it is let go. A tap on another thing changes the way from the
+  step one is on, and on the plate turns back.
 - One comes to rest as the place asks (`come` in `places.js`): sitting down at the desk, looking up the great window and
   the dome, leaning to the books. A finger on the glass ends that.
 - The way goes round the furniture (`path.js`): a land of points that lie open to each other, solids that stand about,
@@ -64,21 +64,19 @@ leaves for its own page. On the way back one stands exactly where one stood, loo
 
 ### Where the walk's numbers come from
 
-What is shown of rise and sway is about half to three quarters of what was measured, since the one who sees it sits still.
+The speeds and the order of turning are a person's. The rise, the sway and the unevenness of steps are not shown (they were
+until 2026-12-24, at half to three quarters of what is measured): in a phone held in the hand they read as bouncing.
 
 | What | Number | From |
 |---|---|---|
 | Walking | 1.4 m/s | Bohannon and Andrews 2011, *Physiotherapy* 97:182; Fujiyama and Tyler 2010 (1.40, sd 0.17, in the young) |
 | Stairs | 2.1 treads a second up, 2.55 down | from the speeds in Fujiyama and Tyler 2010, *Transportation Planning and Technology* 33:177 (a 39 degree stair) |
 | Steps | longer and quicker together as one speeds up | the walk ratio: Sekiya 1996; Murakami and Otaka 2017, *J. Phys. Ther. Sci.* |
-| Rise and sway | 4 to 5 cm up and down, 4 to 7 cm to the side, the sway larger when slow | Orendurff 2004, *J. Rehabil. Res. Dev.* 41:829 |
-| The head nods against the rise | the gaze held on a point ahead | Hirasaki 1999, *Exp. Brain Res.* 127:117 |
-| No two steps alike | about 3 in 100, and what one step does tells on the next | Hausdorff 1995, *J. Appl. Physiol.* |
+| Rise and sway | 4 to 5 cm up and down, 4 to 7 cm to the side; shown: 3 mm up and down, 7 at a run, none to the side | Orendurff 2004, *J. Rehabil. Res. Dev.* 41:829 |
 | Turning | eyes, head, trunk, feet; the head at most 172 degrees a second | *Applied Sciences* 2022, 12:5474; Imai 2001 and Sreenivasa 2008, *Exp. Brain Res.* |
 | Slower in bends | speed with the third root of the radius | Hicheur 2005, *Exp. Brain Res.* 162:145 |
 | Looking down | two steps ahead at a step or a stair, hardly at a flat floor | Patla and Vickers 1997, *NeuroReport*; Zietz and Hollands 2009, *J. Mot. Behav.*; Hayhoe and Matthis 2018 |
 | Slopes | slower up, a little quicker down a gentle one | Tobler 1993 |
-| Running | a lean of 5 to 7 degrees | Teng and Powers 2014, *J. Orthop. Sports Phys. Ther.* |
 
 Judged by eye, not measured: the run at 4.6 metres a second (a brisk run, not a race), two treads at a time at a run, how the
 doors swing, how one comes to rest at each place, and how much of it all is shown.
@@ -169,15 +167,21 @@ with the room stays.
 - `space.js` is a small WebGL2 renderer, no library. The room (`room.js`, about 1.8 million triangles, only those in sight
   drawn) carries a baked light map, probes for what shines, its materials' textures, and each lamp's share of the
   light, so candles flicker on the walls near them.
-  With `room/parts.bin` (look.json's `parts`; `scripts/worlds/parts.mjs` makes it) the room comes in some 3,500 pieces, each
-  also in up to three coarser copies: a walk draws only the pieces in view (`pieces.js`), and of what is far away the copy that strays
-  less than a dot, a quarter to a third of the triangles in all. Without that file whole sections are drawn.
+  A walk draws only the pieces in view (`pieces.js`), the near ones first, so that what they hide costs nothing. With
+  `room/parts.bin` (look.json's `parts`; `scripts/worlds/parts.mjs` makes it) the room comes in some 3,500 pieces, each also in
+  up to three coarser copies, of which the one that strays less than a dot is drawn; without that file (the release of
+  2026-12-23 has none) the phone cuts the sections into pieces of about 420 triangles itself as it loads them.
 - Standing still, one sees a path-traced picture: at each place six faces all round, sharpest where one faces, 3,328
   pixels at most (`around.js`). While walking, the pictures of where one was and where one is going are painted onto the live room
-  from their own eyes, so the walk keeps their detail and there is no cut at either end.
+  from their own eyes, so the walk keeps their detail and there is no cut at either end: at each dot the one of the two that
+  saw it nearer and straighter on, and the live light is worked out only where neither saw it (`shaders.js` `roomFrag`).
+- The canvas has the phone's own dots and never changes its size. A walk is drawn at one to one and three quarter dots a point
+  into a sheet made once (`smooth.js`), a hair's breadth aside in each picture, and mixed with the ones before it where they saw
+  the same thing: that smooths the edges and quiets fine patterns without four samples a dot. It is laid on the canvas by a
+  curve that keeps edges crisp.
 - Everything is developed alike, as the last thing its shader does (`grade.js`): one small cube of colours takes the brown
-  off pale stone, leaves gold and paper theirs, deepens the dark and takes what is too bright toward white; then a fine
-  grain, which lies still while the eye does and keeps the dark from banding. Nothing is drawn twice for it. Each place has
+  off pale stone, leaves gold and paper theirs, deepens the dark and takes what is too bright toward white. There is no film grain ("it can get super grainy"); a
+  dither under one step of the screen's own, which never moves, keeps the dark from banding. Each place has
   its exposure, balance and corners in one table there (`PRINTS`). The far candles' light is let down at every hour, with
   the maps the small hours use, and the moon's brought up; flames glow of their own, and stir with the light they give.
 - Live over both: flames, dust, stars, the clock's hands, the doors, the book's pages, the banner, the music sheet,
@@ -188,18 +192,23 @@ with the room stays.
   lights travel between the worlds. From eleven the candles go out one after another, and by one in the morning a few are
   left; they are lit again by half past six. The pictures carry what this needs: which of a face is sky and which cloud
   (`km`), how much of its light is left late (`kn`), and, at the desk, the sealed letter (`kl`).
-- It draws 60 frames a second at most, whatever moves and however fast the screen is, 20 at rest, 12 once nobody has
-  touched it for 15 seconds, and one a minute (for the clock's hands and the night) after a minute untouched; none while an
-  app covers it or the page is hidden. All of them come on the screen's own beats, evenly (`pace.js`). Between two pictures
-  nothing runs, so the screen and the phone can rest too (the owner, 2026-12-23: "it heats the phone up a ton"). On a walk
-  the picture is made smaller by itself when frames come late. A lost GPU context builds it again; if two are lost within
-  minutes of each other, the finished pictures stay and the live room does not come back.
+- A walk goes at 60 frames a second or, on a phone that cannot, at an even 30. Which, and how many dots, is settled before a walk
+  from how the ones before it went, and kept on the phone between visits (`pace.js`, `worlds-pace`); on the way only fewer
+  dots are taken, a little at a time, if a quarter of the frames come late, as when the phone grows hot. The walk goes on by
+  the screen's own even beat, not by the raw time between two frames, so a late one is a pause and not a jump. `space.report()`
+  tells the last walks in plain lines (frames a second, late ones, the longest wait, the dots, the graphics chip); nothing of it
+  is sent anywhere.
+- At rest 12 frames a second for 20 seconds after the last touch, for the flames, then one a minute (for the clock's hands and the
+  night). None over the open book unless its page changes, none while an app covers the room or the page is hidden. Between two
+  frames nothing runs, so the screen and the phone can rest too (the owner, 2026-12-23: "it heats the phone up a ton"). A lost
+  GPU context builds it again; if two are lost within minutes of each other, the finished pictures stay and the live room
+  does not come back.
 - Once the eye has come to rest, what the place's pictures give is drawn once, made a little crisper over a few frames, and
   kept (`keep.js`); after that each frame lays it on the screen again with the candles' flicker over it, and only the night
-  outside is drawn anew, every other frame. A turn of the head, the hour or the letter draws the pictures as ever until all is
+  outside is drawn anew, every third frame. A turn of the head, the hour or the letter draws the pictures as ever until all is
   still again.
-- What only a walk needs of the graphics memory (the places' small pictures it is painted with, and the four samples a dot
-  that smooth its edges, `smooth.js`) is there from the first touch until nine seconds after the last; the light of the
+- What only a walk needs of the graphics memory (the places' small pictures it is painted with, and the sheets of
+  `smooth.js`) is there from the first touch until nine seconds after the last; the light of the
   small hours only while the candles burn low. Of a place, the pictures one faces come first, and home shows once those in sight are there.
 - A release may hold its pictures twice: as WebP, and as the graphics card itself reads them (ASTC, `<pack>-a.bin`, named in
   look.json's `pressed`). A phone that can (`gl.js` `presses`) takes the second: a ninth to a quarter of the memory and nothing to
