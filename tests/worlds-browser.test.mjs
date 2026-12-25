@@ -428,15 +428,15 @@ test('a month is a book of its own: taken down and leafed through, Back shuts it
   assert.equal(await page.$('#home.pastview'), null, 'in the painted book, not over dark');
   // deleted while it lies open, it goes from the book, from the past days and from what the phone keeps of its month
   const beds = await page.evaluate(async () => {
-    const data = await import('/th/convos/data.js');
-    const [t] = await data.month('2026-09');
-    await data.remove(t.id);
+    const [{ remove }, { month }] = await Promise.all([import('/th/convos/data.js'), import('/worlds/months.js')]);
+    const [t] = await month('2026-09');
+    await remove(t.id);
     return t.id;
   });
   await leaf('September 2026, its days');
   const left = () =>
     page.evaluate(async () => {
-      const { books, volumes } = await import('/th/convos/data.js');
+      const { books, volumes } = await import('/worlds/months.js');
       return JSON.stringify([await volumes.get('vol:2026-09'), [...books.lists.values()]]);
     });
   assert.ok(!(await left()).includes(beds));

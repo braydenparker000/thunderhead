@@ -107,7 +107,8 @@ export function volumeOf(m, kept, today) {
 /**
  * Opens and turns the volumes.
  * @param {{ view: Pick<import('./bookview.js').BookView, 'lay' | 'touchLeaf'>,
- *   convos: Pick<typeof import('/th/convos/data.js'), 'month' | 'months' | 'onward' | 'thread'>,
+ *   convos: Pick<typeof import('./months.js'), 'month' | 'months' | 'onward'> &
+ *     Pick<typeof import('/th/convos/data.js'), 'thread'>,
  *   store: { get: (k: string) => Promise<any>, set: (k: string, v: any) => Promise<unknown> },
  *   items: (messages: any[]) => Item[], title: (t: Thread) => string, today: () => { id: string, day: string },
  *   say: (line: string) => void, came?: (items: Item[]) => void, on?: (label: string) => void, counted?: () => void,

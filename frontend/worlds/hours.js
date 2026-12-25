@@ -481,7 +481,7 @@ export async function createHours({
   still,
   onLeaf,
 }) {
-  const [{ current }, { waitingFor }, { pref }, { kv }, { api, signedIn }, convos, model, { haptic }] =
+  const [{ current }, { waitingFor }, { pref }, { kv }, { api, signedIn }, convos, shelf, model, { haptic }] =
     await Promise.all([
       import('/th/chat/index.js'),
       import('/th/chat/model.js'),
@@ -489,6 +489,7 @@ export async function createHours({
       import('/th/idb.js'),
       import('/th/client.js'),
       import('/th/convos/data.js'),
+      import('./months.js'),
       import('/th/convos/model.js'),
       import('/th/motion.js'),
     ]);
@@ -1214,7 +1215,7 @@ export async function createHours({
 
   // --- the past days (under the leaf), and their volumes --------------------------------------------------------
   const table = () => {
-    const { months, lists } = convos.books;
+    const { months, lists } = shelf.books;
     const say = navigator.onLine ? '' : 'Its days show once you’re online.';
     view.setPast(pastOf(months, lists, [...convos.list.threads.values()], { id: today(), date: new Date() }, titleOf, say));
   };
@@ -1236,7 +1237,7 @@ export async function createHours({
     for (const m of months) {
       if (asking.has(m) || !navigator.onLine) continue;
       asking.add(m);
-      convos.month(m).then(() => {
+      shelf.month(m).then(() => {
         asking.delete(m);
         misses = 0;
         table();
@@ -1245,15 +1246,15 @@ export async function createHours({
   }
   async function tableOf() {
     if (await convos.fromCache().catch(() => false)) table();
-    await convos.months().then(table, later);
+    await shelf.months().then(table, later);
     if (Date.now() - convos.list.at > 60_000) await convos.refresh().then(table, later);
     // what was read of them before something changed is read again
-    if (convos.books.months.length) readMonths([...convos.books.lists.keys()].filter((m) => !convos.books.by.has(m)));
+    if (shelf.books.months.length) readMonths([...shelf.books.lists.keys()].filter((m) => !shelf.books.by.has(m)));
   }
   binder = createBinder({
     view,
-    convos,
-    store: convos.volumes,
+    convos: { month: shelf.month, months: shelf.months, onward: shelf.onward, thread: convos.thread },
+    store: shelf.volumes,
     items: (messages) => itemsFrom(messages),
     title: titleOf,
     today: () => ({ id: today(), day: current.today?.day ?? dayKey(new Date()) }),
@@ -1276,8 +1277,8 @@ export async function createHours({
     if (page === 'T') void tableOf().catch(() => {});
     void binder?.changed();
   };
-  convos.books.hear.add(changed);
-  offs.push(() => convos.books.hear.delete(changed));
+  convos.news.hear.add(changed);
+  offs.push(() => convos.news.hear.delete(changed));
   /** Goes on with a past conversation in today's. @param {string} id */
   async function carry(id) {
     try {

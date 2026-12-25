@@ -122,7 +122,7 @@ gold bead on the rail and a seal that plays and pauses) and the name of what is 
   end of Today, with a "Got it".
 - What a page cannot hold is on the plain page (home's own conversation, over the darkened room).
 
-## The month-books (`volume.js`, `binder.js`)
+## The month-books (`volume.js`, `binder.js`, `months.js`)
 
 Each month's conversations are a volume of their own, opened from its name in Past days: same vellum, borders, hands and
 painted things as today's page.
@@ -141,8 +141,8 @@ painted things as today's page.
   its age; four gatherings are held, and a second sheet to paint on only while a volume is open.
 - The phone keeps numbers and ids (`th-data` `vol:<month>`: leaves counted, where the silk lies; `convos.months`: how much
   each month holds), never a title or a word. What is off the record or deleted is in no volume: the Worker sends neither.
-- A list that was on its way when something changed is read again before it is shown (`th/convos/data.js` `books.turn`,
-  `binder.js` `news`). An open volume is bound again after every change, and nothing stays held of a conversation that is
+- A list that was on its way when something changed is read again before it is shown (`months.js` by `news`
+  in `th/convos/data.js`, `binder.js` by its own count). An open volume is bound again after every change, and nothing stays held of a conversation that is
   gone: whoever was reading it is at the calendar. A volume that cannot be read again after three tries is shut, rather
   than left open at what may be deleted. Past days asks again, after longer each time, while one looks at them.
 - With a Worker from before there were months (a rollback) no volume opens, and a past day has the plain page.

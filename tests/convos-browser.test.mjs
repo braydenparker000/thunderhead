@@ -469,6 +469,9 @@ test('a list on its way when something changes is read again: no answer from bef
   const { page, context, errors } = await open();
   const r = await page.evaluate(async () => {
     const d = await import('/th/convos/data.js');
+    // the months are loaded after things have changed already: they go by the count as it is
+    for (let i = 0; i < 3; i++) d.stale();
+    const m = await import('/worlds/months.js');
     const t = (id, day) => ({ id, day, kind: 'daily', status: 'filed', title: `Title ${id}`, title_source: 'auto', summary: null, continues: null, message_count: 2, started_at: 1, filed_at: 2, updated_at: Date.now() });
     let held = [t('a1', '2026-03-02'), t('b1', '2026-03-04'), t('c1', '2026-03-05')];
     let rolledBack = false;
@@ -493,37 +496,41 @@ test('a list on its way when something changes is read again: no answer from bef
     const ids = (l) => l.map((x) => x.id).join();
     const out = {};
     d.stale();
-    await d.volumes.set('vol:2026-03', { set: 1, counts: { a1: { n: 2 }, b1: { n: 2 }, c1: { n: 2 } }, stopped: { id: 'a1', q: 0, i: 0 } });
+    await m.volumes.set('vol:2026-03', { set: 1, counts: { a1: { n: 2 }, b1: { n: 2 }, c1: { n: 2 } }, stopped: { id: 'a1', q: 0, i: 0 } });
     // each is asked for, and then one is deleted elsewhere
-    const all = Promise.all([d.month('2026-03'), d.months(), d.refresh()]);
+    const all = Promise.all([m.month('2026-03'), m.months(), d.refresh()]);
     await rest();
     held = held.slice(1);
     d.stale();
     await through();
     const [month, months] = await all;
     out.month = ids(month);
-    out.lists = ids(d.books.lists.get('2026-03'));
+    out.lists = ids(m.books.lists.get('2026-03'));
     out.count = months[0].conversations;
-    out.fresh = d.books.at > 0;
+    out.fresh = m.books.at > 0;
     out.list = ids([...d.list.threads.values()]);
-    out.kept = await d.volumes.get('vol:2026-03');
+    out.kept = await m.volumes.get('vol:2026-03');
     // the months are asked for once by whoever wants them at the same time
     asked = [];
     d.stale();
-    const twice = Promise.all([d.months(), d.months()]);
+    const twice = Promise.all([m.months(), m.months()]);
     await through();
     await twice;
     out.asked = asked.join();
     // deleted here: out of what the phone keeps at once, and what still had it in hand cannot write it back
-    const had = await d.volumes.get('vol:2026-03');
+    const had = await m.volumes.get('vol:2026-03');
     await d.remove('b1');
-    out.after = await d.volumes.get('vol:2026-03');
-    await d.volumes.set('vol:2026-03', had);
-    out.back = await d.volumes.get('vol:2026-03');
+    for (let i = 0; i < 100; i++) {
+      out.after = await m.volumes.get('vol:2026-03');
+      if (!out.after.counts.b1) break;
+      await rest();
+    }
+    await m.volumes.set('vol:2026-03', had);
+    out.back = await m.volumes.get('vol:2026-03');
     // a Worker from before there were months sends every conversation: that is no month
     d.stale();
     rolledBack = true;
-    const none = d.month('2026-03').then(() => 'came', (e) => e.code);
+    const none = m.month('2026-03').then(() => 'came', (e) => e.code);
     await through();
     out.none = await none;
     window.fetch = real;
@@ -540,6 +547,51 @@ test('a list on its way when something changes is read again: no answer from bef
   assert.deepEqual(Object.keys(r.back.counts), ['c1']);
   assert.equal(r.none, 'no_months');
   assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('one deleted with another look on goes from what the phone keeps of its month too, at once, or when that month is next read', opts, async () => {
+  const { page, context, api, errors } = await open();
+  const room = () => page.evaluate(() => performance.getEntriesByType('resource').some((r) => new URL(r.name).pathname.startsWith('/worlds/')));
+  /** What is kept of a month, read past every module. */
+  const kept = (month) => page.evaluate(async (m) => (await import('/th/idb.js')).kv('th-data').get(`vol:${m}`), month);
+  const one = (id) => api.state.threads.threads.find((t) => t.id === id);
+  const [gone, other] = [one(T.saturday), one(T.september)];
+  const counts = (id) => ({ set: 1, counts: { [id]: { n: 2, after: [0], q: [1], whole: true }, stays: { n: 2, after: [0], q: [1], whole: true } }, stopped: { id, q: 0, i: 0 } });
+  await page.evaluate(async (all) => {
+    const db = (await import('/th/idb.js')).kv('th-data');
+    for (const [k, v] of all) await db.set(k, v);
+  }, [[`vol:${gone.day.slice(0, 7)}`, counts(gone.id)], [`vol:${other.day.slice(0, 7)}`, counts(other.id)]]);
+  await page.evaluate(async (id) => (await import('/th/convos/data.js')).thread(id), gone.id);
+  assert.equal(await room(), false, 'nothing of the room is loaded for this look, nor for its menu');
+  await page.evaluate(async (id) => (await import('/th/convos/data.js')).remove(id), gone.id);
+  await until(async () => !JSON.stringify(await kept(gone.day.slice(0, 7))).includes(gone.id), { message: 'its id stays in what is kept of its month' });
+  const left = await kept(gone.day.slice(0, 7));
+  assert.deepEqual([Object.keys(left.counts), left.stopped], [['stays'], null], 'and nothing else of it');
+  assert.ok(JSON.stringify(await kept(other.day.slice(0, 7))).includes(other.id), 'the other month is as it was');
+  assert.deepEqual(errors, []);
+  // the file that does it cannot be had: the deletion holds, nothing is said, and the month's next read takes it out
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('#talk .you');
+  let refused = 0;
+  await page.route('**/worlds/months.js', (route) => (refused++, route.abort()));
+  await page.evaluate(async (id) => {
+    const d = await import('/th/convos/data.js');
+    await d.thread(id);
+    await d.remove(id);
+  }, other.id);
+  await until(() => refused, { message: 'the file was never asked for' });
+  assert.ok(!one(other.id), 'deleted all the same');
+  assert.ok(JSON.stringify(await kept(other.day.slice(0, 7))).includes(other.id));
+  assert.deepEqual(errors.filter((e) => !/ERR_FAILED/.test(e)), [], 'no fault but the file that was refused');
+  await page.unroute('**/worlds/months.js');
+  await page.reload({ waitUntil: 'load' });
+  await page.evaluate(async (m) => {
+    const { month, volumes } = await import('/worlds/months.js');
+    await month(m);
+    await volumes.get(`vol:${m}`); // (after what was being written)
+  }, other.day.slice(0, 7));
+  assert.ok(!JSON.stringify(await kept(other.day.slice(0, 7))).includes(other.id));
   await context.close();
 });
 

@@ -11,7 +11,6 @@ import { kv } from '../idb.js';
 import { PAGE } from './model.js';
 
 /** @typedef {import('../../../shared/contract/api.ts').Thread} Thread */
-/** @typedef {import('../../../shared/contract/api.ts').ThreadMonth} ThreadMonth */
 /** @typedef {import('../../../shared/contract/api.ts').Message} Message */
 /** @typedef {import('../../../shared/contract/api.ts').SearchHit} SearchHit */
 /** @typedef {import('../../../shared/contract/api.ts').TodayResponse} TodayResponse */
@@ -57,7 +56,7 @@ const page = (cursor) => get(`/v1/threads?limit=${PAGE}${cursor ? `&cursor=${enc
 const keep = (items) => {
   for (const t of items) list.threads.set(t.id, t);
 };
-/** The list on this phone, for when it is offline: never one off the record, and one that is gone goes from it too. */
+/** For when the phone is offline: never one off the record. */
 const save = () => {
   const threads = [...list.threads.values()].filter((t) => t.kind !== 'off_record');
   db.set(KEY, { threads, cursor: list.cursor, done: list.done }).catch(() => {});
@@ -78,150 +77,33 @@ export async function fromCache() {
  * their last message, so once a page ends before last week began, every thread of it is in). */
 export async function refresh() {
   const { day } = await today();
-  for (;;) {
-    const turn = books.turn;
-    /** @type {Map<string, Thread>} */
-    const fresh = new Map();
-    let cursor = null;
-    let done = false;
-    for (let i = 0; i < MENU_PAGES; i++) {
-      const p = await page(cursor);
-      for (const t of p.items) fresh.set(t.id, t);
-      cursor = p.next;
-      done = !p.next;
-      const last = p.items.at(-1);
-      if (done || !last || Date.now() - last.updated_at > 15 * 86_400_000) break;
-    }
-    if (turn !== books.turn) continue; // something changed meanwhile: what came may still hold one that is gone
-    list.threads = fresh;
-    Object.assign(list, { cursor, done, at: Date.now() });
-    break;
+  const { turn } = news;
+  /** @type {Map<string, Thread>} */
+  const fresh = new Map();
+  let cursor = null;
+  let done = false;
+  for (let i = 0; i < MENU_PAGES; i++) {
+    const p = await page(cursor);
+    for (const t of p.items) fresh.set(t.id, t);
+    cursor = p.next;
+    done = !p.next;
+    const last = p.items.at(-1);
+    if (done || !last || Date.now() - last.updated_at > 15 * 86_400_000) break;
   }
+  if (turn !== news.turn) return refresh(); // it may hold one deleted meanwhile
+  list.threads = fresh;
+  Object.assign(list, { cursor, done, at: Date.now() });
   save();
   return day;
 }
 
-/** Each month's book (WORLDS.md): the months there are with how much is in each, newest first, and the conversations of
- * those that were looked at. The phone keeps the numbers alone; titles and words stay in this page's memory, so what is
- * deleted, or off the record, is nowhere in it (the Worker sends neither). */
-export const books = {
-  /** @type {ThreadMonth[]} */
-  months: [],
-  /** When the Worker was last asked (0: never, or something changed since). */
-  at: 0,
-  /** Goes up with every change: what was asked for before the last one is asked for again when it comes. */
-  turn: 0,
-  /** Who is told of a change. @type {Set<() => void>} */
-  hear: new Set(),
-  /** The months on their way, and since which change. @type {{ turn: number, all: Promise<ThreadMonth[]> } | null} */
-  asked: null,
-  /** What was asked for, and what came: a month read again shows as it was until it is here. @type {Map<string, Promise<Thread[]>>} */
-  by: new Map(),
-  /** @type {Map<string, Thread[]>} */
-  lists: new Map(),
+/** Changes are counted and told to `hear`, with the id of one deleted here (worlds/months.js). */
+export const news = { turn: 0, hear: /** @type {Set<(gone?: string) => void>} */ (new Set()) };
+/** @param {string} [gone] */
+export const stale = (gone) => {
+  news.turn++;
+  for (const f of news.hear) f(gone);
 };
-const MONTHS = 'convos.months';
-
-/** The months there are, from the Worker, or from this phone while it is offline. @param {number} [old] ms they may be
- * @returns {Promise<ThreadMonth[]>} */
-export async function months(old = 600_000) {
-  if (books.at && Date.now() - books.at < old) return books.months;
-  if (!books.months.length) books.months = (await db.get(MONTHS).catch(() => null)) ?? [];
-  if (!navigator.onLine) return books.months;
-  const { turn } = books;
-  if (books.asked?.turn === turn) return books.asked.all;
-  const read = async () => {
-    /** @type {{ items: ThreadMonth[] }} */
-    const r = await get('/v1/threads/months');
-    if (turn !== books.turn) return months(old); // (these are from before the change)
-    Object.assign(books, { months: r.items, at: Date.now() });
-    db.set(MONTHS, r.items).catch(() => {});
-    return r.items;
-  };
-  const all = read().finally(() => {
-    if (books.asked?.all === all) books.asked = null;
-  });
-  books.asked = { turn, all };
-  return all;
-}
-
-/** What the phone keeps of a month's volume (worlds/binder.js `Kept`: ids and numbers), written one after another.
- * @typedef {{ counts: Record<string, unknown>, stopped?: { id: string } | null }} Volume */
-let line = Promise.resolve();
-/** Deleted on this phone since the page came: whoever still has one in hand does not write it back. @type {Set<string>} */
-const gone = new Set();
-/** @template {Volume} V @param {V} v @param {(id: string) => boolean} stays @returns {V} */
-const only = (v, stays) => ({
-  ...v,
-  counts: Object.fromEntries(Object.entries(v.counts).filter(([id]) => stays(id))),
-  stopped: v.stopped && stays(v.stopped.id) ? v.stopped : null,
-});
-/** @param {() => Promise<unknown>} f */
-const next = (f) => (line = line.then(f).then(() => {}, () => {}));
-export const volumes = {
-  /** @param {string} key `vol:<month>` */
-  get: (key) => line.then(() => db.get(key)),
-  /** @param {string} key @param {Volume} v */
-  set: (key, v) => next(() => db.set(key, only(v, (id) => !gone.has(id)))),
-};
-/** Takes what is no longer in a month out of what is kept of it. @param {string} month @param {(id: string) => boolean} stays */
-const tidy = (month, stays) =>
-  next(async () => {
-    /** @type {Volume | null | undefined} */
-    const v = await db.get(`vol:${month}`);
-    if (v?.counts && !Object.keys(v.counts).every(stays)) await db.set(`vol:${month}`, only(v, stays));
-  });
-
-/** A month's conversations, its first day first (`YYYY-MM`); asked for once. @param {string} month @returns {Promise<Thread[]>} */
-export function month(month) {
-  const was = books.by.get(month);
-  if (was) return was;
-  const read = async () => {
-    /** @type {Thread[]} */
-    const out = [];
-    for (let cursor = ''; ; ) {
-      /** @type {{ items: Thread[], next: string | null }} */
-      const p = await get(`/v1/threads?month=${month}&limit=200${cursor && `&cursor=${encodeURIComponent(cursor)}`}`);
-      // a Worker rolled back to before there were months sends every conversation there is
-      if (p.items.some((t) => !t.day.startsWith(month))) throw Object.assign(new Error('no months'), { code: 'no_months' });
-      out.push(...p.items);
-      if (!p.next) break;
-      cursor = p.next;
-    }
-    out.sort((a, b) => a.day.localeCompare(b.day) || a.started_at - b.started_at);
-    return out;
-  };
-  // (when something changed meanwhile, whoever waits for it gets what is read after that)
-  const mine = () => books.by.get(month) === all;
-  /** @type {Promise<Thread[]>} */
-  const all = read().then(
-    (l) => {
-      if (!mine()) return again(month);
-      books.lists.set(month, l);
-      const ids = new Set(l.map((t) => t.id));
-      for (const id of ids) gone.delete(id); // (given back)
-      void tidy(month, (id) => ids.has(id));
-      return l;
-    },
-    (e) => {
-      if (!mine()) return again(month);
-      books.by.delete(month);
-      throw e;
-    },
-  );
-  books.by.set(month, all);
-  return all;
-}
-const again = month;
-/** Something in the conversations changed: the months are asked for again when next looked at. @param {string} [id] one
- * that was deleted, which is out of them at once */
-export function stale(id) {
-  books.turn++;
-  books.at = 0;
-  books.by.clear();
-  if (id) for (const [m, l] of books.lists) books.lists.set(m, l.filter((t) => t.id !== id));
-  for (const f of books.hear) f();
-}
 
 /** The next threads for the full list: pages until `want` more, or the end. @param {number} [want] */
 export async function more(want = PAGE) {
@@ -251,14 +133,6 @@ export async function messages(id, before) {
   return { items: [...p.items].sort((a, b) => a.seq - b.seq), before: p.next ? Number(p.next) : null };
 }
 
-/** A thread's messages from its first on, oldest first: `after` the last page's `after`, 0 for the first. @param {string} id
- * @param {number} after @returns {Promise<{ items: Message[], after: number | null }>} */
-export async function onward(id, after) {
-  /** @type {{ items: Message[], next: string | null }} */
-  const p = await get(`/v1/threads/${encodeURIComponent(id)}/messages?limit=${MESSAGES}&after_seq=${after}`);
-  return { items: p.items, after: p.next ? Number(p.next) : null };
-}
-
 /** The Worker's search over every built source. @param {string} q @returns {Promise<SearchHit[]>} */
 export async function search(q) {
   /** @type {{ items: SearchHit[] }} */
@@ -286,21 +160,18 @@ export async function rename(id, title) {
 /** Delete (MENU-AND-SETTINGS.md §3.3): the Worker hides it at once and keeps it 30 days in
  * Settings › Recently deleted, then purges it. @param {string} id */
 export async function remove(id) {
+  const day = list.threads.get(id)?.day;
   await signedIn((tk) => api.call(`/v1/threads/${encodeURIComponent(id)}`, { method: 'DELETE', token: tk }));
-  const day = (list.threads.get(id) ?? [...books.lists.values()].flat().find((t) => t.id === id))?.day;
-  gone.add(id);
   list.threads.delete(id);
   save();
   stale(id);
-  if (day) void tidy(day.slice(0, 7), (x) => !gone.has(x));
+  // out of its month's book too, whichever look is on
+  import('../../worlds/months.js').then((m) => m.forget(id, day)).catch(() => {});
 }
 
 /** Back from Recently deleted. @param {string} id */
-export async function restore(id) {
-  await signedIn((tk) => api.call(`/v1/threads/${encodeURIComponent(id)}/restore`, { method: 'POST', token: tk }));
-  gone.delete(id);
-  stale();
-}
+export const restore = (id) =>
+  signedIn((tk) => api.call(`/v1/threads/${encodeURIComponent(id)}/restore`, { method: 'POST', token: tk })).then(() => stale());
 
 /** "Continue this": links a filed thread to today's, so the mind reads it in its next briefing.
  * @param {string} id */
