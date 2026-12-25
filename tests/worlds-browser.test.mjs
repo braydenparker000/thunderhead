@@ -256,6 +256,35 @@ test('held on the plan, a place is walked to and what it holds opens', opts, asy
   await context.close();
 });
 
+test('a stylesheet that comes late does not leave the book in another face', opts, async () => {
+  // (the browser says at once that a face is loaded, with none, while nothing has declared it; the book then measured its
+  // words in the browser's serif, and kept those widths)
+  const { context, page } = await phone({ path: '/no-such-page', signed: false, look: 'chapel' });
+  await page.route('**/worlds/home.css', async (r) => {
+    await new Promise((done) => setTimeout(done, 1200));
+    await r.continue();
+  });
+  const seen = await page.evaluate(async () => {
+    const book = await import(/** @type {string} */ ('/worlds/book.js'));
+    const ctx = /** @type {CanvasRenderingContext2D} */ (document.createElement('canvas').getContext('2d'));
+    const runs = [{ text: 'The ferry leaves the northern harbour twice a day in winter.', hand: book.HANDS.body }];
+    const widths = (/** @type {object} */ o) => book.setPara(ctx, runs, 76, 894, o).words.map((/** @type {any} */ w) => w.w);
+    widths({});
+    const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/worlds/home.css' });
+    document.head.append(link);
+    const t0 = performance.now();
+    await book.loadFaces();
+    const waited = performance.now() - t0;
+    const kept = widths({});
+    const all = await Promise.all(book.FACES.map((/** @type {string} */ f) => document.fonts.load(`40px "${f}"`)));
+    return { waited, kept, real: widths({ noCache: true }), faces: all.map((l) => l.length) };
+  });
+  assert.ok(seen.waited > 1000, `it waited for them: ${seen.waited} ms`);
+  assert.ok(seen.faces.every((n) => n > 0), JSON.stringify(seen.faces));
+  assert.deepEqual(seen.kept, seen.real, 'and set its words again in the faces themselves');
+  await context.close();
+});
+
 test('the open book is written on and its seal sends; its pages turn; the plain page lies over it, and Back closes each', opts, async () => {
   const { context, page, errors, asked, api, at, ready } = await phone({ spot: { id: 'book' } });
   await ready();

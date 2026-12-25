@@ -7,6 +7,8 @@
 @font-face{font-family:"EB Garamond";font-style:normal;font-weight:400 700;font-display:swap;src:url("fonts/eb-garamond-marks.woff2") format("woff2");unicode-range:U+2123,U+00B6,U+2766-2767}
 @font-face{font-family:"Geist Mono";font-style:normal;font-weight:400 600;font-display:swap;src:url("fonts/geist-mono.woff2") format("woff2")}
 /* the book's hands (book.js writes its pages in them once loaded), their subsets renamed */
+@font-face{font-family:"Hours Print";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/hours-print.woff2") format("woff2")}
+@font-face{font-family:"Hours Print";font-style:normal;font-weight:700;font-display:swap;src:url("fonts/hours-print-strong.woff2") format("woff2")}
 @font-face{font-family:"Hours Hand";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/hours-hand.woff2") format("woff2")}
 @font-face{font-family:"Hours Swash";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/hours-swash.woff2") format("woff2")}
 @font-face{font-family:"Hours Rubric";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/hours-rubric.woff2") format("woff2")}
