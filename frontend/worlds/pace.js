@@ -102,5 +102,5 @@ export function createPace({ first, least, most, kept, keep = () => {} }) {
 export const told = (walks) =>
   walks.map(
     (w) =>
-      `${w.secs.toFixed(0)} s: ${w.rate.toFixed(1)} pictures a second of ${w.beat ? 30 : 60}, ${(w.late * 100).toFixed(1)} % late, the longest wait ${w.slow.toFixed(0)} ms, ${w.dots.toFixed(2)} dots a point`,
+      `${w.secs.toFixed(0)} s: ${w.rate.toFixed(0)} of ${w.beat ? 30 : 60} a second, ${(w.late * 100).toFixed(0)} % late, longest wait ${w.slow.toFixed(0)} ms, sharpness ${w.dots.toFixed(2)}`,
   );

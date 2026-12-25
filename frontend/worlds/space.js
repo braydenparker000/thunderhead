@@ -1208,9 +1208,9 @@ export async function createSpace({
       const card = gl.getExtension('WEBGL_debug_renderer_info');
       return [
         `Graphics: ${gl.getParameter(card?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)}`,
-        `Screen: ${canvas.width} x ${canvas.height} dots, ${screen.dots.toFixed(2)} a point`,
-        `The next walk: ${pace.beat ? 30 : 60} pictures a second, ${pace.dots.toFixed(2)} dots a point`,
-        ...went(pace.walks),
+        `Screen: ${canvas.width} x ${canvas.height}, sharpness ${screen.dots.toFixed(2)}`,
+        `Next walk: ${pace.beat ? 30 : 60} a second, sharpness ${pace.dots.toFixed(2)}`,
+        ...went(pace.walks.slice(0, 4)),
       ];
     },
     /** Whether the candles and the dust hold still. @param {boolean} v */

@@ -108,7 +108,7 @@ test('a late picture is a pause and never a jump; and a screen of 90 is not take
   for (let i = 0; i < 5; i++) walk(q, 10, () => 5, 90);
   assert.equal(q.beat, 0);
   assert.ok(q.dots > 1.5);
-  assert.match(told(q.walks)[0], /^10 s: 45\.0 pictures a second of 60, 0\.0 % late, the longest wait 22 ms, 1\.\d+ dots a point$/);
+  assert.match(told(q.walks)[0], /^10 s: 45 of 60 a second, 0 % late, longest wait 22 ms, sharpness 1\.\d\d$/);
 });
 
 test('a finger reaches only what can be seen: not through a wall', () => {

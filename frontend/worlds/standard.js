@@ -327,7 +327,7 @@ function sections() {
 const REST = { top: 268, row: 178, ornament: 846, settings: 996, end: 2084 };
 const LEAF = { top: 520, end: 2084, row: 196 };
 /** From one line of notes to the next. */
-const LINE = 54;
+const LINE = 52;
 const TEXT = { emblem: 206, x: 292, side: 872 };
 
 /** The banner at rest: the conversations, then Settings' headings.
@@ -441,7 +441,7 @@ function look(ctx, hits, runs) {
   });
   ornament(ctx, top + h * 3 + 110);
   cy = top + h * 3 + 250;
-  sew(ctx, T.caps, 'HOW IT RUNS HERE', CLOTH.W / 2 + 3, cy, 'center');
+  sew(ctx, T.caps, 'YOUR LAST WALKS', CLOTH.W / 2 + 3, cy, 'center');
   const lines = runs.flatMap((l) => broken(ctx, T.note, l, TEXT.side - x0));
   for (const [i, t] of lines.slice(0, Math.floor((LEAF.end - cy - 24) / LINE)).entries()) sew(ctx, T.note, t, x0, cy + 24 + (i + 1) * LINE);
 }

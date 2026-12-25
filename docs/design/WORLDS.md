@@ -222,8 +222,8 @@ with the room stays.
   from how the ones before it went, and kept on the phone between visits (`pace.js`, `worlds-pace`); on the way only fewer
   dots are taken, a little at a time, if a quarter of the frames come late, as when the phone grows hot. The walk goes on by
   the screen's own even beat, not by the raw time between two frames, so a late one is a pause and not a jump. `space.report()`
-  tells the last walks in plain lines (frames a second, late ones, the longest wait, the dots, the graphics chip); nothing of it
-  is sent anywhere.
+  tells the last walks in plain lines (frames a second, late ones, the longest wait, the dots, the graphics chip), which the
+  banner's Look leaf shows under "Your last walks"; nothing of it is sent anywhere.
 - At rest 12 frames a second for 20 seconds after the last touch, for the flames, then one a minute (for the clock's hands and the
   night). None over the open book unless its page changes, none while an app covers the room or the page is hidden. Between two
   frames nothing runs, so the screen and the phone can rest too (the owner, 2026-12-23: "it heats the phone up a ton"). A lost
