@@ -369,6 +369,7 @@ export async function createSpace({
     const falls = !still && room.falling(clock, here.id);
     const moving =
       Boolean(trip || shift || (gonePlace && arounds.get(here.id)?.ready) || head_) ||
+      extras.some((x) => x.busy()) ||
       t < busy ||
       push.now !== push.to ||
       foot.now !== foot.to;
@@ -687,6 +688,13 @@ export async function createSpace({
       surfaces.draw({ ...surface, still: true, fade: 1 });
       room.show(spec.seen, night.late);
       room.alive(m, { still: true, at: here.id, clock: spec.clock > 0.4, dust: !still });
+      for (const x of extras) {
+        gl.disable(gl.DEPTH_TEST); // (a finished picture has no depth)
+        gl.depthMask(false);
+        gl.enable(gl.BLEND);
+        x.draw(m);
+      }
+      gl.depthMask(true);
     } else if (room.ready) {
       room.draw(m);
       if (fade > 0 && a) a.draw(pics, q, { ...shot, viewProj: cam.PV, fade: ease(fade) });
@@ -706,6 +714,9 @@ export async function createSpace({
     }
   }
   const other = { ...cam, P: mat4(), V: mat4(), PV: mat4() };
+  /** What others draw over a place one stands at, last of all: `draw` with the moment `room.alive` has, blending on, no
+   * depth; while `busy()` it is drawn as often as a walk. @type {{ draw: (m: import('./room.js').Moment) => void, busy: () => boolean }[]} */
+  const extras = [];
   /** How far the great doors stand open: wide while one is in the hall or on the way through, else shut. */
   let door = look.places[first].door ?? 0;
   function doorNow(/** @type {number} */ dt) {
@@ -1060,6 +1071,17 @@ export async function createSpace({
   return {
     gl,
     surfaces,
+    extra: {
+      /** @param {typeof extras[number]} x @returns {() => void} takes it away again */
+      add(x) {
+        extras.push(x);
+        wake();
+        return () => {
+          extras.splice(extras.indexOf(x) >>> 0, 1);
+          wake();
+        };
+      },
+    },
     toScreen,
     look,
     /** Draws again soon: something on a surface has changed. */
