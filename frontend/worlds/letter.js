@@ -22,7 +22,8 @@ export function lastRead(store = localStorage, now = Date.now()) {
     } catch {}
   };
   try {
-    at = Number(store.getItem(READ)) || now;
+    // (a phone whose clock was ahead once would hide every letter until then)
+    at = Math.min(Number(store.getItem(READ)) || now, now);
   } catch {}
   if (at === now) keep();
   return {

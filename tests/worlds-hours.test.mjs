@@ -351,6 +351,11 @@ test('the letter on the desk is the last answer nobody has read, kept while home
   assert.equal(later.at, 150, 'and what came since is still unread when home is opened again');
   later.read(120);
   assert.equal(later.at, 150);
+  // a phone whose clock was a month ahead the first time: put right, it is held to the time it is now, and so from then on
+  kept.clear();
+  lastRead(store, 9000);
+  assert.equal(lastRead(store, 1000).at, 1000);
+  assert.equal(lastRead(store, 1500).at, 1000, 'an answer written after that is a letter');
 });
 
 test('a long calendar is read by drawing it up, and nothing under the ribbons or the foot can be tapped', () => {
