@@ -572,40 +572,37 @@ out vec3 vPos;
 out float vStir;
 ${STIRRED}
 void main() { vUv = vec2(aUv.x, 1. - aUv.y); vLit = aLit; vPos = aPos; vStir = stirred(aPos); gl_Position = uViewProj * vec4(aPos, 1.); }`;
-/** Ink on skin: what the page's own drawing (colour, and how much of it) does to the vellum it lies on, and in the last
- * number how much it shines. No letter comes out the same twice: the hand wanders a little from one to the next, and the
- * skin takes the ink unevenly. It pools at a stroke's edges and thins in its middle, soaks a hair's breadth out into the
- * skin, stands a little proud of it, and glistens until it dries. Broad painted things (silk, wax, pictures) keep their colour. */
-const INK = `
+/** Chance, four numbers to a point, one running smoothly into the next; and a page's units, across and down. */
+const DICE = `
 uniform sampler2D uDice;
-uniform vec3 uBody; // how far the writing has moved up the page, and from where to where on it it does
-uniform vec3 uPen; // where the pen is, and how wet what it wrote
-uniform vec2 uPage; // its units, across and down
-vec4 dice(vec2 p) { return textureLod(uDice, p / 128., 0.); }
-vec4 inked(vec2 uv) {
-  vec2 p = uv * uPage, q = p;
-  if (p.y > uBody.y && p.y < uBody.z) q.y += uBody.x;
-  vec4 a = dice(q / 21.), b = dice(q / 1.7), c = dice(q / 64. + 9.);
-  vec2 at = p + (a.xy - .5) * 3.4 + (c.xy - .5) * 3. + (b.xy - .5) * 1.1;
-#define DAB(x, y) texture(uTex, (at + vec2(x, y)) / uPage).a
-  vec4 t = texture(uTex, at / uPage);
-  float l = DAB(-2.2, 0.), r = DAB(2.2, 0.), u = DAB(0., -2.2), d = DAB(0., 2.2);
-  float around = (l + r + u + d) * .25, broad = min(min(DAB(-8., -7.), DAB(8., 7.)), min(DAB(-7., 8.), DAB(7., -8.)));
-  vec2 slope = vec2(r - l, d - u);
-  float thin = 1. - smoothstep(.5, .95, broad), rim = clamp((t.a - around) * 1.9, 0., 1.);
-  float wet = 0.;
-  if (uPen.z > .01) {
-    float n = floor((uPen.y + 16. - p.y) / 56.), far = n * 800. + uPen.x - p.x;
-    if (n >= 0. && far > -6.) wet = uPen.z * exp(-far / 620.) * thin;
+uniform vec2 uPage;
+vec4 dice(vec2 p) { return textureLod(uDice, p / 128., 0.); }`;
+/** Ink on skin: what the page's own drawing (colour, and how much of it) does to the vellum it lies on. Every letter is as full
+ * and as black as it was cut, but none quite like its neighbour: its edge is a little rough, the ink lies thicker here than
+ * there, stands darker at a stroke's edge and soaks a hair's breadth out into the skin. All of that belongs to the words (uOff)
+ * and moves with them, so nothing swims as the page is read. Broad painted things (silk, wax, pictures) keep their colour.
+ * New words come up where they were set, pale and then black, as paper takes ink (uRise, uTook). `p`: where on the page (pu),
+ * `at`: there on the texture, `in_`: how much of it is not sunk behind the page's head or foot. */
+const INK = `
+uniform float uOff; // how far the writing has moved up the page
+uniform vec4 uRise; // where words are coming up: a corner of that place and the other
+uniform vec4 uTook; // how far down it they have come, over how much, how much later a line's end comes, how strong they are
+vec3 inked(vec2 p, vec2 at, vec2 dot_, float in_) {
+  float around = textureLod(uTex, at, 2.).a;
+  if (around * in_ < .003) discard;
+  vec2 q = p + vec2(0., uOff);
+  vec4 a = dice(q / 21.), b = dice(q / 4.), c = dice(q / 64. + 9.);
+  vec4 t = texture(uTex, at + ((a.xy - .5) * vec2(1.7, .9) + (b.xy - .5) * 1.2) * dot_, -.5); // (it has more dots than are seen)
+  float thin = 1. - smoothstep(.86, 1., around), load = 1. + thin * (.34 * (a.z - .4) + .34 * (c.z - .4) + .26 * (b.z - .5) + .3 * (t.a - around));
+  vec2 r = p - uRise.xy;
+  if (uTook.y > 0. && r.x > 0. && r.y > 0. && p.x < uRise.z && p.y < uRise.w) {
+    float k = clamp((uTook.x - r.y - r.x * uTook.z) / uTook.y, 0., 1.);
+    in_ *= smoothstep(0., .5, k) * uTook.w;
+    load *= mix(.35, 1., k);
   }
-  float load = mix(1., .42 + .62 * a.z + .42 * c.z + .62 * rim + .22 * (b.z - .5), thin) + wet * .5;
-  vec3 through = pow(max(t.a > .004 ? t.rgb / t.a : vec3(1.), .012), vec3(load));
-  vec3 ink = mix(vec3(1.), through, min(1., t.a * mix(1., .93 + .12 * b.w, thin)));
+  vec3 ink = mix(vec3(1.), pow(max(t.a > .004 ? t.rgb / t.a : vec3(1.), .012), vec3(load)), t.a);
   ink *= 1. - max(around - t.a, 0.) * thin * vec3(.10, .15, .20);
-  ink *= 1. - dot(slope, vec2(.6, .8)) * .055 * thin * t.a;
-  ink *= 1. - .045 * b.w * c.w;
-  float shine = wet * t.a * (.10 + pow(max(dot(normalize(vec3(-slope * 1.3, .9)), vec3(-.42, -.50, .757)), 0.), 22.));
-  return vec4(ink, clamp(shine, 0., 1.));
+  return mix(vec3(1.), ink * (1. - .04 * b.w * c.w), in_);
 }`;
 /** Thread on velvet: stitches laid close, side by side and a little slanting, over a padding that lifts them; each takes the
  * light for itself. They press into the nap, which is dark about them. What is sewn is light, its shadow is not. Returns the
@@ -634,7 +631,9 @@ in float vStir;
 uniform sampler2D uTex;
 uniform int uMode;
 uniform float uOpacity, uGain;
-uniform vec4 uCell;
+uniform vec4 uCell; // where the texture begins and how far it goes, for the whole of the mesh
+uniform vec4 uBox; // what of the page is shown, a corner and the other
+uniform vec4 uBody; // from where to where on it, and over how much it sinks at its head and at its foot
 uniform float uSee; // 1: hidden by what stands before it (the still pictures have no depth of their own)
 uniform highp sampler2DArray uFarA;
 uniform vec3 uFromA;
@@ -643,22 +642,20 @@ out vec4 color;
 ${FILM}
 ${GRADED}
 ${FACING}
+${DICE}
 ${INK}
 ${SEWN}
 void main() {
-  if (vUv.x < 0. || vUv.x > 1. || vUv.y < 0. || vUv.y > 1.) discard;
-  vec4 t = texture(uTex, uCell.xy + vUv * uCell.zw);
-  float show = uOpacity;
+  vec2 p = vUv * uPage, at_ = uCell.xy + vUv * uCell.zw;
+  if (p.x < uBox.x || p.x >= uBox.z || p.y < uBox.y || p.y >= uBox.w) discard;
+  float show = uOpacity * clamp((p.y - uBody.x) / uBody.z, 0., 1.) * clamp((uBody.y - p.y) / uBody.w, 0., 1.);
   if (uSee > .5) {
     vec3 v = vPos - uFromA, at = facing(uTurnA * v);
     float d = length(v), o = 1. / max(textureLod(uFarA, at, 0.).r, .0005);
     show *= smoothstep(-.10 - d * .02, -.05 - d * .01, o - d);
   }
-  if (uMode == 3) {
-    vec4 k = inked(vUv);
-    color = vec4(mix(vec3(1.), mix(k.rgb, vec3(1., .9, .74), k.a), show), k.a * show * .6);
-    return;
-  }
+  if (uMode == 3) { color = vec4(inked(p, at_, uCell.zw / uPage, show), 1.); return; }
+  vec4 t = texture(uTex, at_);
   if (uMode == 2) { color = vec4(t.rgb * show * uGain, 1.); return; }
   vec3 s = t.a > 0. ? t.rgb / t.a : vec3(0.);
   vec3 lin = mix(s / 12.92, pow((s + .055) / 1.055, vec3(2.4)), step(.04045, s));
@@ -670,26 +667,24 @@ void main() {
   }
   color = vec4(graded(develop(lin * vLit * uGain) * vStir), t.a * show);
 }`;
-/** The turning leaf: vellum on both its sides, the page's ink on the face it carried. */
+/** The turning leaf: vellum on both its sides. The page's ink is laid after it, on the face it carried (surfaces.js). */
 export const LEAF_FRAG = `${HEAD}
 in vec2 vUv;
 in vec3 vLit;
 in vec3 vPos;
 in float vStir;
-uniform sampler2D uTex, uPaperR, uPaperL;
+uniform sampler2D uPaperR, uPaperL;
 uniform float uShadeLeaf;
 out vec4 color;
 ${FILM}
 ${GRADED}
-${INK}
 void main() {
   bool front = gl_FrontFacing;
   vec2 uv = front ? vUv : vec2(1. - vUv.x, vUv.y);
   vec2 at = vec2(uv.x, 1. - uv.y);
   vec3 a = texture(uPaperR, at).rgb, b = texture(uPaperL, at).rgb, s = front ? a : b;
   vec3 lin = mix(s / 12.92, pow((s + .055) / 1.055, vec3(2.4)), step(.04045, s));
-  vec3 ink = front ? inked(vUv).rgb : vec3(1.);
   vec3 N = normalize(cross(dFdx(vPos), dFdy(vPos)));
   float turned = mix(1., .45 + .55 * abs(N.y), uShadeLeaf);
-  color = vec4(graded(develop(lin * vLit * turned) * vStir) * ink, 1.);
+  color = vec4(graded(develop(lin * vLit * turned) * vStir), 1.);
 }`;

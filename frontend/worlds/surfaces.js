@@ -10,10 +10,16 @@ import { bindTextures, mesh, plainUnpack, texture } from './gl.js';
 /** @typedef {{ pos: number[][], uv: number[][], idx: number[], lit?: number[][], low?: number }} MeshDef v runs up: 1 at
  * the head; `low`: how much of its light is left when the candles burn low */
 /** @typedef {'over' | 'glow' | 'ink' | 'thread'} Mode */
-/** The writing on a page (pu): how far it has moved up, from where to where it does, and the pen: where it is, and how wet
- * what it wrote. @typedef {{ body: number[], pen: number[] }} Written */
-/** @typedef {{ tex: WebGLTexture, mode: Mode, opacity: number, show: boolean, order: number, gain: number,
- *   at: string[] | null, cell: number[], low: number, written: Written, page: number[], mesh: import('./gl.js').Mesh }} Surface */
+/** A strip of what is written on a page, painted once on a texture of its own and moved by where it is drawn: `cell`, where
+ * the texture begins and how far it goes, were it as large as the page; `box`, what of the page it shows (pu: a corner and the
+ * other); `body`, from where to where it can be seen, and over how much it sinks away there (left out: all of it); `off`, how
+ * far it has moved up. @typedef {{ tex: WebGLTexture, mode: 'ink' | 'over', cell: number[], box: number[], body?: number[],
+ *   off?: number, opacity?: number }} Strip */
+/** What is written on a page: its strips, and the words that are coming up on it, if any are: where (a corner and the other,
+ * pu), and how far they have come (shaders.js). @typedef {{ strips: Strip[], rise?: number[], took?: number[] }} Sheet */
+/** @typedef {{ tex: WebGLTexture | null, mode: Mode, opacity: number, show: boolean, order: number, gain: number,
+ *   at: string[] | null, low: number, page: number[], sheet: Sheet | null, mesh: import('./gl.js').Mesh, rows: Rows }} Surface */
+/** A mesh's triangles from its head down: where each begins and ends (0 to 1). @typedef {{ from: number[], to: number[] }} Rows */
 /** @typedef {{ viewProj: Float32Array, flick: number, film: WebGLTexture, place: string, still: boolean, fade: number,
  * late: number,
  *   far: { tex: WebGLTexture, from: number[], turn: Float32Array } | null }} Moment */
@@ -21,7 +27,12 @@ import { bindTextures, mesh, plainUnpack, texture } from './gl.js';
 const MODES = { over: 1, glow: 2, ink: 3, thread: 4 };
 /** The book's page, in its units. */
 const PAGE = [1120, 2080];
+const ALL = [0, 0, 1, 1];
+const NONE = [0, 0, 0, 0];
+const SEEN = [-1e5, 1e5, 1, 1];
 const LEAF = { u: 20, v: 6 };
+/** Which of the textures bound for a surface is the one it shows (uTex). */
+const DRAWN = 2;
 
 /** @param {WebGL2RenderingContext} gl @param {import('./gl.js').Program} prog @param {import('./gl.js').Program} leafProg */
 export function createSurfaces(gl, prog, leafProg) {
@@ -34,30 +45,24 @@ export function createSurfaces(gl, prog, leafProg) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
   const rolls = Uint8Array.from({ length: 65536 }, () => Math.random() * 256);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 128, 128, 0, gl.RGBA, gl.UNSIGNED_BYTE, rolls);
-  const blank = () => ({ body: [0, 0, 0], pen: [0, 0, 0] });
-  /** @type {{ mesh: import('./gl.js').Mesh, data: Float32Array, def: MeshDef } | null} */
+  /** @type {{ mesh: import('./gl.js').Mesh, rows: Rows, data: Float32Array, def: MeshDef } | null} */
   let leaf = null;
-  const turn = {
-    t: -1,
-    tex: /** @type {WebGLTexture | null} */ (null),
-    paper: /** @type {WebGLTexture[]} */ ([]),
-    written: blank(),
-  };
-  /** @param {import('./gl.js').Program} p @param {Written} w */
-  const write = (p, w) => {
-    gl.uniform3fv(p.u('uBody'), w.body);
-    gl.uniform3fv(p.u('uPen'), w.pen);
-  };
+  const turn = { t: -1, sheet: /** @type {Sheet | null} */ (null), paper: /** @type {WebGLTexture[]} */ ([]) };
 
-  /** A texture for a canvas the page draws, with mipmaps so it stays clean at a slant and from afar. */
-  const canvasTexture = () => {
+  /** A texture looked at aslant. @param {number} most */
+  const slanted = (most) => {
     const t = texture(gl);
     if (aniso)
       gl.texParameterf(
         gl.TEXTURE_2D,
         aniso.TEXTURE_MAX_ANISOTROPY_EXT,
-        Math.min(4, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)),
+        Math.min(most, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)),
       );
+    return t;
+  };
+  /** A texture for a canvas the page draws, with mipmaps so it stays clean at a slant and from afar. */
+  const canvasTexture = () => {
+    const t = slanted(4);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     return t;
   };
@@ -79,6 +84,11 @@ export function createSurfaces(gl, prog, leafProg) {
   };
   /** @param {MeshDef} def @param {number} [usage] */
   const meshOf = (def, usage) => {
+    // its triangles from the head down, so that a strip draws only those it lies on
+    const v = (/** @type {number} */ i) => 1 - def.uv[i][1];
+    const tri = Array.from({ length: def.idx.length / 3 }, (_, k) => def.idx.slice(k * 3, k * 3 + 3))
+      .map((i) => ({ i, from: Math.min(...i.map(v)), to: Math.max(...i.map(v)) }))
+      .sort((a, b) => a.from - b.from || a.to - b.to);
     const data = new Float32Array(def.pos.length * 8);
     for (const [i, p] of def.pos.entries()) data.set([...p, ...def.uv[i], ...(def.lit?.[i] ?? [1, 1, 1])], i * 8);
     const attrs = [
@@ -86,34 +96,93 @@ export function createSurfaces(gl, prog, leafProg) {
       { loc: 1, size: 2 },
       { loc: 2, size: 3 },
     ];
-    return { data, mesh: mesh(gl, data, attrs, new Uint16Array(def.idx), usage) };
+    const idx = new Uint16Array(tri.flatMap((t) => t.i));
+    return { data, mesh: mesh(gl, data, attrs, idx, usage), rows: { from: tri.map((t) => t.from), to: tri.map((t) => t.to) } };
+  };
+  /** @param {number[]} cell @param {number[]} box @param {number[]} body @param {number} off */
+  const lie = (cell, box, body, off) => {
+    gl.uniform4fv(prog.u('uCell'), cell);
+    gl.uniform4fv(prog.u('uBox'), box);
+    gl.uniform4fv(prog.u('uBody'), body);
+    gl.uniform1f(prog.u('uOff'), off);
+  };
+  /** @param {Mode} mode */
+  const blend = (mode) => {
+    gl.uniform1i(prog.u('uMode'), MODES[mode]);
+    if (mode === 'glow') gl.blendFunc(gl.ONE, gl.ONE);
+    else if (mode === 'ink') gl.blendFuncSeparate(gl.ZERO, gl.SRC_COLOR, gl.ZERO, gl.ONE);
+    else gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+  };
+  /** Draws a sheet's strips on the mesh it lies on: only the rows each of them covers. @param {Sheet} sheet
+   * @param {import('./gl.js').Mesh} m @param {Rows} rows @param {number[]} page @param {number} opacity */
+  const strips = (sheet, m, rows, page, opacity) => {
+    gl.uniform2fv(prog.u('uPage'), page);
+    gl.uniform4fv(prog.u('uRise'), sheet.rise ?? NONE);
+    gl.uniform4fv(prog.u('uTook'), sheet.took ?? NONE);
+    gl.bindVertexArray(m.vao);
+    const unit = gl.TEXTURE0 + DRAWN;
+    for (const s of sheet.strips) {
+      const body = s.body ?? SEEN;
+      const [y0, y1] = [Math.max(s.box[1], body[0]) / page[1], Math.min(s.box[3], body[1]) / page[1]];
+      const a = rows.to.findIndex((v) => v > y0);
+      let b = rows.from.findIndex((v) => v >= y1);
+      if (b < 0) b = rows.from.length;
+      if (y1 <= y0 || a < 0 || b <= a) continue;
+      blend(s.mode);
+      gl.uniform1f(prog.u('uOpacity'), (s.opacity ?? 1) * opacity);
+      lie(s.cell, s.box, body, s.off ?? 0);
+      gl.activeTexture(unit);
+      gl.bindTexture(gl.TEXTURE_2D, s.tex);
+      gl.drawElements(gl.TRIANGLES, (b - a) * 3, gl.UNSIGNED_SHORT, a * 6);
+    }
+    gl.uniform4fv(prog.u('uTook'), NONE);
   };
 
   return {
     canvasTexture,
     fill,
     refreshMips,
+    /** A strip's texture, `w` by `h`, with mipmaps for looking at it from the room. @param {number} w @param {number} h */
+    strip(w, h) {
+      const t = slanted(2);
+      gl.texStorage2D(gl.TEXTURE_2D, 4, gl.RGBA8, w, h);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      return t;
+    },
+    /** Lays a canvas of its very size on a strip. @param {WebGLTexture} t @param {HTMLCanvasElement} src */
+    lay(t, src) {
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      plainUnpack(gl);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.generateMipmap(gl.TEXTURE_2D);
+    },
+    /** Lets a strip's memory go. @param {WebGLTexture} t */
+    drop: (t) => gl.deleteTexture(t),
     /**
-     * Adds a surface showing a texture.
-     * @param {MeshDef} def @param {WebGLTexture} tex @param {Mode} mode
+     * Adds a surface showing a texture, or (`null`) a sheet of strips, given to it later.
+     * @param {MeshDef} def @param {WebGLTexture | null} tex @param {Mode} mode
      * @param {{ order?: number, opacity?: number, gain?: number, at?: string[], page?: number[] }} [o] `page`: how many of its
      *   units it is across and down, for ink and thread; `at`: the places whose still
      *   pictures always show it (from the others, once the room has been measured from there); `gain`: paint this much brighter than its light
      * @returns {Surface}
      */
     add(def, tex, mode, o = {}) {
+      const { mesh, rows } = meshOf(def);
+      /** @type {Surface} */
       const s = {
-        mesh: meshOf(def).mesh,
+        mesh,
+        rows,
         tex,
+        sheet: null,
         mode,
         opacity: o.opacity ?? 1,
         show: true,
         order: o.order ?? 0,
         gain: o.gain ?? 1,
         at: o.at ?? null,
-        cell: [0, 0, 1, 1],
         low: def.low ?? 1,
-        written: blank(),
         page: o.page ?? PAGE,
       };
       list.push(s);
@@ -125,15 +194,14 @@ export function createSurfaces(gl, prog, leafProg) {
     leafOf(def, paper) {
       const grid = leafGrid(def, 0);
       const m = meshOf(grid, gl.DYNAMIC_DRAW);
-      leaf = { mesh: m.mesh, data: m.data, def };
+      leaf = { ...m, def };
       turn.paper = paper;
     },
-    /** The turning leaf: its front's ink, and how far it has turned (0 lying on the right, 1 on the left; under 0,
-     * no leaf). @param {WebGLTexture | null} tex @param {number} t @param {Written} [written] */
-    setLeaf(tex, t, written = blank()) {
-      turn.tex = tex;
-      turn.written = written;
-      turn.t = tex ? t : -1;
+    /** The turning leaf: what is written on its front, and how far it has turned (0 lying on the right, 1 on the left; under
+     * 0, no leaf). @param {Sheet | null} sheet @param {number} t */
+    setLeaf(sheet, t) {
+      turn.sheet = sheet;
+      turn.t = sheet ? t : -1;
       if (!leaf || t < 0) return;
       const g = leafGrid(leaf.def, t);
       for (const [i, p] of g.pos.entries()) leaf.data.set(p, i * 8);
@@ -163,24 +231,25 @@ export function createSurfaces(gl, prog, leafProg) {
         if (!s.show || s.opacity <= 0.001) continue;
         // from elsewhere a still picture shows it only once what stands before it is known
         if (o.still && s.at && !s.at.includes(o.place) && !o.far) continue;
-        gl.uniform1f(prog.u('uOpacity'), s.opacity * o.fade);
         gl.uniform1f(prog.u('uGain'), s.gain * (1 + (s.low - 1) * o.late));
-        gl.uniform1i(prog.u('uMode'), MODES[s.mode]);
-        gl.uniform4fv(prog.u('uCell'), s.cell);
-        write(prog, s.written);
-        gl.uniform2fv(prog.u('uPage'), s.page);
-        if (s.mode === 'glow') gl.blendFunc(gl.ONE, gl.ONE);
-        else if (s.mode === 'ink') gl.blendFuncSeparate(gl.SRC_ALPHA, gl.SRC_COLOR, gl.ZERO, gl.ONE);
-        else gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
         bindTextures(gl, prog, [
-          ['uTex', s.tex],
           ['uFilm', o.film],
           ['uDice', dice],
+          ['uTex', s.tex],
         ]);
+        if (s.sheet) {
+          strips(s.sheet, s.mesh, s.rows, s.page, s.opacity * o.fade);
+          continue;
+        }
+        if (!s.tex) continue;
+        blend(s.mode);
+        gl.uniform1f(prog.u('uOpacity'), s.opacity * o.fade);
+        gl.uniform2fv(prog.u('uPage'), s.page);
+        lie(ALL, [0, 0, s.page[0] * 1.0001, s.page[1] * 1.0001], SEEN, 0);
         s.mesh.draw();
       }
       gl.disable(gl.POLYGON_OFFSET_FILL);
-      if (leaf && turn.tex && turn.t > 0 && turn.paper.length === 2 && o.place === 'book') {
+      if (leaf && turn.sheet && turn.t > 0 && turn.paper.length === 2 && o.place === 'book') {
         // the leaf stands over the page: its own depth sorts its two sides
         gl.disable(gl.BLEND);
         gl.enable(gl.DEPTH_TEST);
@@ -189,17 +258,29 @@ export function createSurfaces(gl, prog, leafProg) {
         gl.useProgram(leafProg.p);
         gl.uniformMatrix4fv(leafProg.u('uViewProj'), false, o.viewProj);
         gl.uniform1f(leafProg.u('uFlick'), o.flick);
-        write(leafProg, turn.written);
-        gl.uniform2fv(leafProg.u('uPage'), PAGE);
         gl.uniform1f(leafProg.u('uShadeLeaf'), Math.sin(Math.PI * Math.min(1, turn.t)));
         bindTextures(gl, leafProg, [
-          ['uTex', turn.tex],
           ['uFilm', o.film],
           ['uPaperR', turn.paper[0]],
           ['uPaperL', turn.paper[1]],
-          ['uDice', dice],
         ]);
         leaf.mesh.draw();
+        // and its ink, on the face it carried
+        gl.depthMask(false);
+        gl.enable(gl.BLEND);
+        gl.enable(gl.CULL_FACE);
+        gl.enable(gl.POLYGON_OFFSET_FILL);
+        gl.useProgram(prog.p);
+        gl.uniform1f(prog.u('uSee'), 0);
+        gl.uniform1f(prog.u('uGain'), 1.25);
+        bindTextures(gl, prog, [
+          ['uFilm', o.film],
+          ['uDice', dice],
+          ['uTex', null],
+        ]);
+        strips(turn.sheet, leaf.mesh, leaf.rows, PAGE, 1);
+        gl.disable(gl.CULL_FACE);
+        gl.disable(gl.POLYGON_OFFSET_FILL);
       }
       gl.depthMask(true);
     },

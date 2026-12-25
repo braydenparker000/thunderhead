@@ -6,7 +6,6 @@
 // Page units (pu) throughout, as in book.js.
 
 import {
-  blank,
   clipText,
   css,
   drawPara,
@@ -42,7 +41,7 @@ import { dayHead, drawHead, drawItems, layoutChat, NOTE, SUB, sundayLetter, TOP,
 
 /** How the words are set decides where the leaves fall: a change to that is a new number, and the leaves are counted
  * again (binder.js keeps the counts). */
-export const SET = 1;
+export const SET = 2; // 1 was written in another hand, on lines a little closer
 
 /** Where the words begin on a chapter's first leaf and on its others, and the last line they come down to. */
 const AREA = { first: TOP + 336, rest: TOP + 116, foot: FRAME.R.y1 - 100 };
@@ -162,7 +161,7 @@ export function leafAt(g, index, word = '') {
   const w = word.trim().toLowerCase().split(/\s+/)[0];
   if (w)
     for (const p of e.paras) {
-      const hit = p.para.words.find((x) => x.s.toLowerCase().includes(w));
+      const hit = p.para.words.find((x) => (x.of ?? x.s).toLowerCase().includes(w));
       if (!hit) continue;
       y = e.y + p.dy + hit.line * p.para.lead;
       break;
@@ -199,14 +198,13 @@ const ribbon = (ctx, to) => silk(ctx, RECTO.x1 + 1, FRAME.R.y0 + 6, 36, to - FRA
 /**
  * One leaf of a chapter: under its day's heading, or going on from the leaf before.
  * @param {Ctx} ctx
- * @param {{ chapter: Chapter, g: Gathering, i: number, first: boolean, last: boolean, folio: number, now?: number,
+ * @param {{ chapter: Chapter, g: Gathering, i: number, first: boolean, last: boolean, folio: number, part?: [number, number],
  *   find?: string, findIndex?: number, playingPick?: string, stopped?: boolean }} o `i`: which of the gathering's leaves;
- *   `first`: the chapter's own first; `last`: its last; `stopped`: the silk lies here
- * @param {Ctx | null} [photoCtx] @returns {{ hits: PageHit[], hasPhotos: boolean, busy: boolean }}
+ *   `first`: the chapter's own first; `last`: its last; `part`: only what stands between two places on it; `stopped`: the
+ *   silk lies here
+ * @param {Ctx | null} [photoCtx] @returns {{ hits: PageHit[], photos: boolean }}
  */
 export function drawLeaf(ctx, o, photoCtx = null) {
-  blank(ctx);
-  if (photoCtx) blank(photoCtx);
   const { x0, x1 } = RECTO;
   const xm = (x0 + x1) / 2;
   const { chapter } = o;
@@ -214,6 +212,7 @@ export function drawLeaf(ctx, o, photoCtx = null) {
   const cut = o.g.leaves[o.i];
   const top = o.first ? AREA.first : AREA.rest;
   const end = top + cut.b - cut.a;
+  const [a, b] = o.part ?? [0, PAGE.H];
   /** @type {PageHit[]} */
   const hits = drawHead(ctx, 'T');
   if (o.first) {
@@ -248,11 +247,10 @@ export function drawLeaf(ctx, o, photoCtx = null) {
   }
   const r = drawItems(ctx, photoCtx, o.g.lay, {
     y0: top - cut.a,
-    clip: [top, end],
-    top,
-    end,
-    leaf: true,
-    now: o.now ?? 0,
+    clip: [Math.max(top, a - 40), Math.min(end, b + 66)],
+    top: Math.max(top, a),
+    end: Math.min(end, b),
+    leaf: top,
     find: o.find,
     findIndex: o.findIndex,
     playingPick: o.playingPick,
@@ -268,7 +266,7 @@ export function drawLeaf(ctx, o, photoCtx = null) {
   folio(ctx, o.folio);
   hits.push({ kind: 'leaf', to: { k: 'days', i: 0 }, x0: xm - 160, y0: FOLIO - 60, x1: xm + 160, y1: FOLIO + 50 });
   if (o.stopped) ribbon(ctx, 760);
-  return { hits: [...hits, ...r.actions, ...r.replies], hasPhotos: r.hasPhotos, busy: r.busy };
+  return { hits: [...hits, ...r.hits], photos: r.photos };
 }
 
 /** How many, as a book says it. @param {number} n @param {string} one @param {string} many */
@@ -282,7 +280,6 @@ const count = (n, one, many) => `${n === 1 ? 'one' : roman(n)} ${n === 1 ? one :
  * @returns {PageHit[]}
  */
 export function drawTitle(ctx, { month, chapters, leaves, open, stopped }) {
-  blank(ctx);
   const { x0, x1 } = RECTO;
   const xm = (x0 + x1) / 2;
   const m = nameOf(month);
@@ -290,7 +287,7 @@ export function drawTitle(ctx, { month, chapters, leaves, open, stopped }) {
   headRule(ctx, x0, x1, TOP + 34);
   line(ctx, { ...HANDS.italic, size: 46 }, 'Here begins the book of', xm, TOP + 290, { align: 'center' });
   // the month, as large as its name allows
-  const big = { ...HANDS.head, size: 168, weight: 1.6 };
+  const big = { ...HANDS.head, size: 168 };
   big.size = Math.min(168, (168 * (x1 - x0 - 24)) / widthOf(ctx, big, m.name));
   line(ctx, big, m.name, xm, TOP + 300 + big.size * 0.94, { align: 'center' });
   let y = TOP + 300 + big.size * 0.94 + 92;
@@ -310,6 +307,7 @@ export function drawTitle(ctx, { month, chapters, leaves, open, stopped }) {
     (open ? ` ${m.name} is not over: its next days are bound in as they end.` : '');
   const p = setPara(ctx, [{ text: words.slice(1), hand: { ...HANDS.body, size: 50 } }], x0 + 40, x1 - 40, {
     lead: 62,
+    full: true,
     drop: { letter: 'H', ground: m.n % 2 ? 'blue' : 'rose', lines: 3 },
   });
   drawPara(ctx, p, y);
@@ -358,7 +356,6 @@ const PER_LEAF = 16;
  * @returns {PageHit[]}
  */
 export function drawDays(ctx, { month, rows, i, folioOf, stopped = '' }) {
-  blank(ctx);
   const { x0, x1 } = RECTO;
   const m = nameOf(month);
   const hits = drawHead(ctx, 'T');
@@ -374,7 +371,7 @@ export function drawDays(ctx, { month, rows, i, folioOf, stopped = '' }) {
   const num = { ...HANDS.rubric, size: 28 };
   for (const r of rows) {
     if (r.n) {
-      line(ctx, { ...HANDS.red, size: 56, base: 0, ink: r.chapter ? 'red' : 'pencil' }, String(r.n), x0 + 66, y, {
+      line(ctx, { ...HANDS.red, size: 56, ink: r.chapter ? 'red' : 'pencil' }, String(r.n), x0 + 66, y, {
         align: 'right',
       });
       if (r.letter !== 'A' || !stamp(ctx, 'sunday', x0 + 84, y - 36, 46))
@@ -410,7 +407,6 @@ export function drawDays(ctx, { month, rows, i, folioOf, stopped = '' }) {
  * @param {Ctx} ctx @param {{ month: string, chapters: Chapter[], open: boolean, before: string, after: string }} o
  *   `before`, `after`: the months next to it that have a book, or '' @returns {PageHit[]} */
 export function drawEnd(ctx, { month, chapters, open, before, after }) {
-  blank(ctx);
   const { x0, x1 } = RECTO;
   const xm = (x0 + x1) / 2;
   const m = nameOf(month);
@@ -428,6 +424,7 @@ export function drawEnd(ctx, { month, chapters, open, before, after }) {
     x1 - 40,
     {
       lead: 72,
+      full: true,
       drop: { letter: open ? 'S' : 'H', ground: m.n % 2 ? 'rose' : 'blue', lines: 3 },
     },
   );

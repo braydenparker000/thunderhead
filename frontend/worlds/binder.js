@@ -319,7 +319,7 @@ export function createBinder({
     came(g.items);
     return {
       photos: g.lay.at.some((e) => e.att?.boxes.some((b) => b.kind === 'photo')),
-      draw: (c, photos, now) =>
+      draw: (c, photos, a, b) =>
         drawLeaf(
           c,
           {
@@ -333,7 +333,7 @@ export function createBinder({
             find: mark.word,
             findIndex: mark.index,
             playingPick: playing,
-            now,
+            part: [a, b],
           },
           photos,
         ),
