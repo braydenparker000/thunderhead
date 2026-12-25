@@ -204,13 +204,14 @@ hands its input on (`through`), and a layer made as one piece is written straigh
 pixel changes. What that is worth was not measured on the phone: the self-test now drags the control both ways
 (`steps.drag100`, and `steps.drag100long` with `SPARE` off) and says the pictures a second of each.
 
-**The speed test** (2026-12-24; its own button, no photo, up to 9 minutes) says what a network costs on this chip before
-one is trained (`speed.js`; the layers `ways.js`, the shapes and choices `shapes.js`, the stopwatch `clock.js`). Its numbers
+**The speed test** (2026-12-24; its own button, no photo, up to 11 minutes) says what a network costs on this chip before
+one is trained (`speed.js`; Supercell's own runner `super.js`, the layers `ways.js`, the shapes and choices `shapes.js`, the stopwatch `clock.js`). Its numbers
 and weights are made up; nothing of the owner's is read, and its report goes the same way with no squares.
 
 | Stage | What it measures |
 |---|---|
 | `speed-anvil` | the shipped network's 1056 px window: each layer (`layers`: least and middle ms), one fine and one coarse layer's two kinds of pass apart (`split`), the whole window at first (`windowMs` the least of five, `firstMs` the middle) and over and over for a minute (`soak`, `lastMs`): a photo is a minute of this, and a warm chip slows |
+| `speed-super` | Supercell's own runner (`engine/net-super.js`) on untrained numbers, in the shapes in training (`SUPER`), whole 1056 px windows as Photos would run them, first and last passes too, with the shipped network's window before, between and after (`supers`; `share` as below) |
 | `speed-ways` | the chip's most (`peak`: sums, and reads from 16 KB, 256 KB and 8 MB, in a buffer and a texture), then one residual layer made many ways on five sizes: as shipped, Winograd F(2,3) and F(4,3) in three passes (`parts`: in, multiply, back), nine plain taps, 1 × 1, each channel by itself; how the multiply is best cut (`best`: outputs at once `N` × 4, weights in a texture, the layer's counts written in, and for each Winograd its own rows of tiles at a time, on the fine layer and on the coarse one). At the end each way as it is best cut, one after the other (`last`): only those rows say which is quickest. `off` is the most a way strays from plain sums, as a share of what the layer gives: what half floats lose. 0.1 or more is `wrong`: never chosen |
 | `speed-designs` | untrained shapes (`DESIGNS`), each a chain of its real layers made the ways found quickest, by part (`by`), against the yardstick: the shipped shape made the shipped way (`anvil`, `now`), read first, between the ways and last. `share` is a shape's part of the shipped network's time by what the yardstick took at that moment (`at`: seconds into the stage), a line drawn between its readings |
 

@@ -1,5 +1,5 @@
 // The self-test's speed test in a real page, on the software GPU: every way of a layer (frontend/lab/selftest/ways.js)
-// gives the numbers plain sums give, the three parts (speed.js) run from end to end on small layers, and the page
+// gives the numbers plain sums give, the four parts (speed.js) run from end to end on small layers, and the page
 // (/lab/selftest/) goes from the button, with no photo, to a report sent. The times mean nothing here and nothing is said
 // of half floats: those shaders are compiled in lab-selftest-speed.test.mjs and measured on the phone. Local only.
 import { test, before, after } from 'node:test';
@@ -52,18 +52,19 @@ test('every way of a layer gives what plain sums give, with every option, at the
   await context.close();
 });
 
-/** Small layers, small windows and short waits for the three parts, laid over the plan's own. */
+/** Small layers, small windows and short waits for the four parts, laid over the plan's own. */
 const SMALL = {
   anvil: { win: 96, soakMs: 300, wakeMs: 20 },
+  super: { win: 96, wakeMs: 20, order: ['anvil', 'small', 'anvil'] },
   ways: { cells: [[32, 8], [16, 12], [16, 16], [16, 20]], wakeMs: 20, aimMs: 1, peakGroups: 1 },
   designs: { win: 96, only: ['anvil', 'half'], wakeMs: 10 },
 };
 
-test('the three parts run from end to end: every layer timed, every way right, the best handed on, each shape made', opts, async () => {
+test('the four parts run from end to end: every layer timed, every way right, the best handed on, each shape made', opts, async () => {
   const { context, page, errors } = await open('/404.html');
   const r = await page.evaluate(async (small) => {
     const S = await import('/lab/selftest/speed.js'), { watchGpu } = await import('/lab/selftest/stages.js'), gpu = watchGpu(), kept = [], out = {};
-    for (const part of ['anvil', 'ways', 'designs']) out[part] = (await S.speedStage({ part, budgetMs: 120_000, ...small[part], ...(part === 'anvil' ? { soakMs: 3600 } : {}), best: out.ways?.best, layers: out.anvil?.layers }, gpu, () => {}, (o) => kept.push([part, o.soak?.length || 0]))).out;
+    for (const part of ['anvil', 'super', 'ways', 'designs']) out[part] = (await S.speedStage({ part, budgetMs: 120_000, ...small[part], ...(part === 'anvil' ? { soakMs: 3600 } : {}), best: out.ways?.best, layers: out.anvil?.layers }, gpu, () => {}, (o) => kept.push([part, o.soak?.length || 0]))).out;
     // out of time: what comes first is what is told
     out.cut = (await S.speedStage({ part: 'ways', ...small.ways, budgetMs: -1 }, gpu, () => {})).out;
     out.after = (await S.speedStage({ part: 'designs', ...small.designs, budgetMs: 60_000, best: { way: 'f43', N: 1, tex: true, rows: { f23: [[32, 64, 8]], f43: [[32, 64, 3]] }, bake: true, flatN: 1, per: [[32, 16, 'flat'], [8, 160, 'f43']] } }, gpu, () => {})).out;
@@ -78,9 +79,10 @@ test('the three parts run from end to end: every layer timed, every way right, t
     }
     return { out, kept, gpu: heard, ending, again: (await D.acquire()).device !== device };
   }, SMALL);
-  const { anvil, ways, designs, cut, after: each } = r.out;
+  const { anvil, super: next, ways, designs, cut, after: each } = r.out;
   console.log(`# seconds: ${[...Object.entries(r.out), ...Object.entries(r.ending)].map(([k, o]) => `${k} ${o.all}`).join(', ')}`);
   for (const [name, o] of Object.entries(r.out)) { assert.equal(o.err, undefined, `${name}: ${o.err}`); assert.deepEqual([o.f16, o.lost, o.faults], [0, [], []]); assert.ok(o.all >= 0 && /^(chip|clock)$/.test(o.timed) && o.shaders.errors.length === 0); }
+  assert.deepEqual(next.supers.map((x) => [x.name, x.ms > 0, x.share > 0, x.err]), SMALL.super.order.map((n) => [n, true, n !== 'anvil', undefined]));
   assert.equal(anvil.layers.length, 25); assert.ok(anvil.layers.every(([name, least, middle]) => name && least >= 0 && middle >= least));
   assert.ok(anvil.windowMs > 0 && anvil.lastMs > 0 && anvil.soak.length >= 1 && anvil.windows >= anvil.soak.length); assert.deepEqual(anvil.split.map((x) => x[0]), ['enc1', 'mid3']);
   assert.deepEqual(ways.ways.filter((x) => x.err || x.wrong || !(x.off < 1e-4) || !(x.ms > 0)), []);
@@ -100,7 +102,7 @@ test('the three parts run from end to end: every layer timed, every way right, t
   console.log(`# the shipped layers ${designs.head.of} ms in the network itself, ${designs.designs[0].ms} ms as the yardstick; the bank ${designs.head.ms} ms`);
   assert.deepEqual(each.designs.map((x) => `${x.name} ${x.way}`), ['anvil now', 'anvil best', 'half best', 'anvil now', 'anvil f43', 'half f43', 'anvil now', 'anvil f23', 'half f23', 'anvil now']);
   assert.deepEqual([cut.cut, cut.ways], [1, []]);
-  assert.deepEqual([...new Set(r.kept.map((k) => k[0]))], ['anvil', 'ways', 'designs'], 'what is measured is handed on as it goes');
+  assert.deepEqual([...new Set(r.kept.map((k) => k[0]))], ['anvil', 'super', 'ways', 'designs'], 'what is measured is handed on as it goes');
   assert.ok(r.kept.some((k) => k[0] === 'anvil' && k[1] > 0), 'the minute without a rest too');
   for (const [part, o] of Object.entries(r.ending)) assert.deepEqual(o.lost, ['reset'], part);
   assert.ok(r.ending.ways.cut && r.ending.ways.ways.length >= 1 && r.ending.ways.ways.length <= 3 && r.ending.designs.cut && r.ending.designs.designs.length <= 3 && r.ending.anvil.windowMs > 0 && r.ending.anvil.err, JSON.stringify(r.ending).slice(0, 600)); assert.equal(r.again, true);
@@ -114,8 +116,8 @@ test('the page: the button with no photo, each stage in a page of its own, the r
   // the page's own plan, its stages made small
   await page.route('**/lab/selftest/plan.js', async (route) => {
     const res = await route.fetch(), body = await res.text();
-    const small = body.replace(/part: '(anvil|ways|designs)',([^}]*)\}/g, (_, part, rest) => `part: '${part}',${rest.trimEnd()}, ...${JSON.stringify(SMALL[part])} }`);
-    assert.equal(small.split('wakeMs').length, 4, 'three stages made small');
+    const small = body.replace(/part: '(anvil|super|ways|designs)',([^}]*)\}/g, (_, part, rest) => `part: '${part}',${rest.trimEnd()}, ...${JSON.stringify(SMALL[part])} }`);
+    assert.equal(small.split('wakeMs').length, 5, 'four stages made small');
     await route.fulfill({ response: res, body: small });
   });
   await page.route(`${API}/**`, async (route) => {
@@ -135,11 +137,12 @@ test('the page: the button with no photo, each stage in a page of its own, the r
   await page.waitForFunction(() => /^(Pass|Fail)/.test(document.querySelector('#verdict')?.textContent || ''), null, { timeout: 300_000, polling: 250 });
   const shown = await page.evaluate(() => ({ verdict: document.querySelector('#verdict').textContent, lines: [...document.querySelectorAll('#out li')].map((li) => li.textContent), open: document.querySelector('#out details').open, sends: document.querySelector('#sends').textContent, wide: document.documentElement.scrollWidth <= innerWidth, loads: JSON.parse(localStorage.getItem('th.selftest.run')).loads }));
   console.log(`# ${shown.lines.join('\n# ')}`);
-  assert.equal(shown.verdict, 'Pass: 3 stages, nothing failed.', shown.lines.join(' | '));
+  assert.equal(shown.verdict, 'Pass: 4 stages, nothing failed.', shown.lines.join(' | '));
   assert.ok(shown.lines.some((l) => /^the shipped network takes \d+ ms a window at first, \d+ ms after \d+ s without a rest/.test(l)));
+  assert.ok(shown.lines.some((l) => /^Supercell, the small shape: \d+ % of the shipped network's time \(\d+ ms a window\)/.test(l)));
   assert.ok(shown.lines.some((l) => /^8 channels at 32 px: (quickest with|nothing beat)/.test(l))); assert.ok(shown.lines.some((l) => /^shape half, with its head: \d+ % of the shipped network's time (with|each) [a-z ]+\([\d.]+ ms\)/.test(l)));
   assert.deepEqual([shown.open, shown.wide], [false, true], 'the numbers folded away, nothing wider than the phone');
-  assert.equal(shown.loads, 3, 'a page load for each stage');
+  assert.equal(shown.loads, 4, 'a page load for each stage');
   assert.doesNotMatch(shown.sends, /photo|square/);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
   await page.locator('#send').click();
@@ -150,7 +153,7 @@ test('the page: the button with no photo, each stage in a page of its own, the r
   assert.equal(sent.length, 1); assert.deepEqual([sent[0][0], sent[0][2]], ['PUT', 'application/json']); assert.match(sent[0][1], /^\/v1\/selftest\/[0-9a-f-]{36}\/report\.json$/);
   const report = JSON.parse(sent[0][3]);
   assert.ok(sent[0][3].length < 60_000, `${sent[0][3].length} bytes (the Worker takes 256 KiB)`);
-  assert.deepEqual([report.v, report.mode, report.verdict, report.crops, report.plan.map((s) => s.key)], [2, 'speed', 'pass', [], ['speed-anvil', 'speed-ways', 'speed-designs']]);
+  assert.deepEqual([report.v, report.mode, report.verdict, report.crops, report.plan.map((s) => s.key)], [2, 'speed', 'pass', [], ['speed-anvil', 'speed-super', 'speed-ways', 'speed-designs']]);
   assert.ok(report.stages['speed-ways'].ways.length > 20 && report.stages['speed-designs'].designs.length >= 5 && report.stages['speed-anvil'].layers.length === 25 && report.device);
   assert.deepEqual(errors, []);
   await context.close();

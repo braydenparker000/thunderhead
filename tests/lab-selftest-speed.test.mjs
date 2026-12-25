@@ -1,7 +1,7 @@
 // The self-test's speed run (frontend/lab/selftest/speed.js, ways.js) with no GPU: the yardstick shape is the shipped
 // network's, and every way of a layer, with every option, compiles with half floats and makes passes Chrome would accept
 // (Dawn's null backend, tests/helpers/dawn-null.mjs: the software GPU of the browser test has no half floats, the phone
-// does), as do the run's three parts at the sizes the phone is given, within its limits. The null backend computes
+// does), as do the run's four parts at the sizes the phone is given, within its limits. The null backend computes
 // nothing: that each way's numbers are right is lab-selftest-speed-browser.test.mjs's to say, how long it takes the phone's,
 // and what is made of known times selftest-clock.test.mjs's.
 import { test } from 'node:test';
@@ -113,7 +113,7 @@ test('every way of a layer, with every option, compiles with half floats and its
   g.device.destroy();
 });
 
-test('the three parts at the phone\'s own sizes: valid, within its limits, a row for everything asked', opts, async () => {
+test('the four parts at the phone\'s own sizes: valid, within its limits, a row for everything asked', opts, async () => {
   const g = await phone(), said = /** @type {string[]} */ ([]), kept = /** @type {any[]} */ ([]);
   Object.defineProperty(globalThis.navigator, 'gpu', { configurable: true, value: { requestAdapter: async () => ({ features: g.device.features, limits: g.device.limits, info: {}, requestDevice: async () => g.device }) } });
   const gpu = /** @type {any} */ ({ lost: [], faults: [], modules: 0, errors: [], warnings: 0, pipelines: 0, pipeMs: 0, pipeWorst: 0, slow: [], devices: 0, ended: [] });
@@ -124,6 +124,9 @@ test('the three parts at the phone\'s own sizes: valid, within its limits, a row
     const anvil = await run({ part: 'anvil', soakMs: 50 });
     assert.equal(anvil.err, undefined); assert.equal(anvil.f16, 1); assert.equal(anvil.layers.length, 25); assert.equal(anvil.split.length, 2); assert.ok(anvil.soak.length >= 1 && anvil.soak.length <= 120);
     assert.deepEqual(H.headOf(anvil.layers), { ms: 2, of: 20 }, 'a clock that says 1 ms a layer: the bank and what it reads, beside the 18 layers of 3 × 3 and the two of 1 × 1');
+    const next = await run({ part: 'super' });
+    assert.deepEqual([next.err, next.cut, next.supers.filter((/** @type {any} */ r) => r.err)], [undefined, undefined, []]);
+    assert.deepEqual(next.supers.map((/** @type {any} */ r) => [r.name, r.share > 0]), [['anvil', false], ['small', true], ['large', true], ['anvil', false], ['lean', true], ['small', true], ['large', true], ['anvil', false]]);
     const ways = await run({ part: 'ways', aimMs: 0.01, peakGroups: 1 });
     assert.deepEqual(ways.ways.filter((/** @type {any} */ r) => r.err), []);
     assert.equal(ways.cut, undefined); assert.ok(ways.peak.gmacs > 0, JSON.stringify(ways.peak));

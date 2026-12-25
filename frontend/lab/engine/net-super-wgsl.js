@@ -13,6 +13,13 @@ const HDR = (/** @type {boolean} */ f16) => `${f16 ? 'enable f16;\nalias T = f16
 struct C { w: u32, h: u32, ci4: u32, co4: u32, tw: u32, ty0: u32, th: u32, nG: u32, oG: u32, skip: u32, vw: u32, vh: u32 }
 `;
 const r = (/** @type {number} */ n) => Array.from({ length: n }, (_, i) => i);
+/** Off the bent scale again. */
+const LIGHT = (/** @type {boolean} */ bend) => `fn light(y: vec4f) -> vec4f { return ${bend ? `0.5 * y * (abs(y) + sqrt(y * y + vec4f(${4 * BEND})))` : 'y'}; }`;
+/** A site of the window, past its last row and column its last 6 again. */
+const IN6 = (/** @type {number} */ win) => `fn in6(i: u32, n: u32) -> u32 { return select(n - 6u + ((i - n) % 6u), i, i < n); }
+fn at(x: u32, y: u32) -> u32 { return in6(y, c.vh) * ${win}u + in6(x, c.vw); }`;
+/** The colour of each site of the 6 × 6 pattern as a window begins it: red 0, green 1, blue 2. */
+export const XTRANS = /** @type {const} */ ([1, 1, 0, 1, 1, 2,  1, 1, 2, 1, 1, 0,  2, 0, 1, 0, 2, 1,  1, 1, 2, 1, 1, 0,  1, 1, 0, 1, 1, 2,  0, 2, 1, 2, 0, 1]);
 const LEAKY = 'fn lr(v: vec4<T>) -> vec4<T> { return max(v, v * T(0.1)); }';
 
 /** The sensor's window to the network's 32 channels at a third of its size: the nine sites of a 3 × 3 cell, those that are
@@ -25,8 +32,7 @@ export const prepCode = (f16, win, bend) => `${HDR(f16)}
 @group(0) @binding(2) var<storage, read> clp: array<T>;
 @group(0) @binding(3) var<storage, read_write> o: array<vec4<T>>;
 @group(0) @binding(4) var<uniform> c: C;
-fn in6(i: u32, n: u32) -> u32 { return select(n - 6u + ((i - n) % 6u), i, i < n); }
-fn at(x: u32, y: u32) -> u32 { return in6(y, c.vh) * ${win}u + in6(x, c.vw); }
+${IN6(win)}
 fn put(k: u32, g: vec3u, v: vec4<T>) { o[(k * c.h + g.y) * c.w + g.x] = v; }
 @compute @workgroup_size(16, 4, 1)
 fn main(@builtin(global_invocation_id) g: vec3u) {
@@ -142,13 +148,15 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
 }`;
 
 /** Back from the tiles to the picture itself: 27 channels are the 3 × 3 sites of red, of green and of blue, written where
- * the window keeps them (a whole window a colour), off the bent scale. @param {boolean} f16 @param {number} win @param {boolean} bend */
-export const endCode = (f16, win, bend) => `${HDR(f16)}
+ * the window keeps them (a whole window a colour), off the bent scale. With `gates` (up to 4) they are only the network's
+ * own word: they stay on its scale, in full floats, the gates' planes after the colours', the empty edge of the window
+ * too, for the two passes below. @param {boolean} f16 @param {number} win @param {boolean} bend @param {number} [gates] */
+export const endCode = (f16, win, bend, gates = 0) => `${HDR(f16)}
 @group(0) @binding(0) var<storage, read> M: array<vec4<T>>;
 @group(0) @binding(1) var<storage, read> B: array<vec4<T>>;
-@group(0) @binding(2) var<storage, read_write> o: array<T>;
+@group(0) @binding(2) var<storage, read_write> o: array<${gates ? 'f32' : 'T'}>;
 @group(0) @binding(3) var<uniform> c: C;
-fn light(y: vec4f) -> vec4<T> { return vec4<T>(${bend ? `0.5 * y * (abs(y) + sqrt(y * y + vec4f(${4 * BEND})))` : 'y'}); }
+${gates ? '' : LIGHT(bend)}
 @compute @workgroup_size(16, 4, 1)
 fn main(@builtin(global_invocation_id) g: vec3u) {
   if (g.x >= c.tw || g.y >= c.th || g.z >= c.co4) { return; }
@@ -157,12 +165,59 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
   { ${back('at', 'p', 'f32')} }
   let x0 = g.x * 2u; let y0 = (c.ty0 + g.y) * 2u; let b = vec4f(B[g.z]);
   for (var k = 0u; k < 4u; k++) {
-    let v = light(p[k] + b); let X = (x0 + (k & 1u)) * 3u; let Y = (y0 + (k >> 1u)) * 3u;
+    let v = ${gates ? 'p[k] + b' : 'vec4<T>(light(p[k] + b))'}; let X = (x0 + (k & 1u)) * 3u; let Y = (y0 + (k >> 1u)) * 3u;
     for (var s = 0u; s < 4u; s++) {
       let ch = g.z * 4u + s; let q = ch % 9u; let xx = X + q % 3u; let yy = Y + q / 3u;
-      if (ch < 27u && xx < c.vw && yy < c.vh) { o[(ch / 9u * ${win}u + yy) * ${win}u + xx] = v[s]; }
+      if (ch < ${(3 + gates) * 9}u && ${gates ? 'xx < c.w * 3u && yy < c.h * 3u' : 'xx < c.vw && yy < c.vh'}) { o[(ch / 9u * ${win}u + yy) * ${win}u + xx] = v[s]; }
     }
   }
+}`;
+
+/** The measured numbers' own way to the picture, first half: at each site what was measured less what the network says of
+ * the colour measured there (nothing where it is burnt out), let through by each of the network's gates.
+ * @param {boolean} f16 @param {number} win @param {boolean} bend @param {number} gates */
+export const restCode = (f16, win, bend, gates) => `${HDR(f16)}
+@group(0) @binding(0) var<storage, read> mos: array<T>;
+@group(0) @binding(1) var<storage, read> clp: array<T>;
+@group(0) @binding(2) var<storage, read> y: array<f32>;
+@group(0) @binding(3) var<storage, read> K: array<mat4x4<T>>;
+@group(0) @binding(4) var<storage, read_write> R: array<vec4<T>>;
+@group(0) @binding(5) var<uniform> c: C;
+const colour = array<u32, 36>(${XTRANS.join(', ')});
+${IN6(win)}
+@compute @workgroup_size(16, 4, 1)
+fn main(@builtin(global_invocation_id) g: vec3u) {
+  if (g.x >= c.w * 3u || g.y >= c.h * 3u) { return; }
+  let p = at(g.x, g.y); let v = f32(mos[p]); let i = g.y * ${win}u + g.x; let one = ${win * win}u;
+  let r = (${bend ? `v * inverseSqrt(abs(v) + ${BEND})` : 'v'} - y[colour[(g.y % 6u) * 6u + g.x % 6u] * one + i]) * (1.0 - f32(clp[p]));
+  let gate = vec4f(${[0, 1, 2, 3].map((k) => (k < gates ? `y[${3 + k}u * one + i]` : '0.0')).join(', ')}) + vec4f(K[${36 * 25}u][0]);
+  R[i] = vec4<T>(r / (1.0 + exp(-gate)));
+}`;
+
+/** The second half: that, from the 5 × 5 sites round about (nothing past the window), by a fixed kernel for each of the 36
+ * places of the sensor's pattern, added to the network's word; then off the bent scale.
+ * @param {boolean} f16 @param {number} win @param {boolean} bend */
+export const keepCode = (f16, win, bend) => `${HDR(f16)}
+@group(0) @binding(0) var<storage, read> y: array<f32>;
+@group(0) @binding(1) var<storage, read> R: array<vec4<T>>;
+@group(0) @binding(2) var<storage, read> K: array<mat4x4<T>>;
+@group(0) @binding(3) var<storage, read_write> o: array<T>;
+@group(0) @binding(4) var<uniform> c: C;
+${LIGHT(bend)}
+@compute @workgroup_size(16, 4, 1)
+fn main(@builtin(global_invocation_id) g: vec3u) {
+  if (g.x >= c.vw || g.y >= c.vh) { return; }
+  let W = i32(c.w) * 3; let H = i32(c.h) * 3; let x = i32(g.x); let n = i32(g.y); let one = ${win * win}u; let i = g.y * ${win}u + g.x;
+  var k = ((g.y % 6u) * 6u + g.x % 6u) * 25u; var s = vec4<T>(T(0.0));
+  for (var a = n - 2; a <= n + 2; a++) {
+    if (a >= 0 && a < H) {
+      let row = a * ${win};
+${r(5).map((q) => `      { let b = x + ${q - 2}; if (b >= 0 && b < W) { s += K[k + ${q}u] * R[row + b]; } }`).join('\n')}
+    }
+    k += 5u;
+  }
+  let v = vec4<T>(light(vec4f(y[i], y[i + one], y[i + 2u * one], 0.0) + vec4f(s)));
+  o[i] = v.x; o[i + one] = v.y; o[i + 2u * one] = v.z;
 }`;
 
 /** To the next scale: the four pixels of each 2 × 2, all their channels, to one of the scale below by a 1 × 1 layer

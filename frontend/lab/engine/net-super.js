@@ -6,21 +6,24 @@
 // The trained weights are private and are not in this repository: net-super-store.js fetches them for the signed-in phone.
 //
 // The file: 'THSN', the length of a JSON head (u32), the head, spaces up to a multiple of 16, then every layer's weights
-// and biases as half floats, in the layers' order (`layersOf`), [outputs][inputs][3][3] (a fold's: [outputs][inputs]).
-import { endCode, foldCode, inCode, mulCode, outCode, prepCode, shuffleCode } from './net-super-wgsl.js';
+// and biases as half floats, in the layers' order (`layersOf`), [outputs][inputs][3][3] (a fold's: [outputs][inputs]; a
+// keep's: [36 places of the sensor's pattern][red, green, blue][gates][5][5], then a number a gate).
+import { endCode, foldCode, inCode, keepCode, mulCode, outCode, prepCode, restCode, shuffleCode } from './net-super-wgsl.js';
 
 export const FORMAT_SUPER = 'thunderhead-supercell';
 const MAGIC = 0x4e534854;   // 'THSN', least byte first
 
-/** @typedef {{ format: string, name: string, c: number[], down: number[], mid: number, up: number[], bend?: number, anchor?: number, params: number }} Shape `bend`: works on the evener scale; `anchor`: a site far above its noise is held to what was measured there
- * @typedef {{ kind: 'start' | 'block' | 'fold' | 'unfold' | 'end', scale: number, ci: number, co: number, at: number }} Layer `scale`: the one its input is at; `at`: where its weights begin, in numbers
+/** @typedef {{ format: string, name: string, c: number[], down: number[], mid: number, up: number[], bend?: number, anchor?: number, lastBend?: number, keep?: number, params: number }} Shape `bend`: works on the evener scale; `lastBend`: its last layer reads its input through the same bend as the layers before (a body grown from Anvil's); `anchor`: a site far above its noise is held to what was measured there
+ * @typedef {{ kind: 'start' | 'block' | 'fold' | 'unfold' | 'end' | 'keep', scale: number, ci: number, co: number, at: number }} Layer `scale`: the one its input is at; `at`: where its weights begin, in numbers
  * @typedef {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean, number]} Pass */
 
-/** The layers of a shape in the order they run and their weights lie in the file. @param {Pick<Shape, 'c' | 'down' | 'mid' | 'up'>} s */
+/** How many weights a layer has, its biases (or a keep's numbers a gate) not counted. @param {Pick<Layer, 'kind' | 'ci' | 'co'>} l */
+export const weightsOf = (l) => l.ci * l.co * (l.kind === 'fold' ? 1 : l.kind === 'keep' ? 36 * 25 : 9);
+/** The layers of a shape in the order they run and their weights lie in the file. @param {Pick<Shape, 'c' | 'down' | 'mid' | 'up' | 'keep'>} s */
 export function layersOf(s) {
   const out = /** @type {Layer[]} */ ([]), last = s.c.length - 1;
   let at = 0;
-  const add = (/** @type {Layer['kind']} */ kind, /** @type {number} */ scale, /** @type {number} */ ci, /** @type {number} */ co) => { out.push({ kind, scale, ci, co, at }); at += ci * co * (kind === 'fold' ? 1 : 9) + co; };
+  const add = (/** @type {Layer['kind']} */ kind, /** @type {number} */ scale, /** @type {number} */ ci, /** @type {number} */ co) => { const l = { kind, scale, ci, co, at }; out.push(l); at += weightsOf(l) + (kind === 'keep' ? ci : co); };
   add('start', 0, 32, s.c[0]);
   for (let i = 0; i < last; i++) {
     for (let k = 0; k < s.down[i]; k++) add('block', i, s.c[i], s.c[i]);
@@ -31,7 +34,8 @@ export function layersOf(s) {
     add('unfold', i + 1, s.c[i + 1], s.c[i] * 4);
     for (let k = 0; k < s.up[i]; k++) add('block', i, s.c[i], s.c[i]);
   }
-  add('end', 0, s.c[0], 27);
+  add('end', 0, s.c[0], 27 + 9 * (s.keep || 0));
+  if (s.keep) add('keep', 0, s.keep, 3);
   return { layers: out, params: at };
 }
 
@@ -45,7 +49,7 @@ export function readSuper(file) {
   const { c, down, up, mid } = shape;
   if (shape.format !== FORMAT_SUPER || !Array.isArray(c) || c.length < 2 || c.length > 4 || !c.every((x) => whole(x, 1024) && x % 8 === 0) || !whole(mid, 64)
     || ![down, up].every((a) => Array.isArray(a) && a.length === c.length - 1 && a.every((x) => whole(x, 32)))) throw bad('a shape this app does not know');
-  if (![shape.bend, shape.anchor].every((x) => x === undefined || x === 0 || x === 1) || typeof shape.name !== 'string' || !/^Supercell/.test(shape.name)) throw bad('a kind this app does not know');
+  if (![shape.bend, shape.anchor, shape.lastBend].every((x) => x === undefined || x === 0 || x === 1) || !(shape.keep === undefined || shape.keep === 0 || whole(shape.keep, 4)) || typeof shape.name !== 'string' || !/^Supercell/.test(shape.name)) throw bad('a kind this app does not know');
   const from = Math.ceil((8 + n) / 16) * 16, { params } = layersOf(shape);
   if (shape.params !== params || file.byteLength !== from + params * 2) throw bad(`${params} numbers expected, ${(file.byteLength - from) / 2} there`);
   return { shape, weights: new Uint16Array(file, from, params) };
@@ -96,6 +100,15 @@ export function packFold(w, ci, co) {
   return U;
 }
 
+/** A keep's numbers as its passes read them: for each of the 36 places, for each of the 5 × 5 sites round about, [4 gates][4 outputs];
+ * then the gates' own numbers. @param {Float32Array} w [36][3][gates][25] @param {ArrayLike<number>} b @param {number} gates */
+export function packKeep(w, b, gates) {
+  const K = new Float32Array((36 * 25 + 1) * 16);
+  for (let p = 0; p < 36; p++) for (let c = 0; c < 3; c++) for (let j = 0; j < gates; j++) for (let k = 0; k < 25; k++) K[((p * 25 + k) * 4 + j) * 4 + c] = w[((p * 3 + c) * gates + j) * 25 + k];
+  for (let j = 0; j < gates; j++) K[36 * 25 * 16 + j] = b[j];
+  return K;
+}
+
 // ── how a layer is cut ───────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Rows of tiles that go through a layer at a time: about 8 on a wide picture, 4 on a small one (the phone's own finding,
@@ -122,12 +135,12 @@ export function rowsFor(w, h) {
 /** Compiles a network and keeps its weights and working pictures on the GPU, for windows up to `win` pixels a side.
  * @param {GPUDevice} device @param {{ shape: Shape, weights: Uint16Array }} net @param {{ win?: number, f16?: boolean }} [o] */
 export async function createSuperRunner(device, net, o = {}) {
-  const win = o.win || 1056, f16 = (o.f16 ?? true) && device.features.has('shader-f16'), wide = f16 ? 2 : 4, { shape } = net, { c } = shape, last = c.length - 1, bend = !!shape.bend;
+  const win = o.win || 1056, f16 = (o.f16 ?? true) && device.features.has('shader-f16'), wide = f16 ? 2 : 4, { shape } = net, { c } = shape, last = c.length - 1, bend = !!shape.bend, gates = shape.keep || 0;
   const mult = 3 * 2 ** last * 2;   // (twice what the folds ask: a pass reads four neighbours at a time, on every scale it folds)
   if (win % mult) throw new Error(`supercell: a window of ${win} is not a multiple of ${mult}`);
   const { layers } = layersOf(shape), S = GPUBufferUsage.STORAGE, D = GPUBufferUsage.COPY_DST;
   const pipe = (/** @type {string} */ code) => device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'main' } });
-  const [prep, first, into, mul, mulFull, back, shuffle, end, fold] = await Promise.all([prepCode(f16, win, bend), inCode(f16, false), inCode(f16, true), mulCode(f16), mulCode(f16, true), outCode(f16), shuffleCode(f16), endCode(f16, win, bend), foldCode(f16)].map(pipe));
+  const [prep, first, into, mul, mulFull, back, shuffle, end, fold, rest, keep] = await Promise.all([prepCode(f16, win, bend), inCode(f16, false), inCode(f16, true), mulCode(f16), mulCode(f16, true), outCode(f16), shuffleCode(f16), endCode(f16, win, bend, gates), foldCode(f16), ...(gates ? [restCode(f16, win, bend, gates), keepCode(f16, win, bend)] : [])].map(pipe));
   const mine = /** @type {GPUBuffer[]} */ ([]);
   const buf = (/** @type {number} */ size, /** @type {number} */ usage = S) => { const b = device.createBuffer({ size: Math.max(32, Math.ceil(size / 16) * 16), usage }); mine.push(b); return b; };
   const put = (/** @type {Float32Array} */ a) => { const k = asKept(a, f16), b = buf(k.byteLength, S | D); device.queue.writeBuffer(b, 0, /** @type {any} */ (k)); return b; };
@@ -137,16 +150,17 @@ export async function createSuperRunner(device, net, o = {}) {
     const table = halfTable(), packed = /** @type {{ U: GPUBuffer, B: GPUBuffer }[]} */ ([]);
     let since = performance.now();
     for (const l of layers) {
-      const n = l.ci * l.co * (l.kind === 'fold' ? 1 : 9), w = new Float32Array(n), b = new Float32Array(Math.ceil(l.co / 8) * 8);
+      const n = weightsOf(l), own = l.kind === 'keep' ? l.ci : l.co, w = new Float32Array(n), b = new Float32Array(Math.ceil(own / 8) * 8);
       for (let i = 0; i < n; i++) w[i] = table[net.weights[l.at + i]];
-      for (let i = 0; i < l.co; i++) b[i] = table[net.weights[l.at + n + i]];
-      packed.push({ U: put(l.kind === 'fold' ? packFold(w, l.ci, l.co) : packTiles(w, l.ci, l.co)), B: put(b) });
+      for (let i = 0; i < own; i++) b[i] = table[net.weights[l.at + n + i]];
+      packed.push({ U: put(l.kind === 'fold' ? packFold(w, l.ci, l.co) : l.kind === 'keep' ? packKeep(w, b, gates) : packTiles(w, l.ci, l.co)), B: put(b) });
       if (performance.now() - since > 12) { await new Promise((r) => setTimeout(r, 0)); since = performance.now(); }
     }
     // two pictures a scale: what a layer reads and what it writes, turn about; the one the finer scales come back to stays put
     const pics = c.map((n, i) => { const size = side(i) ** 2 * Math.max(q4(n), i ? 0 : 8) * 4 * wide; return [buf(size), buf(size)]; });
     let vMost = 0, mMost = 0;
-    for (const l of layers) if (l.kind !== 'fold') { const w = side(l.scale), n = Math.ceil((Math.ceil(w / 2) * Math.max(rowsFor(w, w), 24)) / 4) * 16 * 16 * wide; vMost = Math.max(vMost, n * q4(l.ci)); mMost = Math.max(mMost, n * q4(l.co)); }
+    for (const l of layers) if (l.kind !== 'fold' && l.kind !== 'keep') { const w = side(l.scale), n = Math.ceil((Math.ceil(w / 2) * Math.max(rowsFor(w, w), 24)) / 4) * 16 * 16 * wide; vMost = Math.max(vMost, n * q4(l.ci)); mMost = Math.max(mMost, n * q4(l.co)); }
+    const said = gates ? buf(win * win * (3 + gates) * 4) : null, held = gates ? buf(win * win * 4 * wide) : null;   // the network's own word and its gates; what was measured less that
     const V = buf(vMost), M = buf(mMost), align = Math.max(256, device.limits?.minUniformBufferOffsetAlignment || 256);
 
     /** The passes that make a window. @param {{ mos: GPUBuffer, sig: GPUBuffer, clp: GPUBuffer, out: GPUBuffer, valid?: GPUBuffer }} io @param {number} vw @param {number} vh how much of it is filled */
@@ -161,7 +175,7 @@ export async function createSuperRunner(device, net, o = {}) {
         key++;
         for (let y = 0; y < tall; y += rows) {
           const t = Math.min(rows, tall - y), nG = Math.ceil((tw * t) / 4), set = sets.push([w, h, ci4, co4, tw, y, t, nG, oG, l.kind === 'block' ? 1 : 0, vw, vh]) - 1, across = [Math.ceil(tw / 16), Math.ceil(t / 4)];
-          op(l.kind === 'start' || l.kind === 'end' ? first : into, [src, V], set, [...across, ci4]);
+          op(l.kind === 'start' || (l.kind === 'end' && !shape.lastBend) ? first : into, [src, V], set, [...across, ci4]);
           op(l.kind === 'end' ? mulFull : mul, [V, k.U, M], set, [Math.ceil(nG / 16), Math.ceil(oG / 4), 16]);
           if (l.kind === 'end') op(end, [M, k.B, dst], set, [...across, co4]);
           else if (l.kind === 'unfold') op(shuffle, [M, /** @type {GPUBuffer} */ (add), k.B, dst], set, [...across, co4 / 4]);
@@ -177,7 +191,12 @@ export async function createSuperRunner(device, net, o = {}) {
           const w = W / 3 / 2 ** (i + 1), h = H / 3 / 2 ** (i + 1), co4 = q4(l.co), rows = Math.max(4, Math.ceil(h / 4 / 4) * 4);
           key++;
           for (let y = 0; y < h; y += rows) { const t = Math.min(rows, h - y); op(fold, [here(i), k.U, k.B, here(i + 1)], sets.push([w, h, l.ci / 16, co4, 0, y, t, 0, Math.ceil(co4 / 2), 0, vw, vh]) - 1, [Math.ceil(w / 32), Math.ceil(t / 4), Math.ceil(co4 / 2)]); }
-        } else if (l.kind === 'end') tiles(l, k, here(0), io.out);
+        } else if (l.kind === 'end') tiles(l, k, here(0), said || io.out);
+        else if (l.kind === 'keep') {
+          const Y = /** @type {GPUBuffer} */ (said), R = /** @type {GPUBuffer} */ (held), set = sets.push([W / 3, H / 3, 0, 0, 0, 0, 0, 0, 0, 0, vw, vh]) - 1;
+          key++; op(rest, [io.mos, io.clp, Y, k.U, R], set, [Math.ceil(W / 16), Math.ceil(H / 4), 1]);
+          key++; op(keep, [Y, R, k.U, io.out], set, [Math.ceil(vw / 16), Math.ceil(vh / 4), 1]);
+        }
         else if (l.kind === 'unfold') { tiles(l, k, here(i), next(i - 1), here(i - 1)); turn(i - 1); }
         else { tiles(l, k, here(i), next(i)); turn(i); }
       });
