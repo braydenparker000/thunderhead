@@ -650,26 +650,16 @@ export function route(steps, { land = HOME, tall = [], before = [], lead, back =
     K[i] = get(Qk);
   }
   const span = (/** @type {number} */ m) => Math.max(1, Math.round(m / h));
+  // (no small corner is left in it, as where a stair's line meets the floor's)
+  for (const Q of [X, Z]) Q.set(level(level(Q, span(0.14)), span(0.14)));
 
-  // the floor under it: the body rises to a step as one treads on it, over the length of the stride
-  /** where the floor steps up or down, how far along and by how much; a stair's first tread and its last
-   * @type {{ s: number, rise: number }[]} */
-  const sills = [];
-  const lift = new Float64Array(N + 1);
-  for (let i = 0; i <= N; i++) {
-    lift[i] = raised(land, X[i], Z[i]);
-    const rise = i ? lift[i] - lift[i - 1] : 0;
-    const last = sills[sills.length - 1];
-    if (Math.abs(rise) > 0.04) {
-      if (last && i * h - last.s < 0.2) last.rise += rise;
-      else sills.push({ s: i * h, rise });
-    }
-    if (i && K[i] > 0.5 !== K[i - 1] > 0.5) sills.push({ s: i * h, rise: 0.18 });
-  }
-  const soft = level(level(lift, span(0.2)), span(0.14));
+  // the floor under it: a step is a slope, over the paces before and after it
+  const lift = X.map((x, i) => raised(land, x, Z[i]));
+  const soft = level(level(lift, span(0.8)), span(0.6));
   const base = Y.slice();
   for (let i = 0; i <= N; i++) Y[i] += soft[i];
-  Y.set(level(Y, span(0.25)));
+  // (and a stair is a slope, that comes on and goes off over a pace)
+  Y.set(level(level(Y, span(0.45)), span(0.35)));
 
   // how it bends, and how it climbs
   const way = new Float64Array(N + 1);
@@ -693,12 +683,12 @@ export function route(steps, { land = HOME, tall = [], before = [], lead, back =
   // the eye's height over the floor: a walker's, but at a place its own (one sits, leans or stands tall there)
   const own = [tall[0] ?? TALL, tall[1] ?? TALL];
   const mid = TALL + ((own[0] + own[1]) / 2 + 0.02 - TALL) * (1 - Math.min(1, Math.max(0, (length - 1.2) / 2)));
-  // to stand taller takes a few paces; down one goes in the last
-  const reach = own.map((t) => Math.min(length * 0.48, t < TALL - 0.08 ? 0.55 : 3));
+  // to stand taller, or sit down, takes a few paces
+  const reach = Math.min(length * 0.48, 3);
   const H = Y.map((_, i) => {
     let up = mid;
     for (const k of [0, 1]) {
-      const t = Math.min(1, ((k ? N - i : i) * h) / reach[k]);
+      const t = Math.min(1, ((k ? N - i : i) * h) / reach);
       up += (own[k] - mid) * (1 - t * t * (3 - 2 * t));
     }
     return up;
@@ -760,7 +750,6 @@ export function route(steps, { land = HOME, tall = [], before = [], lead, back =
     grade,
     treads: T,
     stairs: K,
-    sills,
     doors,
     zones,
     back,

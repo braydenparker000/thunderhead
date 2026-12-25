@@ -195,11 +195,7 @@ export async function createSpace({
   /** @param {Vec3} p @param {Aim} a @param {number[]} turn @param {typeof cam} c */
   function camera(p, a, turn, c) {
     const pitch = clamp(a.pitch + turn[1], -88, 88);
-    let { right, up, back } = axesOf({ eye: p, yaw: a.yaw + turn[0], tilt: pitch, seen: [], clock: 0 });
-    if (a.roll) {
-      const [k, m] = [Math.cos(a.roll * DEG), Math.sin(a.roll * DEG)];
-      [right, up] = [right.map((v, i) => v * k - up[i] * m), up.map((v, i) => v * k + right[i] * m)];
-    }
+    const { right, up, back } = axesOf({ eye: p, yaw: a.yaw + turn[0], tilt: pitch, seen: [], clock: 0 });
     c.ty = a.tan;
     c.tx = (a.tan * screen.w) / screen.h;
     c.cx = a.cx;
@@ -448,8 +444,8 @@ export async function createSpace({
         settle();
       }
     } else if (head_) {
-      // come to a stop, the head still turning to the place, in the way of that place
-      const there = comeTo(head_, aimAt(here), dt, here.id, Boolean(eye.held || eye.yaw || eye.pitch));
+      // come to a stop, the head still turning to the place
+      const there = comeTo(head_, aimAt(here), dt, Boolean(eye.held || eye.yaw || eye.pitch));
       a = head_.at;
       if (there) head_ = null;
     } else if (shift) {
