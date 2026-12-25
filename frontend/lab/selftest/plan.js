@@ -18,6 +18,7 @@ export const KEY = 'th.selftest.run', V = 2;
 export function planFor(mode, f16) {
   if (mode === 'speed') return [
     { key: 'speed-anvil', kind: 'speed', part: 'anvil', title: 'The shipped network, layer by layer, then over and over for a minute', soakMs: 60_000, budgetMs: 150_000, most: 270_000 },
+    { key: 'speed-super', kind: 'speed', part: 'super', title: 'Supercell, untrained, as Photos would run it', budgetMs: 90_000, most: 200_000 },
     { key: 'speed-ways', kind: 'speed', part: 'ways', title: 'One layer made many ways', budgetMs: 180_000, most: 330_000 },
     { key: 'speed-designs', kind: 'speed', part: 'designs', title: 'Untrained networks, shape by shape', budgetMs: 180_000, most: 330_000 },
   ];
@@ -66,10 +67,10 @@ export const WAYS = { now: 'as shipped', f23: 'small tiles', f43: 'large tiles',
  * @param {Stage} s @param {Record<string, any>} r @param {string[]} failed @param {string[]} notes */
 function judgeSpeed(s, r, failed, notes) {
   const tell = (/** @type {string} */ line) => notes.push(`${s.key}: ${line}`), many = (/** @type {number} */ n, /** @type {string} */ what) => `${n} ${what}${n === 1 ? '' : 's'}`;
-  const share = (/** @type {number} */ v) => `${Math.round(v * 100)} %`, rows = /** @type {any[]} */ (r.ways || r.designs || []), bad = rows.filter((x) => x.err);
+  const share = (/** @type {number} */ v) => `${Math.round(v * 100)} %`, rows = /** @type {any[]} */ (r.ways || r.designs || r.supers || []), bad = rows.filter((x) => x.err);
   const lost = (r.lost || []).length, ms = (/** @type {number} */ v) => `${v >= 10 ? Math.round(v) : +v.toFixed(2)} ms`;
   if (lost) failed.push(`${s.key}: the graphics chip reset ${many(lost, 'time')}`);
-  for (const x of bad.slice(0, 4)) failed.push(`${s.key}: ${x.name || `${x.c} channels at ${x.s} px`}, ${WAYS[x.way]}: ${x.err}`);
+  for (const x of bad.slice(0, 4)) failed.push(`${s.key}: ${x.name || `${x.c} channels at ${x.s} px`}, ${WAYS[x.way] || 'whole windows'}: ${x.err}`);
   if (bad.length > 4) failed.push(`${s.key}: ${bad.length - 4} more did not run`);
   if (r.faults?.length) failed.push(`${s.key}: the graphics chip said ${many(r.faults.length, 'error')} (${r.faults[0].err})`);
   if (r.windowMs) {
@@ -108,6 +109,14 @@ function judgeSpeed(s, r, failed, notes) {
     for (const name of new Set(good.filter((x) => x.way !== 'now').map((x) => x.name))) {
       const mine = good.filter((x) => x.name === name && x.way !== 'now').sort((a, b) => (a.share ?? a.ms) - (b.share ?? b.ms));
       tell(`${name === 'anvil' ? 'the shipped shape' : `shape ${name}`}, ${head}: ${mine.map((x, i) => (x.share ? `${share(x.share)} ${i ? '' : "of the shipped network's time "}${by(x)} (${ms(time(x))})` : `${ms(time(x))} ${by(x)}`)).join(', ')}`);
+    }
+  }
+  if (r.supers) {
+    const mean = (/** @type {number[]} */ a) => a.reduce((t, v) => t + v, 0) / a.length, good = rows.filter((x) => x.ms > 0), yard = good.filter((x) => x.name === 'anvil');
+    if (yard.length) tell(`the shipped network's window: ${ms(yard[0].ms)}${yard.length > 1 ? ` at first, ${ms(yard[yard.length - 1].ms)} at the end` : ''}`);
+    for (const name of new Set(good.filter((x) => x.name !== 'anvil').map((x) => x.name))) {
+      const mine = good.filter((x) => x.name === name), had = mine.filter((x) => x.share), took = ms(mean(mine.map((x) => x.ms)));
+      tell(`Supercell, the ${name} shape: ${had.length ? `${share(mean(had.map((x) => x.share)))} of the shipped network's time (${took} a window)` : `${took} a window`}`);
     }
   }
   if (r.drift > 1.05 || r.drift < 0.95) tell(`the chip was ${share(Math.abs(r.drift - 1))} ${r.drift > 1 ? 'slower' : 'quicker'} at the end than at the start`);

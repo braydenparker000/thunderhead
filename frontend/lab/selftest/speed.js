@@ -1,8 +1,9 @@
 // @ts-check
 // The self-test's speed run (docs/engineering/TRUTH.md, "The phone as the instrument"): what a network costs on this
-// phone's graphics chip, measured before one is trained. Three parts, each a stage in a page of its own, no photo:
+// phone's graphics chip, measured before one is trained. Four parts, each a stage in a page of its own, no photo:
 //   anvil    the shipped network's window layer by layer, one heavy layer split into its passes, then the whole window
 //            again and again for a while (a chip that warms slows down, and a photo is a minute of this)
+//   super    Supercell's own runner on made-up numbers, whole windows, beside the shipped network's (super.js)
 //   ways     what the chip can do at most (sums, reads), then the same layers made several ways (ways.js), each timed
 //            and each checked against plain sums, so what half floats lose is a number too
 //   designs  untrained networks (shapes.js), each a chain of its real layers made the quickest ways found, against the
@@ -13,6 +14,7 @@ import { mid, round, sound, spread, stopwatch, sum, together } from './clock.js'
 import { WAYS } from './plan.js';
 import { ALL, DESIGNS, dress, headOf, isYard, layerNames, layersOf, PLAIN, shares } from './shapes.js';
 import { snap } from './stages.js';
+import { madeWindow, superPart } from './super.js';
 import { bytesOf, kit, madeUp, multiplies, reference, unhalf } from './ways.js';
 
 /** @typedef {import('./ways.js').Pass} Pass @typedef {import('./ways.js').Layer} Layer @typedef {import('./shapes.js').Best} Best
@@ -31,7 +33,7 @@ export const TOOLS = { stopwatch, kit, check, now: () => performance.now() };
  * @param {any} g graph/device.js's @param {Heard} gpu @param {Say} say @param {Keep} keep @param {typeof TOOLS} tools */
 async function anvilPart(cfg, g, gpu, say, keep, tools) {
   const { fetchApexV4 } = await import('/lab/engine/net-v4-bridge.js'), { createApexV4Runner } = await import('/lab/engine/net-wino-v4.js'), { inspectV4Arch } = await import('/lab/engine/net-delta.js');
-  const device = /** @type {GPUDevice} */ (g.device), t0 = performance.now(), W = cfg.win || 1056, px = W * W, out = /** @type {Record<string, any>} */ ({ win: W });
+  const device = /** @type {GPUDevice} */ (g.device), t0 = performance.now(), W = cfg.win || 1056, out = /** @type {Record<string, any>} */ ({ win: W });
   say('Loading the shipped network…');
   const net = await fetchApexV4(g.f16 ? 'f16' : 'f32');
   if (!net) throw new Error('the weights did not load');
@@ -40,9 +42,7 @@ async function anvilPart(cfg, g, gpu, say, keep, tools) {
   try {
     await sound(device, async () => {
       runner = await createApexV4Runner(device, net.manifest, net.weightsBin, { win: W, f16: g.f16 });
-      const plane = (/** @type {(i: number) => number} */ of) => K.buf(px * K.wide, bytesOf(Float32Array.from({ length: px }, (_, i) => of(i)), g.f16));
-      const io = { mos: plane((i) => 0.2 + 0.1 * Math.sin((i % W) / 31) * Math.cos(i / W / 47)), sig: plane(() => 0.01), clp: plane(() => 0), out: K.buf(3 * px * K.wide), valid: K.buf(16, new Uint32Array([W, W, 0, 0]), GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST) };
-      built = runner.buildPasses(io, W, W);
+      built = runner.buildPasses(madeWindow(K, W, g.f16), W, W);
       const all = /** @type {any[]} */ (built.passes), keys = [...new Set(all.map((p) => p[6]))], label = layerNames(inspectV4Arch(net.manifest));
       const layers = keys.map((k) => /** @type {Pass[]} */ (all.filter((p) => p[6] === k).map((p) => p.slice(0, 5))));
       say('Timing the shipped network, layer by layer…');
@@ -328,12 +328,12 @@ export async function designsPart(cfg, g, gpu, say, keep, tools = TOOLS) {
   return out;
 }
 
-/** One part of the speed run. @param {{ part: 'anvil' | 'ways' | 'designs', budgetMs: number, soakMs?: number } & Record<string, any>} cfg
+/** One part of the speed run. @param {{ part: 'anvil' | 'super' | 'ways' | 'designs', budgetMs: number, soakMs?: number } & Record<string, any>} cfg
  * @param {ReturnType<typeof import('./stages.js').watchGpu>} gpu stages.js's watch @param {Say} say
  * @param {Keep} [keep] told what is measured so far, after every row @param {typeof TOOLS} [tools] */
 export async function speedStage(cfg, gpu, say, keep = () => {}, tools = TOOLS) {
   const D = await import('/lab/engine/graph/device.js'), t0 = performance.now(), g = await D.acquire(), out = /** @type {Record<string, any>} */ ({ f16: g.f16 ? 1 : 0 });
-  const part = cfg.part === 'anvil' ? anvilPart : cfg.part === 'ways' ? waysPart : designsPart, page = globalThis.document;
+  const part = cfg.part === 'anvil' ? anvilPart : cfg.part === 'super' ? superPart : cfg.part === 'ways' ? waysPart : designsPart, page = globalThis.document;
   const away = () => { if (page?.hidden) out.hidden = 1; };   // (a page behind another is slowed by the browser: its times say little)
   page?.addEventListener('visibilitychange', away); away();
   const told = (/** @type {Record<string, any>} */ more) => Object.assign(out, more, { lost: gpu.lost, faults: gpu.faults.slice(0, 8), all: round((performance.now() - t0) / 1000, 1) });

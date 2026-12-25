@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { fromHalf, layersOf, packFold, packTiles, readSuper, rowsFor, toHalf } from '../frontend/lab/engine/net-super.js';
+import { fromHalf, layersOf, packFold, packKeep, packTiles, readSuper, rowsFor, toHalf } from '../frontend/lab/engine/net-super.js';
 import { SUPERCELL } from '../frontend/lab/engine/net-super-pin.js';
 import { fetchSuper, hasSuper, keptSuper, superId, superNow } from '../frontend/lab/engine/net-super-store.js';
 import { noiseFloor, sensorNoise, toldNoise } from '../frontend/lab/engine/noise-fit.js';
@@ -28,8 +28,17 @@ test('a file is read whole or not at all', () => {
   assert.throws(() => readSuper(file.slice(0, file.byteLength - 2)), /numbers expected/);
   assert.throws(() => readSuper(new ArrayBuffer(8)), /not a network's file/);
   assert.throws(() => readSuper(new TextEncoder().encode('<!doctype html><title>Sign in</title>').buffer), /not a network's file/);
-  for (const [head, why] of /** @type {const} */ ([[{ format: 'other' }, /shape/], [{ c: [12, 24] }, /shape/], [{ down: [1, 1] }, /shape/], [{ mid: 0 }, /shape/], [{ bend: 2 }, /kind/], [{ lastBend: 2 }, /kind/], [{ name: 'Anvil' }, /kind/], [{ params: 5 }, /numbers expected/]]))
+  for (const [head, why] of /** @type {const} */ ([[{ format: 'other' }, /shape/], [{ c: [12, 24] }, /shape/], [{ down: [1, 1] }, /shape/], [{ mid: 0 }, /shape/], [{ bend: 2 }, /kind/], [{ lastBend: 2 }, /kind/], [{ keep: 5 }, /kind/], [{ name: 'Anvil' }, /kind/], [{ params: 5 }, /numbers expected/]]))
     assert.throws(() => readSuper(superFile(SMALL, () => 0, head)), why);
+});
+
+test('a network whose last stage hands the measured numbers on: its gates, its kernels, and where they lie', () => {
+  const kind = { ...SMALL, keep: 3 }, { layers, params } = layersOf(kind), [end, keep] = layers.slice(-2), w = madeUp(kind);
+  assert.deepEqual([end.kind, end.co, keep.kind, keep.at + 36 * 3 * 3 * 25 + 3], ['end', 54, 'keep', params]);
+  assert.equal(readSuper(superFile(kind, (i) => w[i])).shape.keep, 3);
+  const p = 31, c = 2, j = 1, k = 17, one = new Float32Array(36 * 3 * 3 * 25); one[((p * 3 + c) * 3 + j) * 25 + k] = 5;
+  const K = packKeep(one, [7, 8, 9], 3);
+  assert.equal(K[((p * 25 + k) * 4 + j) * 4 + c], 5); assert.deepEqual([K.filter(Boolean).length, [...K.slice(36 * 25 * 16, 36 * 25 * 16 + 4)]], [4, [7, 8, 9, 0]]);
 });
 
 test('half floats go to the nearest and back', () => {

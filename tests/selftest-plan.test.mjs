@@ -76,18 +76,18 @@ test('judged: a pass says nothing failed; the shipped network not running, a res
   assert.ok(j.notes.some((n) => /engine-auto: a line 3.3 times.*row 9, off the block grid/.test(n)), 'a straight edge of the picture\'s own is said to be one');
 });
 
-test('the speed test: three stages with no photo, the shipped network first, each boxed; a page that dies keeps its rows', () => {
+test('the speed test: four stages with no photo, the shipped network first, each boxed; a page that dies keeps its rows', () => {
   const plan = P.planFor('speed', true);
-  assert.deepEqual(plan.map((s) => [s.key, s.kind, s.part]), [['speed-anvil', 'speed', 'anvil'], ['speed-ways', 'speed', 'ways'], ['speed-designs', 'speed', 'designs']], 'the shapes after the ways they are made by');
+  assert.deepEqual(plan.map((s) => [s.key, s.kind, s.part]), [['speed-anvil', 'speed', 'anvil'], ['speed-super', 'speed', 'super'], ['speed-ways', 'speed', 'ways'], ['speed-designs', 'speed', 'designs']], 'the shapes after the ways they are made by');
   for (const s of plan) assert.ok(s.budgetMs + 60_000 <= s.most && s.most <= 600_000, `${s.key}: time for the row under way when its budget ends`);
   assert.ok(plan[0].soakMs >= 45_000 && plan[0].soakMs < plan[0].budgetMs, 'long enough for a phone to warm');
   const run = P.begin('', 'speed', true, 0), st = mem();
   P.start(run, 0); run.results['speed-anvil'] = { windowMs: 1200, layers: [['stem', 60, 61]] }; P.save(run, st);   // (kept row by row)
   const next = P.load(st); P.recover(next, 20_000);
   assert.deepEqual(next.results['speed-anvil'], { windowMs: 1200, layers: [['stem', 60, 61]], died: 1, afterS: 20 });
-  assert.equal(P.start(next, 21_000).key, 'speed-ways', 'and the run goes on');
+  assert.equal(P.start(next, 21_000).key, 'speed-super', 'and the run goes on');
   const j = P.judge(next);
-  assert.deepEqual(j.failed, ['speed-anvil: the page died 20 s in', 'speed-ways: not run', 'speed-designs: not run']);
+  assert.deepEqual(j.failed, ['speed-anvil: the page died 20 s in', 'speed-super: not run', 'speed-ways: not run', 'speed-designs: not run']);
   assert.ok(j.notes.includes('speed-anvil: the shipped network takes 1200 ms a window at first'), j.notes.join(' | '));
 });
 
@@ -95,6 +95,7 @@ test('the speed test judged: the window cool and warm, the quickest way of each 
   const run = P.begin('', 'speed', true, 0), row = (way, s, c, ms, more = {}) => ({ way, s, c, ms, mid: ms, off: 0.001, ...more });
   run.results = {
     'speed-anvil': { windowMs: 1201, firstMs: 1214, lastMs: 1480, soakS: 60, layers: [['stem', 60, 61], ['enc1', 100, 101], ['enc1', 102, 103], ['head', 0.4, 0.5]], lost: [], faults: [], timed: 'chip' },
+    'speed-super': { lost: [], faults: [], supers: [{ name: 'anvil', at: 5, ms: 1200 }, { name: 'small', at: 10, ms: 610, share: 0.5 }, { name: 'large', at: 15, ms: 1000, share: 0.8 }, { name: 'small', at: 20, ms: 650, share: 0.52 }, { name: 'anvil', at: 25, ms: 1300 }] },
     'speed-ways': { peak: { gmacs: 210.4, buf: [80, 60, 21], tex: [90, 50, 25] }, best: { way: 'f43', N: 2, tex: true, rows: { f23: [[352, 64, 4], [88, 160, 8]], f43: [[352, 64, 8], [88, 160, 999]] }, bake: false, flatN: 2 }, lost: [], faults: [], drift: 1.12, ways: [
       row('f43', 352, 64, 30, { N: 4 }),
       row('now', 352, 64, 98.42, { last: 1 }), row('f23', 352, 64, 60, { N: 2, last: 1 }), row('f43', 352, 64, 41.3, { N: 2, rows: 8, off: 0.0123, last: 1 }), row('flat', 352, 64, 20, { N: 2, wrong: 1, off: 0.4 }), row('pw', 352, 64, 3.2), row('now', 88, 160, 7.5, { last: 1 }), row('f43', 88, 160, 9.1, { off: 0.02, rows: 22, last: 1 }), row('now', 176, 96, 20), row('f43', 176, 96, 10)] },
@@ -106,6 +107,9 @@ test('the speed test judged: the window cool and warm, the quickest way of each 
   assert.deepEqual(j.notes, [
     'speed-anvil: the shipped network takes 1214 ms a window at first, 1480 ms after 60 s without a rest (22 % slower)',
     'speed-anvil: most of its time: enc1 202 ms, stem 60 ms, head 0.4 ms',
+    'speed-super: the shipped network\'s window: 1200 ms at first, 1300 ms at the end',
+    "speed-super: Supercell, the small shape: 51 % of the shipped network's time (630 ms a window)",
+    "speed-super: Supercell, the large shape: 80 % of the shipped network's time (1000 ms a window)",
     'speed-ways: the chip does at most 210 thousand million multiply-adds a second and reads 21 GB a second (25 from a texture)',
     'speed-ways: 64 channels at 352 px: quickest with large tiles, 41 ms against 98 ms as shipped (2.4 times as quick)',
     'speed-ways: 160 channels at 88 px: nothing beat the shipped way (7.5 ms)',

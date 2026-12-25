@@ -27,6 +27,8 @@ for (const [name, shape, W, H] of /** @type {const} */ ([
   ['three scales, the plain scale, a part-filled window', { c: [24, 16, 32], down: [2, 1], mid: 1, up: [1, 1] }, 90, 66],
   ['two scales, the evener scale, a part-filled window', { c: [16, 56], down: [1], mid: 3, up: [1], bend: 1 }, 102, 120],
   ['three scales, the evener scale, the last layer bent like the rest', { c: [16, 24, 40], down: [2, 1], mid: 1, up: [2, 1], bend: 1, lastBend: 1 }, 120, 90],
+  ['the measured numbers\' own way to the picture, four gates, a part-filled window', { c: [16, 24], down: [1], mid: 1, up: [1], bend: 1, lastBend: 1, keep: 4 }, 102, 78],
+  ['the same with two gates on the plain scale, a whole window', { c: [16, 24], down: [1], mid: 1, up: [1], keep: 2 }, 120, 120],
 ]))
   test(`the GPU's network is the network: ${name}`, opts, async () => {
     const w = madeUp(shape), io = madeWindow(W, H), want = reference(shape, w, io, W, H);
