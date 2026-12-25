@@ -161,7 +161,7 @@ export function leafAt(g, index, word = '') {
   const w = word.trim().toLowerCase().split(/\s+/)[0];
   if (w)
     for (const p of e.paras) {
-      const hit = p.para.words.find((x) => (x.of ?? x.s).toLowerCase().includes(w));
+      const hit = p.para.words.find((x) => x.s.toLowerCase().includes(w));
       if (!hit) continue;
       y = e.y + p.dy + hit.line * p.para.lead;
       break;

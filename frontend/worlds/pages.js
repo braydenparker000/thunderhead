@@ -6,8 +6,8 @@
 //                         with a clip to tip things in and one wax seal (it sends; empty, it listens; at work, it stops)
 //   the left-hand page    the day's Briefing
 //   under the leaf        Past days: a calendar as a book of hours has one, a month under its gilded KL, and the search
-// What a page holds may be longer than the page: it is a roll, laid out whole when it changes, and written a stretch at a time
-// (bookview.js, which keeps the stretches and moves them). A roll's own measure begins where its words do, at its top.
+// What a page holds is a roll, longer than it perhaps: laid out whole when it changes, written a stretch at a time and moved
+// (bookview.js), measured from its own top.
 // Page units (pu) throughout: 1120 across, 2080 down (book.js draws).
 
 import {
@@ -16,7 +16,7 @@ import {
   css,
   DAYS,
   dayLine,
-  diples,
+  diple,
   drawBlock,
   drawCodeBox,
   drawFileSlip,
@@ -45,7 +45,6 @@ import {
   roman,
   ruled,
   runningHead,
-  seal,
   setPara,
   sky,
   stamp,
@@ -105,11 +104,10 @@ export function drawHead(ctx, at) {
 }
 
 /**
- * What is written on a page, longer than it perhaps. `top`: where on the page it begins; `height`: how far down one reads in it;
- * `ink`: how far down anything stands; `draw` writes what stands between two places in it, on a canvas in its own measure (its
- * photographs on another, if there is one), and says what can be touched there, whether there are photographs, and which
- * months one has come to whose days are not here. `marks`: what it is made of, from the top down, by a word for each that is
- * another once it looks otherwise: what stays need not be written again.
+ * What is written on a page. `top`: where on the page it begins; `height`: how far down one reads in it, and `ink`, how far
+ * down anything stands; `draw` writes what stands between two places in it, its photographs on another canvas if there is
+ * one, and says what can be touched there and which months one has come to whose days are not here. `marks`: what it is made
+ * of, each with a word that is another once it looks otherwise: the rest need not be written again.
  * @typedef {{ top: number, height: number, ink: number, marks?: { y: number, key: string }[],
  *   itemTops?: { index: number, y: number, height: number }[], waits?: { y: number, start: number }[],
  *   fresh?: { y: number, height: number, start: number } | null,
@@ -333,8 +331,8 @@ export function dayHead(ctx, date, y) {
 }
 
 /**
- * Writes a conversation that is laid out, its first line at `y0`, as far as it falls between two baselines (`clip`);
- * the photographs go into `photoCtx`. What can be touched is cut at `top` and `end`.
+ * Writes a conversation that is laid out, its first line at `y0`, as far as it falls between two baselines (`clip`), the
+ * photographs into `photoCtx`. What can be touched is cut at `top` and `end`.
  * @param {Ctx} ctx @param {Ctx | null} photoCtx @param {ReturnType<typeof layoutChat>} lay
  * @param {{ y0: number, clip: [number, number], top: number, end: number, find?: string, findIndex?: number,
  *   playingPick?: string, leaf?: number }} page `leaf`: where a leaf of a bound book begins, which this is a part of
@@ -406,7 +404,7 @@ export function drawItems(ctx, photoCtx, lay, page) {
       if (py - 60 > clip[1]) break; // (on a leaf of a book: it begins on the next one, its letter with it)
       if (leaf !== undefined && py > clip[1]) break;
       if (p.mark && seen(py - 40, 60)) {
-        if (p.mark.bar) diples(ctx, p.para, p.mark.x, py);
+        if (p.mark.bar) diple(ctx, p.mark.x, py);
         else if (p.mark.n) line(ctx, { ...HANDS.red, size: 42 }, p.mark.n, x0 + 34, py, { align: 'right' });
         else goldDot(ctx, p.mark.x, py - 13, 10);
       }
@@ -683,14 +681,13 @@ export function draftCharAt(ctx, p, draft, x, y) {
 }
 
 /**
- * The foot of the page: the lines one writes on and what goes with them, and the clip. The seal is laid on by itself, for it
- * grows and gives (`seal`: where, how large, and what is pressed into it).
+ * The foot of the page: the lines one writes on and what goes with them, and the clip. The seal is laid on by itself.
  * @param {Ctx} ctx
  * @param {{ draft?: string, caret?: number, ready?: number, pressed?: number, pending?: BookAttachment[], otr?: boolean,
  *   about?: string, hint?: string, voice?: 'idle' | 'listening' | 'finishing', working?: boolean, now?: number,
  *   foot?: number }} page
  * @param {Ctx | null} [photoCtx]
- * @returns {{ hits: PageHit[], photos: boolean, panel: ReturnType<typeof panelOf>, seal: ReturnType<typeof sealOf> }}
+ * @returns {{ hits: PageHit[], photos: boolean }}
  */
 export function drawWritingArea(ctx, page, photoCtx = null) {
   const { x0, x1 } = RECTO;
@@ -707,8 +704,8 @@ export function drawWritingArea(ctx, page, photoCtx = null) {
   }
   if (page.about) {
     ctx.font = fontOf(HANDS.italic);
-    const q = line(ctx, HANDS.italic, clipText(ctx, page.about, x1 - WRITE.x - 90), WRITE.x + 24, p.about + 30);
-    diples(ctx, q, WRITE.x, p.about + 30);
+    line(ctx, HANDS.italic, clipText(ctx, page.about, x1 - WRITE.x - 90), WRITE.x + 24, p.about + 30);
+    diple(ctx, WRITE.x, p.about + 30);
     line(ctx, { ...HANDS.red, size: 54 }, '×', x1 - 14, p.about + 34, { align: 'right' });
     hits.push({ kind: 'about-clear', x0: x1 - 90, y0: p.about - 40, x1: x1 + 30, y1: p.about + 66 });
   }
@@ -794,7 +791,7 @@ export function drawWritingArea(ctx, page, photoCtx = null) {
     x1: SEAL.x + 78,
     y1: p.foot + 20,
   });
-  return { hits, photos, panel: p, seal: wax };
+  return { hits, photos };
 }
 /** The wax seal now: where it stands, how large it has grown and how far it gives, and what is pressed into it.
  * @param {{ ready?: number, pressed?: number, voice?: string, working?: boolean, now?: number }} o @param {number} foot */
@@ -808,16 +805,16 @@ export function sealOf({ ready = 0, pressed = 0, voice, working, now = 0 }, foot
   };
 }
 
-/** A roundel over the foot: down to the newest line; painted about its middle, and where it is pressed, at `y`.
+/** The way down to the newest line, painted about its middle; and where it is pressed, at `y`.
  * @param {Ctx | null} ctx @param {number} [y] @returns {PageHit} */
 export function drawNewest(ctx, y = 0) {
   const { x } = SEAL;
   if (ctx && !stamp(ctx, 'newest', -42, -42, 84)) blot(ctx, 0, 0, 34, 'blueblack', '↓');
   return { kind: 'newest', x0: x - 62, y0: y - 60, x1: x + 62, y1: y + 60 };
 }
-/** The middle of the penwork that grows in the margin of an answer that is waited for, from its first line's foot. */
+/** The penwork that grows in the margin while an answer is waited for: its middle, from that line's foot. */
 export const SPRAYS = { x: RECTO.x0 + 42, y: 16 };
-/** That penwork, about its middle, in one order of its colours or the other. @param {Ctx} ctx @param {number} turn */
+/** @param {Ctx} ctx @param {number} turn which colour is on which side */
 export function drawSprays(ctx, turn) {
   stamp(ctx, turn ? 'spray-r' : 'spray-b', 2, -76, -38);
   stamp(ctx, turn ? 'spray-b' : 'spray-r', -40, -76, 38);

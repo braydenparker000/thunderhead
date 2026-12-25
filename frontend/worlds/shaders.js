@@ -577,16 +577,15 @@ const DICE = `
 uniform sampler2D uDice;
 uniform vec2 uPage;
 vec4 dice(vec2 p) { return textureLod(uDice, p / 128., 0.); }`;
-/** Ink on skin: what the page's own drawing (colour, and how much of it) does to the vellum it lies on. Every letter is as full
- * and as black as it was cut, but none quite like its neighbour: its edge is a little rough, the ink lies thicker here than
- * there, stands darker at a stroke's edge and soaks a hair's breadth out into the skin. All of that belongs to the words (uOff)
- * and moves with them, so nothing swims as the page is read. Broad painted things (silk, wax, pictures) keep their colour.
- * New words come up where they were set, pale and then black, as paper takes ink (uRise, uTook). `p`: where on the page (pu),
- * `at`: there on the texture, `in_`: how much of it is not sunk behind the page's head or foot. */
+/** Ink on skin: what the page's own drawing (colour, and how much of it) does to the vellum. Every letter is as full and as
+ * black as it was cut, but none quite like its neighbour: its edge is a little rough, and the ink lies thicker here than
+ * there. That belongs to the words (uOff) and moves with them, so nothing swims. Broad painted things keep their colour. New
+ * words come up pale and then black, as paper takes ink (uRise, uTook). `p`: where on the page (pu); `at`: there on the
+ * texture; `in_`: how much of it shows. */
 const INK = `
 uniform float uOff; // how far the writing has moved up the page
-uniform vec4 uRise; // where words are coming up: a corner of that place and the other
-uniform vec4 uTook; // how far down it they have come, over how much, how much later a line's end comes, how strong they are
+uniform vec4 uRise; // where words are coming up (two corners)
+uniform vec4 uTook; // how far down it they have come, over how much, how much later a line's end does; whether they do
 vec3 inked(vec2 p, vec2 at, vec2 dot_, float in_) {
   float around = textureLod(uTex, at, 2.).a;
   if (around * in_ < .003) discard;
@@ -632,8 +631,7 @@ uniform sampler2D uTex;
 uniform int uMode;
 uniform float uOpacity, uGain;
 uniform vec4 uCell; // where the texture begins and how far it goes, for the whole of the mesh
-uniform vec4 uBox; // what of the page is shown, a corner and the other
-uniform vec4 uBody; // from where to where on it, and over how much it sinks at its head and at its foot
+uniform vec4 uBox, uBody; // what of the page is shown (Strip, surfaces.js)
 uniform float uSee; // 1: hidden by what stands before it (the still pictures have no depth of their own)
 uniform highp sampler2DArray uFarA;
 uniform vec3 uFromA;
