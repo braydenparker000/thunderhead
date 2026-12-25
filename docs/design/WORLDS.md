@@ -140,8 +140,12 @@ painted things as today's page.
 - Opening one reads its month's list and the open conversation's messages (200 at most at a time, a gathering), whatever
   its age; four gatherings are held, and a second sheet to paint on only while a volume is open.
 - The phone keeps numbers and ids (`th-data` `vol:<month>`: leaves counted, where the silk lies; `convos.months`: how much
-  each month holds), never a title or a word. What is off the record or deleted is in no volume: the Worker sends neither,
-  and one deleted while it is open is left for the calendar.
+  each month holds), never a title or a word. What is off the record or deleted is in no volume: the Worker sends neither.
+- A list that was on its way when something changed is read again before it is shown (`th/convos/data.js` `books.turn`,
+  `binder.js` `news`). An open volume is bound again after every change, and nothing stays held of a conversation that is
+  gone: whoever was reading it is at the calendar. A volume that cannot be read again after three tries is shut, rather
+  than left open at what may be deleted. Past days asks again, after longer each time, while one looks at them.
+- With a Worker from before there were months (a rollback) no volume opens, and a past day has the plain page.
 - For the shelf: `hours.volumes()` gives each month's year, spine, how many leaves (`sure` once counted) and whether it is
   still being written; `worlds:volumes` on the document says that changed; `worlds:volume` with `{ month: 'YYYY-MM' }`
   takes one down and opens it on the desk.

@@ -93,6 +93,8 @@ Acceptance: [DATA.md](DATA.md) has a row for every table, and a test fails if a 
 |---|---|---|---|
 | Session token | IndexedDB `th-auth` | Until sign-out or revocation | yes |
 | Recent conversation, last briefing, surfaces | IndexedDB `th-data` | Last 7 days **[proposal]** | yes |
+| The month-books (WORLDS.md), numbers and ids only, never a title or a word: how many conversations, days and messages each month holds; of each month that was opened, its conversations' ids with their message counts, the sequence numbers they are read from and how many leaves they take, and the conversation and leaf where one stopped. None off the record. One deleted on this phone goes from it at once; one deleted on another, when its month is next read | IndexedDB `th-data` `convos.months`, `vol:<month>` | Until sign-out | yes |
+| When the last answer read on the desk's page was written: a time alone | `localStorage` `th.p.read` | Until sign-out | yes |
 | Outbox (messages and events not sent yet; a message's photos, files and voice memos with it, bytes and all, at most 20 MB, or one file up to 25 MB alone) | IndexedDB `th-data` | Until sent | yes |
 | Senses not sent yet (ids, numbers and times only; none of an app switched off) | `localStorage` `th.p.senses`, `th.p.senses.batch` (at most 200) | Until the Worker takes them | yes |
 | What the senses last saw (B1): Astra's and My Media's places by title id (`th.p.senses.watch`), the home lines already reported seen (`th.p.senses.lines`, ledger ids, the newest 100) | `localStorage` | Until sign-out | yes |
