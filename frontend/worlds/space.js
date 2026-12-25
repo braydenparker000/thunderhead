@@ -598,7 +598,8 @@ export async function createSpace({
     }
     if (more) wake(60);
     const [w, h] = sized(Math.min(most, WALK.most));
-    smooth.ready(w, h);
+    if (soon) smooth.ready(w, h);
+    else smooth.free();
   }
   let turn_ = false;
 

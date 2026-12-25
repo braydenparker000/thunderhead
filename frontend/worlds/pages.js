@@ -486,7 +486,7 @@ const HEAD = 82 + RULE + 56;
 /** All that decides how a turn of the conversation looks. @param {Item} it */
 const looks = (it) =>
   JSON.stringify(it, (k, v) =>
-    k === 'img' ? Boolean(v) : k === 'start' ? undefined : k === 'playFrac' ? Math.round(v * 90) : v,
+    k === 'img' ? v && (v.naturalWidth || 1) : k === 'start' ? undefined : k === 'playFrac' ? Math.round(v * 90) : v,
   );
 
 /**

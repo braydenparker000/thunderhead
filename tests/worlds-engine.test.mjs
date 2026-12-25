@@ -111,6 +111,14 @@ test('a late picture is a pause and never a jump; and a screen of 90 is not take
   assert.match(told(q.walks)[0], /^10 s: 45 of 60 a second, 0 % late, longest wait 22 ms, sharpness 1\.\d\d$/);
 });
 
+test('what the phone kept of its walks may be of another version, or nonsense', () => {
+  const good = { secs: 9, rate: 59, late: 0, slow: 20, dots: 1.5, beat: 0 };
+  for (const walks of [[null, good, {}, { ...good, late: 'x' }, 7], 'none', null]) {
+    const p = createPace({ ...DOTS, kept: /** @type {any} */ ({ walks }) });
+    assert.equal(told(p.walks).length, Array.isArray(walks) ? 1 : 0);
+  }
+});
+
 test('a finger reaches only what can be seen: not through a wall', () => {
   const desk = [0, 1.74, 7.95];
   const to = [-10.1, 3.4, -10.1].map((v, i) => v - desk[i]);

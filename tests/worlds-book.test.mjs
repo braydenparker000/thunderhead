@@ -86,6 +86,34 @@ test('a page scrolls by moving its strips: none is written again, and new ones o
   end();
 });
 
+test('an answer being written is followed though a finger touches the page, until the finger draws it away', async () => {
+  const { view, run, lies, now, end } = room();
+  view.setLive(true);
+  const said = (/** @type {number} */ n) => /** @type {any} */ (talk(n));
+  view.setChat(said(20));
+  view.toEnd(true);
+  await run(600, 16);
+  view.setChat(said(24));
+  view.toEnd();
+  await run(48, 16); // on its way down
+  assert.equal(view.grab('R', now()), false, 'so a tap there is a tap');
+  view.fling(0, 'R', now());
+  await run(1500, 16);
+  assert.match(lies(), /answer23\./);
+  view.setChat(said(26));
+  view.toEnd();
+  await run(48, 16);
+  view.grab('R', now());
+  for (let i = 0; i < 30; i++) {
+    view.scrollBy(-60, 'R', now());
+    await run(16, 16);
+  }
+  view.fling(0, 'R', now());
+  await run(3000, 16);
+  assert.doesNotMatch(lies(), /answer25\./);
+  end();
+});
+
 test('once nothing moves nothing is drawn', async () => {
   const book = room();
   book.view.setChat(/** @type {any} */ (talk(6)));
@@ -147,6 +175,7 @@ test('what can be touched goes with the words, and nothing under the ribbons or 
       else {
         assert.equal(got?.kind === 'thread' && got.id, h.id);
         assert.ok(got && got.y0 <= at && got.y1 >= at, 'and it says where it is now');
+        assert.ok(got.moves, 'and that it goes with the page: a finger that only stopped it does not touch it');
         found++;
       }
     }

@@ -37,7 +37,9 @@ export function createPace({ first, least, most, kept, keep = () => {} }) {
   /** the last change was for more */
   let tried = false;
   /** @type {Went[]} the last walks, the latest first */
-  const walks = Array.isArray(kept?.walks) ? kept.walks.slice(0, WALKS) : [];
+  const walks = (Array.isArray(kept?.walks) ? kept.walks : [])
+    .filter((/** @type {any} */ w) => ['secs', 'rate', 'late', 'slow', 'dots'].every((k) => Number.isFinite(w?.[k])))
+    .slice(0, WALKS);
   let [n, sum, late, slow, some, own] = [0, 0, 0, 0, 0, 0];
   const less = () => {
     if (tried) trust = Math.min(32, trust * 2);

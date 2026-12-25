@@ -630,8 +630,8 @@ export function blank(ctx, scale, x = 0, y = 0) {
  *   | { kind: 'note', id?: string, text: string, retryId?: string, reminder?: boolean,
  *       night?: boolean, undoId?: string, settings?: string, news?: boolean }} Item
  */
-/** What can be touched, and where (pu).
- * @typedef {{ x0: number, y0: number, x1: number, y1: number } & (
+/** What can be touched, and where (pu); whether it goes with the words as they are drawn up.
+ * @typedef {{ x0: number, y0: number, x1: number, y1: number, moves?: boolean } & (
  *   { kind: 'about-clear' | 'attach' | 'voice' | 'seal' | 'search' | 'draft' | 'otr-end' | 'newest' | 'stop'
  *     | 'mind-settings' | 'got' }
  *   | { kind: 'photo', id: string, att: BookAttachment } | { kind: 'file', id: string, name: string }

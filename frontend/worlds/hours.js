@@ -1325,7 +1325,7 @@ export async function createHours({
     canvas.setPointerCapture(e.pointerId);
     clearTimeout(hand.hold);
     const target = under(e)?.target;
-    if (target?.kind === 'reply')
+    if (target?.kind === 'reply' && !hand.caught)
       hand.hold = window.setTimeout(() => {
         if (hand.id < 0 || hand.axis) return;
         hand.held = true;
@@ -1418,10 +1418,11 @@ export async function createHours({
       else if ((page === 'L' && dx < 0) || (page === 'T' && dx > 0)) void turn('R');
       return;
     }
-    if (hand.axis || hand.caught || Math.hypot(dx, dy) > 10) return;
+    if (hand.axis || Math.hypot(dx, dy) > 10) return;
 
     const at = under(e);
     const t = at?.target;
+    if (hand.caught && at && (!t || t.moves)) return; // it stopped the page, no more
     if (!at) return void q.blur();
     /** what a tap on each thing written there does @type {Record<string, (t: any) => unknown>} */
     const does = {

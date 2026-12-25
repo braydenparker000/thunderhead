@@ -766,14 +766,9 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
       mine.old = mine.headOld = true;
       wake();
     },
-    /** A finger is laid on a page, which stops; whether it was moving. @param {'R' | 'L' | 'T'} [p]
-     * @param {number} [t] when, by the finger's own event (ms) */
-    grab(p = 'R', t = performance.now()) {
-      const was = paperOf(p).glide.grab(t);
-      if (p === 'R' && state.glides) kept();
-      if (p === 'R') state.glides = false;
-      return was;
-    },
+    /** A finger is laid on a page, which stops if it was thrown; whether it was. An answer being written is still followed
+     * until the finger draws. @param {'R' | 'L' | 'T'} [p] @param {number} [t] when, by the finger's own event (ms) */
+    grab: (p = 'R', t = performance.now()) => paperOf(p).glide.grab(t),
     /** The finger draws a page on by `d` (pu) at the time `t` of its event; whether it moved.
      * @param {number} d @param {'R' | 'L' | 'T'} [p] @param {number} [t] */
     scrollBy(d, p = 'R', t = performance.now()) {
@@ -853,7 +848,7 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
       let words = null;
       for (const h of p.tiles.get(Math.floor((y - up) / HIGH))?.hits ?? []) {
         if (!under_(h, y - up)) continue;
-        const there = { ...h, y0: h.y0 + up, y1: h.y1 + up };
+        const there = { ...h, y0: h.y0 + up, y1: h.y1 + up, moves: true };
         if (h.kind !== 'reply') return there;
         words = there;
       }

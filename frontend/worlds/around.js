@@ -375,12 +375,19 @@ export class Slot {
   }
   /** Lets go of its pictures, and with `all` of the place itself. @param {boolean} [all] */
   shut(all = false) {
-    this.gl.deleteTexture(this.pics);
+    const { gl } = this;
+    // (what still hangs on a frame that is not bound is not given back)
+    for (const f of [this.fbo, this.from]) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, null, 0, 0);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteTexture(this.pics);
     this.pics = null;
     this.laid.clear();
     this.up = this.w = 0;
     if (!all) return;
-    this.gl.deleteTexture(this.far);
+    gl.deleteTexture(this.far);
     this.far = null;
     this.id = '';
     this.left = [];
