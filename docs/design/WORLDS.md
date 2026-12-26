@@ -38,12 +38,12 @@ leaves for its own page. On the way back one stands exactly where one stood, loo
   and its app's own name: a tap walks there, a finger held goes in ("The list is super dumb and feels very cheap"). There
   is no other bar, and no chat box over the room: words begun anywhere go to the book.
 - One walks as a person does ("Let's just have normal walking speed no fades or anything but tapping and holding starts a
-  sprint"): 1.4 metres a second on the flat, each stair tread by tread, slower in the bends and in the last pace before a shut
-  door. The eyes turn first, the body after them, the feet last; one looks where the way leads, at the goal once it can be
-  seen, down at a step or a sill before it, up under the dome. Every step has its fall and its catch, no two alike. One is at
-  one's pace, and stands, within a step or two; a step or two is taken without turning round. A finger held on the way
-  runs (4.6 metres a second), until it is let go: one leans, and the stride lengthens. A tap on another thing changes the
-  way from the step one is on, and on the plate turns back.
+  sprint"): 1.4 metres a second on the flat, slower in the bends and in the last pace before a shut door. The eyes turn first,
+  the body after them; one looks where the way leads, at the goal once it can be seen, down a little before a stair, up under
+  the dome. A walk is a glide ("the walking feels really bouncy", the owner, 2026-12-24): no more than 4 millimetres of rise and
+  fall in all, 8 at a run, and no sway, no knock at the heel, no roll and no nod with the steps; a stair is one smooth slope.
+  A finger held on the way runs (4.6 metres a second), until it is let go. A tap on another thing changes the way from the
+  step one is on, and on the plate turns back.
 - One comes to rest as the place asks (`come` in `places.js`): sitting down at the desk, looking up the great window and
   the dome, leaning to the books. A finger on the glass ends that.
 - The way goes round the furniture (`path.js`): a land of points that lie open to each other, solids that stand about,
@@ -64,37 +64,41 @@ leaves for its own page. On the way back one stands exactly where one stood, loo
 
 ### Where the walk's numbers come from
 
-What is shown of rise and sway is about half to three quarters of what was measured, since the one who sees it sits still.
+The speeds and the order of turning are a person's. The rise, the sway and the unevenness of steps are not shown (they were
+until 2026-12-24, at half to three quarters of what is measured): in a phone held in the hand they read as bouncing.
 
 | What | Number | From |
 |---|---|---|
 | Walking | 1.4 m/s | Bohannon and Andrews 2011, *Physiotherapy* 97:182; Fujiyama and Tyler 2010 (1.40, sd 0.17, in the young) |
 | Stairs | 2.1 treads a second up, 2.55 down | from the speeds in Fujiyama and Tyler 2010, *Transportation Planning and Technology* 33:177 (a 39 degree stair) |
 | Steps | longer and quicker together as one speeds up | the walk ratio: Sekiya 1996; Murakami and Otaka 2017, *J. Phys. Ther. Sci.* |
-| Rise and sway | 4 to 5 cm up and down, 4 to 7 cm to the side, the sway larger when slow | Orendurff 2004, *J. Rehabil. Res. Dev.* 41:829 |
-| The head nods against the rise | the gaze held on a point ahead | Hirasaki 1999, *Exp. Brain Res.* 127:117 |
-| No two steps alike | about 3 in 100, and what one step does tells on the next | Hausdorff 1995, *J. Appl. Physiol.* |
+| Rise and sway | 4 to 5 cm up and down, 4 to 7 cm to the side; shown: 3 mm up and down, 7 at a run, none to the side | Orendurff 2004, *J. Rehabil. Res. Dev.* 41:829 |
 | Turning | eyes, head, trunk, feet; the head at most 172 degrees a second | *Applied Sciences* 2022, 12:5474; Imai 2001 and Sreenivasa 2008, *Exp. Brain Res.* |
 | Slower in bends | speed with the third root of the radius | Hicheur 2005, *Exp. Brain Res.* 162:145 |
 | Looking down | two steps ahead at a step or a stair, hardly at a flat floor | Patla and Vickers 1997, *NeuroReport*; Zietz and Hollands 2009, *J. Mot. Behav.*; Hayhoe and Matthis 2018 |
 | Slopes | slower up, a little quicker down a gentle one | Tobler 1993 |
-| Running | a lean of 5 to 7 degrees | Teng and Powers 2014, *J. Orthop. Sports Phys. Ther.* |
 
 Judged by eye, not measured: the run at 4.6 metres a second (a brisk run, not a race), two treads at a time at a run, how the
 doors swing, how one comes to rest at each place, and how much of it all is shown.
 
-## The book (`hours.js`, `pages.js`, `book.js`, `bookview.js`)
+## The book (`hours.js`, `pages.js`, `book.js`, `bookview.js`, `glide.js`)
 
 A view of home's own conversation (`th/chat`), which still sends, keeps and retries everything: the chat says what it
-shows after each paint (`th:chat`), and the book writes that, by hand, on the vellum of the room's own book. The painted
+shows after each paint (`th:chat`), and the book sets that on the vellum of the room's own book. The painted
 borders are the room's ("That part is beautiful"); all that is written inside them is the phone's. The whole page is
 always in view with a little of the desk round it, on every height of screen; two fingers bring it nearer.
 
-The writing is ink: it lies in the vellum's grain, pools at the ends of a stroke, thins where the quill ran dry, and
-shines a moment while it is wet; gold leaf catches the candles. What is painted (the great letters, the ribbons, the sprays,
-the seal, the month's letters, a pointing hand) comes from one sheet of painted pieces (`room/hand.webp`, `room.js`
-`look.hand`), made after real leaves and laid on as what it does to the vellum under it. Until the sheet is there (it is asked for again
-once the phone is online, or the book is opened) the pen draws plain ones.
+There are two hands. The book's own words are printed, in a bastard letter such as the first presses cut after the scribes
+(`PRINT` in `book.js`, the one place where the type is chosen): upright on a straight line, black, in full columns. The
+owner's are written, with a quill, in blue, and wander a little. Red is for headings, dates and what is stressed; brown for
+what is said aside. There is no slanted print: such a letter never had one.
+
+Both are ink, and it is alive: the edge of a letter is a little rough, the ink thicker here than there, and the vellum's
+grain shows in it. But no stroke is ever thinner than it was cut or paler than its neighbours, and the ink's texture is the
+letter's own: it lies still in the words while the page moves (`INK`, `shaders.js`). What is painted (the great letters,
+the ribbons, the sprays, the seal, the month's letters, a pointing hand) comes from one sheet of painted pieces
+(`room/hand.webp`, `room.js` `look.hand`), made after real leaves and laid on as what it does to the vellum under it. Until
+the sheet is there (it is asked for again once the phone is online, or the book is opened) the pen draws plain ones.
 
 The same ink writes the music sheet on the organ (`sheet.js`: painted M and P for Music and Podcasts; with something on, a
 gold bead on the rail and a seal that plays and pauses) and the name of what is being read, on the library's open book
@@ -104,10 +108,11 @@ gold bead on the rail and a seal that plays and pauses) and the name of what is 
   the desk.
 - Today is the day's conversation under its date and a rubric for each hour, or, before there is any, a painted letter
   and where to write. What one asked is in blue, the answer in black after a gilt initial, with its lists, code, pictures,
-  voice notes, choices and sources in place. An answer that comes while the book is open is written by the pen; a wait
-  shows a spray being drawn. A drag reads back.
+  voice notes, choices and sources in place. What one asks goes up to the head of the page, and its answer comes under it.
+  New words of an answer come up as ink that takes on paper, from pale to black in less than a second, and are never
+  behind what has arrived; a wait shows a spray being drawn. A quotation has one red mark, at its start. A drag reads back.
 - One writes at the page's foot, as many lines as it takes. The wax seal beside them listens while the line is empty,
-  sends once something is written, and stops the mind while it works; the roundel tips in a photograph or a file.
+  sends once something is written, and stops the mind while it works; the roundel with the cross opens the menu (below).
 - With the keyboard up, what is written moves up over it. The room does not move or change its size.
 - The Briefing is the left-hand page: the sky there is now, in a painted miniature (`sprites/<sky>.webp`), with the hours to
   come, then the day.
@@ -122,10 +127,53 @@ gold bead on the rail and a seal that plays and pauses) and the name of what is 
   end of Today, with a "Got it".
 - What a page cannot hold is on the plain page (home's own conversation, over the darkened room).
 
+**How a page is laid out.** What a page holds is a roll (`Roll`, `pages.js`): laid out whole when it changes, measured from
+its own top. A column's lines are broken for the whole paragraph at once and drawn out to the margin by their spaces and,
+unseen, by a hair in the letters' width (`evenly`, `GIVE`): no space grows beyond one and a half. A line that would want
+more is left short, for a hole is worse than a ragged end. No word is broken: over 228 full lines that saved one short line
+in twenty, for 2 to 9 KB of rules.
+
+**How it moves.** The roll is written on strips of texture (1088 by 400 dots, 1.2 to a page unit), each once, and only again
+when what stands on it has changed (`marks`, `changed`). A page scrolls by where its strips are drawn (`uOff`): no canvas is
+painted and nothing uploaded for it but the next strip ahead of the finger, one or two to a frame. The head, the foot, the
+seal and a wait's penwork lie still on strips of their own, and the words fade under the ribbons and at the foot in the
+shader. What can be touched is kept by strip and goes with it. The page follows the finger by the events' own times, and a
+throw is Android's own: its friction, its curve, one throw after another gathering speed; past its end a page gives a
+little and comes back (`glide.js`).
+
+Measured in a headless browser on a server, not on a phone (2026-12-25, 60 messages): a frame of scrolling costs 3 ms of
+script and a fifth of a megabyte on average, where painting the whole page anew cost 70 to 96 ms and 7 to 11 MB; the pages
+hold some 50 MB (2.3 a strip) where they held 60 to 93. Drawn by the processor in the graphics chip's place, a whole
+frame of the open book took 206 to 225 ms, where it took 384 to 486.
+
+## The menu of the plus (`cloud.js`)
+
+The owner: "a little cloud zoomed out of the button in a fluid motion and glowed gold with a fittingly designed card for each
+option on it". The cross on the button lights up, and in 0.6 s a small gold cloud pours out of it over the page, which goes
+dim and takes the cloud's light, its gilding most; seven cards come up out of the cloud, each with a miniature and its name.
+A tap beside it, the plus, Back or Escape sends it back into the button in half that time.
+
+- The cloud is four cuttings from one photographed sky (`menu/cloud.webp`: light in grey, cover as alpha; `menu/CREDITS.txt`),
+  laid fifteen times one over another, eleven behind the cards and four before them. Brightness goes through one ramp from
+  amber to pale gold. While it pours, all the pieces go one bent way and their edges stream; a mist of its own shape holds
+  them together, so that it is one body from the first picture.
+- It is drawn by the room's own renderer over the still page, last of all (`space.extra`), with nothing kept in memory but
+  its two pictures (9 MB with their smaller copies) and, while it is open, one copy of the screen, for the gilding. They are
+  fetched when one has been at the book for a second and a half, not at the app's start, and kept on the phone in a cache of
+  their own beside the room's files (`assets.js`; a changed picture needs `MENU.version` changed, which a test asks for). The
+  graphics memory is given back when one leaves the book.
+- At rest it drifts a pixel or two, twelve times a second, and stops with the room's own rest (`pace.js`), or at once with
+  Still background on. Where motion troubles one it only fades. Closed, nothing of it is drawn.
+- What one touches, and what a screen reader reads, are seven real buttons with their names, lying unseen over the cards. Until
+  the pictures are there (the first tap on a slow line), or with nothing to draw on, those buttons are seen: plain vellum cards on
+  a gold glow, which give way to the cloud as it comes.
+- A sheet put up within a tap comes to lie under that tap's own click. The menu and every sheet over the book let that one pass
+  (`deafen`): it used to press what appeared under the finger.
+
 ## The month-books (`volume.js`, `binder.js`, `months.js`)
 
-Each month's conversations are a volume of their own, opened from its name in Past days: same vellum, borders, hands and
-painted things as today's page.
+Each month's conversations are a volume of their own, opened from its name in Past days: same vellum, borders, type, hand
+and painted things as today's page.
 
 - A title leaf (whose book it is, what is in it, where one stopped), a calendar of its days with the leaf each begins on,
   every conversation a chapter under its day's heading, and a last leaf that leads to the months on either side. The month
@@ -169,15 +217,23 @@ with the room stays.
 - `space.js` is a small WebGL2 renderer, no library. The room (`room.js`, about 1.8 million triangles, only those in sight
   drawn) carries a baked light map, probes for what shines, its materials' textures, and each lamp's share of the
   light, so candles flicker on the walls near them.
-  With `room/parts.bin` (look.json's `parts`; `scripts/worlds/parts.mjs` makes it) the room comes in some 3,500 pieces, each
-  also in up to three coarser copies: a walk draws only the pieces in view (`pieces.js`), and of what is far away the copy that strays
-  less than a dot, a quarter to a third of the triangles in all. Without that file whole sections are drawn.
+  A walk draws only the pieces in view (`pieces.js`), the near ones first, so that what they hide costs nothing. The phone cuts the
+  sections into pieces of about 420 triangles itself as it loads them. (`scripts/worlds/parts.mjs` makes some 3,500 finer pieces
+  with coarser copies, `room/parts.bin`; no release has had it, and what read it was taken out on 2026-12-25.)
+  Walls are modelled on one side only. Stone, trim and floor slabs are drawn from behind as well, dimly lit (`shaders.js`):
+  one meets the wall over the great arch from behind on the way in from the hall, and the small stair to the window from
+  under its steps.
 - Standing still, one sees a path-traced picture: at each place six faces all round, sharpest where one faces, 3,328
   pixels at most (`around.js`). While walking, the pictures of where one was and where one is going are painted onto the live room
-  from their own eyes, so the walk keeps their detail and there is no cut at either end.
+  from their own eyes, so the walk keeps their detail and there is no cut at either end: at each dot the one of the two that
+  saw it nearer and straighter on, and the live light is worked out only where neither saw it (`shaders.js` `roomFrag`).
+- The canvas has the phone's own dots and never changes its size. A walk is drawn at one to one and three quarter dots a point
+  into a sheet made once (`smooth.js`), a hair's breadth aside in each picture, and mixed with the ones before it where they saw
+  the same thing: that smooths the edges and quiets fine patterns without four samples a dot. It is laid on the canvas by a
+  curve that keeps edges crisp.
 - Everything is developed alike, as the last thing its shader does (`grade.js`): one small cube of colours takes the brown
-  off pale stone, leaves gold and paper theirs, deepens the dark and takes what is too bright toward white; then a fine
-  grain, which lies still while the eye does and keeps the dark from banding. Nothing is drawn twice for it. Each place has
+  off pale stone, leaves gold and paper theirs, deepens the dark and takes what is too bright toward white. There is no film grain ("it can get super grainy"); a
+  dither under one step of the screen's own, which never moves, keeps the dark from banding. Each place has
   its exposure, balance and corners in one table there (`PRINTS`). The far candles' light is let down at every hour, with
   the maps the small hours use, and the moon's brought up; flames glow of their own, and stir with the light they give.
 - Live over both: flames, dust, stars, the clock's hands, the doors, the book's pages, the banner, the music sheet,
@@ -188,18 +244,23 @@ with the room stays.
   lights travel between the worlds. From eleven the candles go out one after another, and by one in the morning a few are
   left; they are lit again by half past six. The pictures carry what this needs: which of a face is sky and which cloud
   (`km`), how much of its light is left late (`kn`), and, at the desk, the sealed letter (`kl`).
-- It draws 60 frames a second at most, whatever moves and however fast the screen is, 20 at rest, 12 once nobody has
-  touched it for 15 seconds, and one a minute (for the clock's hands and the night) after a minute untouched; none while an
-  app covers it or the page is hidden. All of them come on the screen's own beats, evenly (`pace.js`). Between two pictures
-  nothing runs, so the screen and the phone can rest too (the owner, 2026-12-23: "it heats the phone up a ton"). On a walk
-  the picture is made smaller by itself when frames come late. A lost GPU context builds it again; if two are lost within
-  minutes of each other, the finished pictures stay and the live room does not come back.
+- A walk goes at 60 frames a second or, on a phone that cannot, at an even 30. Which, and how many dots, is settled before a walk
+  from how the ones before it went, and kept on the phone between visits (`pace.js`, `worlds-pace`); on the way only fewer
+  dots are taken, a little at a time, if a quarter of the frames come late, as when the phone grows hot. The walk goes on by
+  the screen's own even beat, not by the raw time between two frames, so a late one is a pause and not a jump. `space.report()`
+  tells the last walks in plain lines (frames a second, late ones, the longest wait, the dots, the graphics chip), which the
+  banner's Look leaf shows under "Your last walks"; nothing of it is sent anywhere.
+- At rest 12 frames a second for 20 seconds after the last touch, for the flames, then one a minute (for the clock's hands and the
+  night). None over the open book unless its page changes, none while an app covers the room or the page is hidden. Between two
+  frames nothing runs, so the screen and the phone can rest too (the owner, 2026-12-23: "it heats the phone up a ton"). A lost
+  GPU context builds it again; if two are lost within minutes of each other, the finished pictures stay and the live room
+  does not come back.
 - Once the eye has come to rest, what the place's pictures give is drawn once, made a little crisper over a few frames, and
   kept (`keep.js`); after that each frame lays it on the screen again with the candles' flicker over it, and only the night
-  outside is drawn anew, every other frame. A turn of the head, the hour or the letter draws the pictures as ever until all is
+  outside is drawn anew, every third frame. A turn of the head, the hour or the letter draws the pictures as ever until all is
   still again.
-- What only a walk needs of the graphics memory (the places' small pictures it is painted with, and the four samples a dot
-  that smooth its edges, `smooth.js`) is there from the first touch until nine seconds after the last; the light of the
+- What only a walk needs of the graphics memory (the places' small pictures it is painted with, and the sheets of
+  `smooth.js`) is there from the first touch until nine seconds after the last; the light of the
   small hours only while the candles burn low. Of a place, the pictures one faces come first, and home shows once those in sight are there.
 - A release may hold its pictures twice: as WebP, and as the graphics card itself reads them (ASTC, `<pack>-a.bin`, named in
   look.json's `pressed`). A phone that can (`gl.js` `presses`) takes the second: a ninth to a quarter of the memory and nothing to
@@ -218,7 +279,7 @@ About 114 MB in 18 files (release `2026-12-23-a`, the fourth): `room/look.bin` (
 moon, the treads of the stairs), `room/plan.webp` (the floor plan), `room/hand.webp` (the book's painted pieces),
 `room/light.bin`, `room/tex.bin`, `room/room.bin`, and `still/<place>.bin` for each of the twelve places; and twelve small
 painted skies in `sprites/`, of which the Briefing asks for the day's own. They are
-never in the repository or a release: they live in the private bucket under `chapel/<release>/` (the folder of the look
+never in the repository or a release (the menu's two, made from works free to all, are: `frontend/worlds/menu/`): they live in the private bucket under `chapel/<release>/` (the folder of the look
 this one replaced; its older releases stand beside it) and the Worker serves them to the owner's devices only
 (API.md §11.31). The phone keeps them in Cache Storage (`th-worlds`): the room and the place one stands at first, then
 the rest. Signing out wipes them; a new release's files replace the old once whole, and what Evening Chapel kept
@@ -242,6 +303,8 @@ Besides what is modelled for it (the README beside its sources says how):
   Museum of Art's open access (CC0).
 - The book's painted letters, sprays and borders: after leaves of the same museum's open access (CC0: 1952.227, 2011.57,
   2011.62, 1999.128, 1999.133).
+- The cloud and the seven miniatures of the plus's menu: Poly Haven and the J. Paul Getty Museum's Open Content (CC0), leaf
+  by leaf in `worlds/menu/CREDITS.txt`.
 - The frescoes on the walls and in the hall, after Botticelli, Biagio d'Antonio and Luini: the National Gallery of Art,
   Washington's open access (CC0).
 - The moon: NASA's CGI Moon Kit; the stars and the Milky Way: NASA's Deep Star Maps 2020 (both
@@ -249,16 +312,26 @@ Besides what is modelled for it (the README beside its sources says how):
 
 ## Type
 
-EB Garamond and Geist Mono, and the three Hours faces (subsets of Felipa, Bilbo Swash Caps and UnifrakturCook, renamed
-because their licences reserve their names), each with its licence beside it (`worlds/fonts/`). The painted letters are drawn
-over Uncial Antiqua (OFL) in the pictures, never as a font.
+EB Garamond and Geist Mono, and four Hours faces, each with its licence beside it (`worlds/fonts/`). The painted letters are
+drawn over Uncial Antiqua (OFL) in the pictures, never as a font.
+
+- Hours Print, the book's own type: Grenze Gotisch (Omnibus-Type, OFL, no reserved name), which the owner chose "but like
+  25% less bold". Cut from its variable font with fontTools: weight 358 for the text, 505 for what is stressed; its 232
+  letters and marks, with the hyphens and dashes it lacks; the capital I drawn anew without its loops, which read as a J;
+  kerning, ligatures and accents kept, hints dropped. 13,824 and 14,216 bytes.
+- Hours Swash (Bilbo Swash Caps), the owner's hand; Hours Rubric (UnifrakturCook), headings and the ribbons; Hours Hand
+  (Felipa), the music sheet and the floor plan. Subsets, renamed because their licences reserve their names.
+
+A browser that has not read the stylesheet yet says at once that a face is loaded, and means none. The book asks until it
+is given each (`allFaces`, `book.js`), writes meanwhile in what there is, and then sets everything again.
 
 ## Checks
 
 `tests/worlds.test.mjs` (the places and the plan, the whole page in view, what a tap lands on, the hour and the moon, the
 leaf, the painting, the music sheet, the stylesheet's scope, the fonts), `tests/worlds-walk.test.mjs` (the ways
 between all places clear of what stands about, and that nothing jumps on them, walking, running or changing one's mind),
-`tests/worlds-hours.test.mjs` (what the book writes), `tests/worlds-volume.test.mjs` (the month-books),
+`tests/worlds-hours.test.mjs` (what the book writes), `tests/worlds-book.test.mjs` (that scrolling writes nothing, how a page
+is thrown, how its lines are set, faces that come late), `tests/worlds-volume.test.mjs` (the month-books),
 `tests/worlds-engine.test.mjs` (the pace, the files kept, taps and walls) and `tests/worlds-browser.test.mjs`
 (the whole look in a browser with a small invented room, WebGL2 drawn in software). The size limits are in
 `scripts/stage.mjs`. The real pictures are looked at by eye, and its speed on the phone itself.

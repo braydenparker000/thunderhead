@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { brotliDecompressSync } from 'node:zlib';
 import { FACES } from '../frontend/worlds/book.js';
+import { MENU } from '../frontend/worlds/cloud.js';
 import { cube, PRINTS, print } from '../frontend/worlds/grade.js';
 import { inOils, rankPhotos } from '../frontend/worlds/painting.js';
 import { lateness, moon, moonAge } from '../frontend/worlds/night.js';
@@ -82,7 +83,7 @@ test('every typeface has its licence beside it; a reserved name is never the sub
   const fonts = all.filter((p) => p.endsWith('.woff2'));
   assert.ok(fonts.length >= 6, `found ${fonts}`);
   for (const p of fonts) {
-    const licence = p.replace(/(-marks)?\.woff2$/, '.OFL.txt');
+    const licence = p.replace(/(-marks|-strong)?\.woff2$/, '.OFL.txt');
     assert.ok(all.includes(licence), `${p} has no licence beside it (${licence})`);
     const ofl = text(licence);
     assert.match(ofl, /SIL OPEN FONT LICENSE Version 1\.1/);
@@ -113,13 +114,23 @@ test('the space\'s sheet does nothing unless the space is on (<html data-worlds>
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/@font-face\s*\{[^}]*\}/g, '')
     .replace(/@keyframes [\w-]+\s*\{(?:[^{}]*\{[^}]*\})*\s*\}/g, '');
-  for (const [, prelude] of css.matchAll(/([^{};]*)\{/g)) {
+  /** the rules one is inside of: a rule in another is its parent's (&), which has been looked at */
+  const within = [];
+  for (const [, prelude, brace] of css.matchAll(/([^{};]*)([{}])/g)) {
+    if (brace === '}') {
+      within.pop();
+      continue;
+    }
+    const inner = within.some((w) => !w.startsWith('@media'));
+    within.push(prelude.trim());
+    if (inner) continue;
     for (const sel of prelude.trim().split(/,(?![^(]*\))/)) {
       const s = sel.trim();
       if (!s || s.startsWith('@media')) continue;
       assert.ok(/^:root(:not\(|:is\()?\[data-worlds|^(:is\()?\.worlds/.test(s), `"${s}" is not scoped to the space`);
     }
   }
+  assert.deepEqual(within, []);
 });
 
 test('ui/theme.js loads the space on home\'s document only: home, its Settings pages, share', () => {
@@ -133,10 +144,14 @@ test('ui/theme.js loads the space on home\'s document only: home, its Settings p
   assert.match(theme, /href: '\/worlds\/home\.css'/);
 });
 
-test('nothing under worlds/ names an outside host, and no render is in the release', () => {
+test('nothing under worlds/ names an outside host, and no render of the room is in the release', () => {
   for (const p of all.filter((f) => /\.(css|js)$/.test(f)))
     for (const [url] of text(p).matchAll(/https?:\/\/[^\s"'()<>`]+/g)) assert.fail(`${p} reaches ${url}`);
-  for (const p of all) assert.ok(/\.(js|css|woff2|txt)$/.test(p), `${p}: renders live in the private bucket, never here`);
+  // (the plus's menu alone has its two pictures here: made from works free to all, each named beside them)
+  const menu = MENU.files.map((f) => join('menu', f));
+  for (const f of MENU.files) assert.match(text('menu/CREDITS.txt'), new RegExp(`^${f}$`, 'm'));
+  for (const p of all)
+    assert.ok(/\.(js|css|woff2|txt)$/.test(p) || menu.includes(p), `${p}: renders live in the private bucket, never here`);
 });
 
 test('every app of the ring has its place, every place a name and a view, and the floor plan names each as it is opened', () => {

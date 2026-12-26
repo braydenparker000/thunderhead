@@ -1,28 +1,26 @@
 // @ts-check
-// The sheet on the organ's music rest: Music's place, and Podcasts' (the owner, 2026-12-21: "music starts in the
-// screen like Astra"). A broad leaf of vellum, its painted border rendered, on which the phone writes what plays: the
-// cover tipped in, the title and whose it is, how far along, and the keys to work it. A tap on the cover or the title
-// opens the app, which grows out of the sheet; with nothing playing the sheet offers both.
-// Nothing here keeps or sends what plays.
+// The sheet on the organ's music rest: Music's place, and Podcasts'. Its border is rendered; the phone writes what plays
+// on it, and the keys to work it. A tap on the cover or the title opens the app, which grows out of the sheet; with
+// nothing playing the sheet offers both. Nothing here keeps or sends what plays.
 
-import { css, drawPara, goldDot, INKS, initial, line, loadFaces, painted, ruled, seal, setPara, widthOf } from './book.js';
+import { allFaces, css, drawPara, goldDot, INKS, initial, line, loadFaces, painted, ruled, seal, setPara, widthOf } from './book.js';
 import { meshUv } from './surfaces.js';
+
+/** @import { Ctx, Hand } from './book.js' */
 
 /** The sheet's units, as its picture was painted. */
 export const LEAF = { W: 1540, H: 1100 };
 /** The clear vellum inside its border. */
 const IN = { x0: 214, x1: 1326, y0: 214, y1: 886 };
-/** The cover, and the rail that says how far along. */
 const COVER = { x: 236, y: 236, side: 432 };
 const RAIL = { x0: 256, x1: 1284, y: 726 };
-/** The keys under the rail. */
 const KEYS = { y: 814, prev: 560, toggle: 770, next: 980, r: 62 };
-/** How long a pressed key stays dark (ms). */
+/** A pressed key stays dark so long (ms). */
 const LIT = 200;
 const RED = css(INKS.red.dense);
 const INK = css(INKS.iron.dense);
 
-/** The cover's address, found as the island finds it (th/island/capsule.js). @param {any} m */
+/** The cover's address, as th/island/capsule.js finds it. @param {any} m */
 function coverOf(m) {
   const meta = m.w.navigator?.mediaSession?.metadata;
   const t = m.kind === 'music' ? m.p.track : null;
@@ -32,8 +30,8 @@ function coverOf(m) {
   } catch {}
   return String(t?.art?.url || meta?.artwork?.[0]?.src || (/^https?:/.test(shown) ? shown : ''));
 }
-/** A cover's picture, fetched in its app (its worker, its CSP), or as a plain image; null when there is none to be
- * had. @param {any} m @param {string} src @returns {Promise<ImageBitmap | HTMLImageElement | null>} */
+/** A cover's picture, fetched in its app (its worker, its CSP), or as a plain image; or null.
+ * @param {any} m @param {string} src @returns {Promise<ImageBitmap | HTMLImageElement | null>} */
 async function fetchCover(m, src) {
   const image = async (/** @type {boolean} */ cors) => {
     const i = new Image();
@@ -105,11 +103,11 @@ export function sheetHit(now, x, y) {
 }
 
 /** Writes what plays, or the two apps' names when nothing does.
- * @param {CanvasRenderingContext2D} ctx @param {Playing | null} now
+ * @param {Ctx} ctx @param {Playing | null} now
  * @param {{ cover: boolean, lit: string, frac: number | null }} o */
 export function drawSheet(ctx, now, o) {
   ctx.clearRect(0, 0, LEAF.W, LEAF.H);
-  /** @param {string} text @param {import('./book.js').Hand} hand @param {number} x0 @param {number} x1
+  /** @param {string} text @param {Hand} hand @param {number} x0 @param {number} x1
    * @param {number} y @param {'left' | 'center' | 'right'} [align] */
   const write = (text, hand, x0, x1, y, align = 'left') => {
     const p = setPara(ctx, [{ text, hand }], x0, x1, { align, seed: text });
@@ -180,7 +178,7 @@ export function drawSheet(ctx, now, o) {
   skip(ctx, KEYS.next, y, 1, mark('next'));
   seal(ctx, KEYS.toggle, y + 4, o.lit === 'toggle' ? r * 0.94 : r, now.playing ? 'pause' : 'play');
 }
-/** A stave with a few notes on it. @param {CanvasRenderingContext2D} ctx @param {number} x0 @param {number} x1
+/** A stave with a few notes on it. @param {Ctx} ctx @param {number} x0 @param {number} x1
  * @param {number} y */
 function staff(ctx, x0, x1, y) {
   for (let i = 0; i < 4; i++) ruled(ctx, x0, x1, y + i * 24, 2.8, 'red', 0.8);
@@ -194,7 +192,7 @@ function staff(ctx, x0, x1, y) {
     ctx.restore();
   }
 }
-/** Back or on. @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y @param {number} d
+/** Back or on. @param {Ctx} ctx @param {number} x @param {number} y @param {number} d
  * @param {string} ink */
 function skip(ctx, x, y, d, ink) {
   ctx.fillStyle = ink;
@@ -211,7 +209,6 @@ function skip(ctx, x, y, d, ink) {
 }
 
 /**
- * The sheet, live.
  * @param {{ space: import('./space.js').Space, canvas: HTMLCanvasElement, here: () => boolean,
  *   island: typeof import('/th/island/island.js'), open: (app: 'music' | 'podcasts') => void }} o
  */
@@ -221,7 +218,7 @@ export function createSheet({ space, canvas, here, island, open }) {
   const c = document.createElement('canvas');
   c.width = LEAF.W;
   c.height = LEAF.H;
-  const ctx = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
+  const ctx = /** @type {Ctx} */ (c.getContext('2d'));
   const tex = surfaces.canvasTexture();
   surfaces.add(def, tex, 'ink', { order: 2, at: ['organ'], page: [LEAF.W, LEAF.H] });
   // the cover is a picture of its own, over the vellum: made when first wanted
@@ -250,14 +247,14 @@ export function createSheet({ space, canvas, here, island, open }) {
       const t = surfaces.canvasTexture();
       plate = { c: p, tex: t, surf: surfaces.add(def, t, 'over', { order: 2.5, gain: 0.9, at: ['organ'] }) };
     }
-    const g = /** @type {CanvasRenderingContext2D} */ (plate.c.getContext('2d'));
+    const g = /** @type {Ctx} */ (plate.c.getContext('2d'));
     g.clearRect(0, 0, plate.c.width, plate.c.height);
     const [w, h] = [cover.img.width, cover.img.height];
     const side = Math.min(w, h);
     g.imageSmoothingQuality = 'high';
     const { x, y, side: s } = COVER;
     g.drawImage(cover.img, (w - side) / 2, (h - side) / 2, side, side, x / 2, y / 2, s / 2, s / 2);
-    // tipped in by its corners, it has aged with the leaf
+    // it has aged with the leaf
     g.fillStyle = 'rgba(150,104,48,.1)';
     g.fillRect(x / 2, y / 2, s / 2, s / 2);
     surfaces.fill(plate.tex, plate.c);
@@ -341,14 +338,12 @@ export function createSheet({ space, canvas, here, island, open }) {
       surfaces.fill(tex, c, frac === null);
       space.changed();
     },
-    /** Whether something plays. */
     playing: () => Boolean(now?.playing),
-    /** What plays, or null. */
     get now() {
       return now;
     },
-    /** Where the sheet is on the screen, [x, y, width, height, radius] in CSS px, or null when it is out of sight:
-     * Music and Podcasts grow out of it and go back into it (th/island's `st.at`). @returns {number[] | null} */
+    /** Where the sheet is on the screen, [x, y, width, height, radius] in CSS px, or null when out of sight: the apps
+     * grow out of it (th/island's `st.at`). @returns {number[] | null} */
     rect() {
       const pts = def.pos.map((p) => space.toScreen(p));
       if (pts.some((p) => !p.front)) return null;
@@ -399,7 +394,7 @@ export function createSheet({ space, canvas, here, island, open }) {
       if (cover.img && 'close' in cover.img) cover.img.close();
     },
   };
-  for (const p of [loadFaces(), painted])
+  for (const p of [loadFaces(), allFaces(), painted])
     void p.then(() => {
       said = '';
       sheet.update();

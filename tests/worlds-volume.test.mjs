@@ -4,31 +4,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createBinder, keptOf, leavesIn, numberOf, volumeOf } from '../frontend/worlds/binder.js';
-import { createBookView } from '../frontend/worlds/bookview.js';
 import { itemsFrom, pastOf } from '../frontend/worlds/hours.js';
-import { drawPast } from '../frontend/worlds/pages.js';
+import { pastRoll } from '../frontend/worlds/pages.js';
 import { calendarOf, cuts, drawLeaf, drawTitle, gather, leafAt, rowsOf, SET } from '../frontend/worlds/volume.js';
+import { paper, read, room } from './helpers/book-page.mjs';
 
 // what a browser has and Node does not
 Object.defineProperty(globalThis, 'document', { value: { hidden: false }, configurable: true });
 Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
-
-/** A page to draw on that only remembers the words. */
-const paper = () => {
-  /** @type {string[]} */
-  const words = [];
-  const ctx = new Proxy(/** @type {any} */ ({}), {
-    get: (o, k) => {
-      if (k in o) return o[k];
-      if (k === 'fillText') return (/** @type {string} */ t) => words.push(t);
-      if (k === 'measureText') return (/** @type {string} */ t) => ({ width: t.length * 15 });
-      if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => ({ addColorStop() {} });
-      return () => {};
-    },
-    set: (o, k, v) => Reflect.set(o, k, v),
-  });
-  return { ctx, words };
-};
 
 let seq = 0;
 /** `n` words that are nowhere else. */
@@ -137,7 +120,7 @@ function bind(/** @type {ReturnType<typeof talk>[]} */ talks, { counts = true, t
     view: /** @type {any} */ ({
       lay: async (/** @type {any} */ leaf, /** @type {number} */ way) => {
         const page = paper();
-        const hits = leaf?.draw(page.ctx, null, 0).hits ?? [];
+        const hits = leaf?.draw(page.ctx, null, 0, 2080).hits ?? [];
         laid.push({ way, words: page.words.join(' '), hits, shut: !leaf });
       },
       touchLeaf: () => {},
@@ -482,17 +465,14 @@ test('the past days list every month there is, and ask for its days as one comes
   const now = t('now', '2026-12-20');
   const list = pastOf(months, new Map([['2026-11', [t('a', '2026-11-02')]]]), [now, t('b', '2026-12-19')], { id: 'now', date: new Date(2026, 11, 20) }, (x) => x.title);
   assert.deepEqual(list.map((m) => [m.name, m.book, m.bound, m.far ?? 0]), [['December', '2026-12', 2, 3], ['November', '2026-11', 20, 0], ['March 2019', '2019-03', 2, 2]]);
-  const p = paper();
-  const r = drawPast(p.ctx, { months: list, scroll: 0 });
+  const r = read(pastRoll(paper().ctx, { months: list }), 0, 9000);
   assert.deepEqual(r.wants, ['2026-12', '2019-03']);
   assert.ok(r.hits.some((h) => h.kind === 'volume' && h.month === '2026-12'));
-  assert.match(p.words.join(' '), /a book of ii conversations/);
+  assert.match(r.words, /a book of ii conversations/);
   // offline: a month whose days are not here says so, in the room kept for them
   const off = pastOf(months, new Map(), [], { id: 'now', date: new Date(2026, 11, 20) }, (x) => x.title, 'Not here yet.');
-  const q = paper();
-  drawPast(q.ctx, { months: off, scroll: 0 });
-  assert.match(q.words.join(' '), /Not here yet\./);
-  assert.doesNotMatch(p.words.join(' '), /Not here yet/);
+  assert.match(read(pastRoll(paper().ctx, { months: off }), 0, 9000).words, /Not here yet\./);
+  assert.doesNotMatch(r.words, /Not here yet/);
 });
 
 test('a title leaf says what is in the book', () => {
@@ -517,111 +497,57 @@ test('a word that is found stands on the leaf that opens, however long the answe
 
 // ---------------------------------------------------------------- the sheets they are painted on (bookview.js)
 
-/** The book's pages over a room that only remembers what was last put on each texture. */
-function room() {
-  /** @type {(() => void)[]} */
-  let frames = [];
-  let clock = 1000;
-  globalThis.requestAnimationFrame = /** @type {any} */ ((/** @type {(t: number) => void} */ f) => frames.push(() => f(clock)));
-  globalThis.cancelAnimationFrame = (/** @type {number} */ n) => {
-    if (n) frames[n - 1] = () => {};
-  };
-  Object.assign(globalThis.document, {
-    createElement: () => {
-      const p = paper();
-      p.ctx.clearRect = () => {
-        p.words.length = 0;
-      };
-      p.ctx.drawImage = () => {};
-      return { width: 0, height: 0, getContext: () => p.ctx, page: p };
-    },
-  });
-  globalThis.addEventListener ??= /** @type {any} */ (() => {});
-  globalThis.removeEventListener ??= /** @type {any} */ (() => {});
-  const now = performance.now;
-  performance.now = () => clock;
-  /** @type {{ tex: any, t: number }} */
-  const leaf = { tex: null, t: -1 };
-  /** @type {any[]} */
-  const added = [];
-  const surfaces = {
-    canvasTexture: () => ({ words: '', dots: 0 }),
-    fill: (/** @type {any} */ t, /** @type {any} */ c) => Object.assign(t, { words: c.width > 1 ? c.page.words.join(' ') : '', dots: c.width }),
-    refreshMips: () => {},
-    add: (/** @type {any} */ _def, /** @type {any} */ tex) => {
-      const s = { tex, show: true };
-      added.push(s);
-      return s;
-    },
-    setLeaf: (/** @type {any} */ tex, /** @type {number} */ t) => Object.assign(leaf, { tex, t }),
-  };
-  const def = { pos: [], uv: [], idx: [] };
-  const view = createBookView({ space: /** @type {any} */ ({ surfaces, changed() {}, toScreen: () => [0, 0], look: { live: { pageL: def, pageR: def } } }), date: () => new Date(2026, 11, 20) });
-  /** Frames go by. */
-  const run = async (/** @type {number} */ ms) => {
-    for (const end = clock + ms; clock < end; ) {
-      clock += 50;
-      const f = frames;
-      frames = [];
-      for (const g of f) g();
-      await Promise.resolve();
-    }
-    await new Promise((r) => setImmediate(r));
-  };
-  return { view, leaf, run, lies: () => added[1].tex, end: () => (performance.now = now) };
-}
-
+/** A leaf with a word or two in the middle of it. */
 const written = (/** @type {string} */ words) => ({
-  draw: (/** @type {any} */ ctx) => {
-    ctx.clearRect(0, 0, 1, 1);
-    ctx.fillText(words, 0, 0);
+  draw: (/** @type {any} */ ctx, /** @type {any} */ _, /** @type {number} */ a, /** @type {number} */ b) => {
+    if (a <= 1000 && b > 1000) ctx.fillText(words, 0, 0);
     return { hits: [] };
   },
 });
 
 test('a leaf goes over the next, and comes back over the one read; shut, the past days lie there again, and a sheet is let go', async () => {
-  const { view, leaf, run, lies, end } = room();
+  const { view, leaf, said, run, lies, end } = room();
   view.setPast(/** @type {any} */ ([{ name: 'December', n: 12, days: [{ n: 4, letter: 'b', entries: [{ id: 'a', title: 'Past' }] }] }]));
   await run(200);
   void view.turnLeaf(true);
   await run(2500);
-  assert.match(lies().words, /December.*Past/);
+  assert.match(lies(), /December.*Past/);
   void view.lay(written('one'), 1);
   await run(100);
-  assert.match(leaf.tex.words, /December/, 'what was read goes over');
-  assert.equal(lies().words, 'one', 'the next lies under it');
+  assert.match(said(leaf.sheet), /December/, 'what was read goes over');
+  assert.equal(lies(), 'one', 'the next lies under it');
   await run(2500);
   assert.equal(leaf.t, 1);
   void view.lay(written('two'), 1);
   await run(100);
-  assert.deepEqual([leaf.tex.words, lies().words], ['one', 'two']);
+  assert.deepEqual([said(leaf.sheet), lies()], ['one', 'two']);
   await run(2500);
   void view.lay(written('one'), -1);
   await run(100);
-  assert.deepEqual([leaf.tex.words, lies().words], ['one', 'two'], 'back: it comes over the one read');
+  assert.deepEqual([said(leaf.sheet), lies()], ['one', 'two'], 'back: it comes over the one read');
   await run(2500);
-  assert.equal(lies().words, 'one');
+  assert.equal(lies(), 'one');
   assert.equal(leaf.t, 1, 'and today stays turned over, so that what is written there can be touched');
   void view.lay(null, -1);
   await run(100);
-  assert.match(leaf.tex.words, /December/);
-  assert.equal(lies().words, 'one');
+  assert.match(said(leaf.sheet), /December/);
+  assert.equal(lies(), 'one');
   await run(2500);
-  assert.match(lies().words, /December.*Past/, 'the past days, written, not an empty page');
+  assert.match(lies(), /December.*Past/, 'the past days, written, not an empty page');
   view.scrollBy(10, 'T');
   await run(200);
-  assert.match(lies().words, /December/);
+  assert.match(lies(), /December/);
   // shut at once, and open again
   void view.lay(written('three'), 0);
-  assert.equal(lies().words, 'three');
+  assert.equal(lies(), 'three');
   void view.lay(null, 0);
-  assert.match(lies().words, /December/);
+  assert.match(lies(), /December/);
   // today is turned back to straight from a volume
   void view.lay(written('four'), 0);
   void view.turnLeaf(false);
   await run(1);
-  assert.equal(lies().words, 'four', 'it lies there until today is over it');
+  assert.equal(lies(), 'four', 'it lies there until today is over it');
   await run(2500);
-  assert.equal(leaf.tex, null);
+  assert.equal(leaf.sheet, null);
   end();
 });
