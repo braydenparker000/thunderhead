@@ -14,8 +14,7 @@ import { startUpdates } from '/th/update.js';
 
 const ROUTES = { '/settings/password/': 'account', '/settings/agents/': 'agents', '/settings/devices/': 'devices', '/settings/memory/': 'memory', '/settings/photos/': 'photos', '/settings/workshop/': 'workshop' };
 
-/** Whether the app names a release of Photos' private network (lab/engine/net-super-pin.js; tests/lab-super.test.mjs holds the two
- * together): home asks for nothing of it until then. */
+/** Whether lab/engine/net-super-pin.js names a release of Photos' network (a test holds the two together). */
 const NEXT_NET = true;
 
 // The service worker works with or without sign-in.
@@ -94,8 +93,7 @@ async function start() {
   // The editor's reports go to the owner's storage from the background worker (th/report/send.js); a while after
   // home opens it is asked again, and where there is no background worker home sends them itself.
   setTimeout(() => import('/th/report/journal.js').then((j) => { if (navigator.serviceWorker?.controller) j.sendSoon(); else return import('/th/report/fields.js').then(() => import('/th/report/send.js')).then(() => /** @type {any} */ (globalThis).thReportSend()); }).catch(() => {}), 8000);
-  // Photos' private network (API.md §11.32), where the app names one the phone lacks: fetched here, since Photos' page may reach no server.
-  // Soon after the first paint: going on to Photos leaves this page, and a file on its way with it (it is asked for again next time).
+  // Photos' network (API.md §11.32), if the phone lacks it: its own page may reach no server. Soon, as leaving home ends it.
   if (NEXT_NET) setTimeout(() => import('/lab/engine/net-super-store.js').then((m) => m.fetchSuper()).catch(() => {}), 4_000);
   // What's new after an update (th/news), once per release, unless the owner turned it off.
   if (localStorage.getItem('th.s.chat.news') !== 'false') requestAnimationFrame(() => setTimeout(() => import('/th/news/news.js').then((m) => m.startNews()).catch(() => {}), 0));
