@@ -127,6 +127,13 @@ test('home fetches its file signed in and keeps it; then it is the network Photo
     return { out, same: a === b, other: a !== (await X.exportKey(/** @type {any} */ (plan), {})), now: await S.superNow() === S.superId() };
   });
   assert.deepEqual(copies, { out: [null, [7, 130, 2], null, [7, null, null]], same: true, other: true, now: true });
+  // signed out and in again: its file is gone, what ran here last still remembered. What will run is Anvil, and an export's key says so
+  await p.page.evaluate(() => caches.delete('th-nets')); await p.photos();
+  const gone = await p.page.evaluate(async () => {
+    const N = await import('/lab/engine/neural.js'), T = await import('/lab/engine/graph/which-net.js'), was = JSON.parse(localStorage.getItem('th.editor.net.ran') || '{}').model;
+    await T.probeModel(); return { was, name: await N.probeModelName(), tag: T.netTag() };
+  });
+  assert.deepEqual(gone, { was: 'Supercell', name: 'Anvil', tag: { v4: 2 } });
   await p.close();
 });
 
@@ -151,9 +158,12 @@ test('a file that is not the one named is never kept, and one that fails its pro
   const ran = await q.page.evaluate(async () => {
     const N = await import('/lab/engine/neural.js'), device = await (await navigator.gpu.requestAdapter()).requestDevice(), faults = /** @type {string[]} */ ([]);
     addEventListener('th-fault', (e) => faults.push(/** @type {CustomEvent} */ (e).detail.err.message));
+    // its file is here, so the name looked up is Supercell's; an export that begins finds out first that Anvil is what runs
+    const T = await import('/lab/engine/graph/which-net.js'); await T.probeModel(); const looked = T.netTag(); await T.settleModel(device); const settled = T.netTag();
     const net = await N.compile(device);
-    return { name: net.modelName, faults, status: await N.modelStatus() };
+    return { name: net.modelName, faults, status: await N.modelStatus(), looked: Object.keys(looked), settled };
   });
+  assert.deepEqual([ran.looked, ran.settled], [['v5'], { v4: 2 }]);
   assert.deepEqual([ran.name, ran.status.shipped, ran.status.ran, ran.status.fell], ['Anvil', 'Supercell', 'Anvil', true]);
   assert.equal(ran.faults.length, 1); assert.match(ran.faults[0], /^Supercell did not start: .*proof failed/);
   await q.close();

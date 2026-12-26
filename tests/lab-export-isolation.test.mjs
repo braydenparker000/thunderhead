@@ -329,6 +329,9 @@ const MOCK_EXPORTS = {
       };
     };
   \`,
+  'lab/engine/net-super-store.js': \`
+    export const superNow = async () => globalThis.__TH_EXPORT_MOCKS__.superNow || '';
+  \`,
   'lab/engine/graph/export.js': \`
     const M = globalThis.__TH_EXPORT_MOCKS__;
     export const exportKey = async (photo, edit, how) => {
@@ -604,6 +607,11 @@ test('save.madeAlready() reports real completed band fraction on the render grap
 
   const frac = await save.madeAlready({ photoId: 'g1', wide: false, ultra: false, best: true, edit });
   assert.equal(frac, 0.5, 'madeAlready returns 2000/4000 = 0.5 on render graph');
+
+  // Bands another network made are not carried on from, so they are not counted either
+  M.superNow = 'other-1.01234567';
+  assert.equal(await save.madeAlready({ photoId: 'g1', wide: false, ultra: false, best: true, edit }), 0, 'made before another network came');
+  M.superNow = '';
 
   // Changing the edit invalidates the kept-band progress
   const edited = { ...edit, light: { ...edit.light, exposure: 1.25 } };

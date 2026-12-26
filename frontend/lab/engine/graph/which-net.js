@@ -7,7 +7,7 @@
 import { APEX_V4_DEPLOYED } from '../net-v4-bridge.js';
 import { SUPERCELL } from '../net-super-pin.js';
 import { superId } from '../net-super-store.js';
-import { compiledModelName, probeModelName } from '../neural.js';
+import { compile, compiledModelName, compiledSecond, probeModelName } from '../neural.js';
 
 /** Anvil, or Supercell in its place. */ export let v4Active = APEX_V4_DEPLOYED;
 /** Supercell. */ export let superActive = false;
@@ -28,6 +28,13 @@ export async function probeModel() {
 }
 /** A network compiled on this page: it is the one that runs here. @param {{ isV4?: boolean, isV3?: boolean, modelName?: string, second?: boolean }} n */
 export function noteModel(n) { v4Active = !!n.isV4; superActive = v4Active && isSuper(n.modelName); secondEnd = superActive && !!n.second; v3Active = !!n.isV3; modelChecked = true; }
+/** Before an export: the network that will make it, known for sure. The name looked up can turn out another's (a file that fails
+ * its proof here, or that came after this page looked), and one picture is never made by two. Only where a release of the owner's own
+ * is named, and nothing once a network has compiled. @param {GPUDevice} device */
+export async function settleModel(device) {
+  if (superId() && !compiledModelName()) { const net = await compile(device).catch(() => null); if (net) return noteModel({ isV4: net.isV4, isV3: net.isV3, modelName: net.modelName, second: !!compiledSecond() }); }
+  await probeModel();
+}
 /** Tests: forget which network runs (another build's page, as it were). */
 export function forgetModel() { v4Active = APEX_V4_DEPLOYED; superActive = false; secondEnd = false; v3Active = !APEX_V4_DEPLOYED; modelChecked = false; }
 /** The network in a block's key: Supercell by its release and its file, so no other's blocks are ever taken for its own. */

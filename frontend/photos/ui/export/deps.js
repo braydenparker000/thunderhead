@@ -168,7 +168,7 @@ export async function exportPhoto(photo, edit, jobs, how = {}) {
       const [pw, ph] = photo.size(edit, 0);
       presets = reconcilePresets(part.jobs, presets, pw, ph);
       const gh = { tier: part.best ? 'best' : 'full', tta: part.tta, space: part.space, signal: how.signal, progress: step }, clock = /** @type {Record<string, any>} */ ({}), began = performance.now();
-      const held = await g.exportKey(photo, edit, gh)
+      const held = await g.exportKey(photo, edit, { ...gh, begins: true })
         .then((/** @type {string} */ k) => save.keepGraph(k, { photoId, space: part.space, tier: gh.tier, tta: gh.tta, height: ph, editHash }))
         .catch(() => null);
       // as today's export (app/save.js `save`): JPEGs by the decoder thread's encoder, the timings kept (the Export board's estimate reads them)

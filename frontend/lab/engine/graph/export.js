@@ -14,23 +14,27 @@ import { holdFill } from './fill.js';
 import { STARFISH_CORE } from './grid.js';
 import { hashOf } from './keys.js';
 import { PRIORITY } from './schedule.js';
-import { probeModel } from './which-net.js';
+import { netTag, probeModel, settleModel } from './which-net.js';
 
 /** @typedef {import('./index.js').PhotoGraph} PhotoGraph @typedef {import('../export.js').Keep} Keep
  * @typedef {{ tier?: 'full' | 'best', tta?: 1 | 4, space?: 'srgb' | 'display-p3', signal?: AbortSignal, keep?: Keep | ((key: string) => Keep | null | Promise<Keep | null>) | null,
- *   progress?: (f: number) => void, clock?: Record<string, any> | null, encode?: import('../files.js').Band, worker?: boolean, owner?: string }} How
+ *   progress?: (f: number) => void, clock?: Record<string, any> | null, encode?: import('../files.js').Band, worker?: boolean, owner?: string, begins?: boolean }} How
  *   `keep`: the kept bands, or a function given the export's graph key (`exportKey`) that returns the store for it, so a
- *   band kept for one edit, tier or space is never taken for another's */
+ *   band kept for one edit, tier or space is never taken for another's. `begins`: the key is asked because this export begins, so
+ *   the network that will make it is compiled first; without it the key names the one looked up (a screen asks how far one got) */
 
 /** The request a piece of an export is. @param {any} edit @param {import('./grid.js').Rect | 'all'} region @param {How} how */
 const requestOf = (edit, region, how) => /** @type {import('./index.js').Request} */ ({
   edit, region, level: 0, tier: how.tier || 'full', purpose: 'export', output: { space: how.space || 'srgb', depth: 16, dither: false },
   produce: { tta: how.tta === 4 ? 4 : 1 }, signal: how.signal, degrade: false, owner: how.owner || 'export', priority: PRIORITY.export,
 });
+/** The network this photo's export will be made by is known for sure. @param {PhotoGraph} photo */
+const settled = async (photo) => { const device = (await photo.graph.current()).eng?.backend?.device; await (device ? settleModel(device) : probeModel()); };
 /** The graph's key of an export (the output node's plan at L0 for the whole picture: every node's key under it, the
  * edit, tier, space and Starfish's views), what its kept bands are filed under. @param {PhotoGraph} photo @param {any} edit @param {How} [how] */
 export async function exportKey(photo, edit, how = {}) {
-  await probeModel();   // (the key names the network: bands one network made are never joined to another's)
+  // (the key names the network: bands one network made are never joined to another's)
+  if (how.begins && how.tier === 'best') await settled(photo); else await probeModel();
   const { ev } = await photo.graph.current(), req = requestOf(edit, 'all', how);
   return hashOf([ev.planOf(photo.sink, 0, photo.graph.ctxOf(req), new Map()).key, req.produce]);
 }
@@ -41,7 +45,9 @@ export async function exportKey(photo, edit, how = {}) {
  * @param {PhotoGraph} photo @param {any} edit @param {import('../export.js').Job[]} jobs @param {How} [how] */
 export async function exportPhoto(photo, edit, jobs, how = {}) {
   const best = how.tier === 'best', [sw, sh] = photo.size(edit, 0);
-  const keep = typeof how.keep === 'function' ? await how.keep(await exportKey(photo, edit, how)) : how.keep || null;
+  const keep = typeof how.keep === 'function' ? await how.keep(await exportKey(photo, edit, { ...how, begins: true })) : how.keep || null;
+  if (best) await settled(photo);
+  const made = JSON.stringify(netTag());
   const stats = { pieces: 0, ms: 0 };
   const big = {
     width: sw, height: sh, raw: true,
@@ -56,6 +62,7 @@ export async function exportPhoto(photo, edit, jobs, how = {}) {
           const want = { x: X + EDGE, y: Y + EDGE, w: cw - 2 * EDGE, h: ch - 2 * EDGE }, t0 = performance.now();
           try {
             const r = await photo.render(requestOf(edit, want, how));
+            if (best && JSON.stringify(netTag()) !== made) throw new Error('Another network took over while the export ran. Export the photo again.');   // (one picture is never made by two)
             last = r.words; stats.pieces++; stats.ms += performance.now() - t0;
             return { X: r.rect.x, Y: r.rect.y, cw: r.rect.w, ch: r.rect.h };
           } catch (e) {

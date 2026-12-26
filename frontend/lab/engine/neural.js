@@ -75,7 +75,7 @@ export const compiledSecond = () => compiledEnd;
 export function probeModelName() {
   if (compiledLabel) return Promise.resolve(compiledLabel);
   probedLabel ||= (async () => {
-    const shipped = await shippedName(), name = remembered() || shipped;
+    const shipped = await shippedName(), was = remembered(), name = was && (shipped === 'Supercell' || !/^Supercell/.test(was)) ? was : shipped;   // (Supercell remembered, its file gone with a sign-out: not what will run)
     if (compiledLabel) return compiledLabel;
     setModelLabel(name);
     return name;

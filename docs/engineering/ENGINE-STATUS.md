@@ -83,7 +83,8 @@ the owner has run it on the Galaxy A15 and A35, treat speed, memory and Mali beh
   what it always was (`toldNoise`).
 - **What a network made is filed under its name** (`graph/which-net.js` `netTag`, `net-super-store.js` `superNow`): its
   blocks, the small picture it cleaned (`photos/app/copy-kept.js`) and an unfinished export's bands. So the first page
-  after Supercell arrives makes them again and joins nothing of Anvil's to them.
+  after Supercell arrives makes them again and joins nothing of Anvil's to them. An export compiles its network before it
+  names its bands (`settleModel`), and stops rather than go on if another takes over half-way.
 - **The runner's numbers:** on a software GPU they are a plain-JS reference's (tests, a made-up network); a half-trained
   network matched its training code to 3e-5 in full floats.
 
