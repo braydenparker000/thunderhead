@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fromHalf, layersOf, packFold, packKeep, packTiles, readSuper, rowsFor, toHalf } from '../frontend/lab/engine/net-super.js';
 import { SUPERCELL } from '../frontend/lab/engine/net-super-pin.js';
-import { fetchSuper, hasSuper, keptSuper, superId, superNow } from '../frontend/lab/engine/net-super-store.js';
+import { enhances, fetchSuper, hasSuper, keptSuper, superId, superNow } from '../frontend/lab/engine/net-super-store.js';
 import { noiseFloor, sensorNoise, toldNoise } from '../frontend/lab/engine/noise-fit.js';
 import { madeBy, smallNoise } from '../frontend/lab/engine/graph/nodes/small.js';
 import * as T from '../frontend/lab/engine/graph/which-net.js';
@@ -68,9 +68,11 @@ test('a layer is cut in strips that cover it, few of them small', () => {
   for (const s of [32, 44, 88, 176, 352]) { const r = rowsFor(s, s), tall = s / 2; assert.ok(r >= 3 && r <= tall, `${s}: ${r}`); assert.ok(Math.ceil(tall / r) <= 44); }
 });
 
-test('no release is named: nothing is fetched, home does not even look, and Anvil has its own name', async () => {
-  assert.deepEqual(SUPERCELL, { release: '', sha256: '' });
-  assert.deepEqual([await keptSuper(), await hasSuper(), await fetchSuper(), await superNow(), superId()], [null, false, false, '', '']);
+test('the release named is a whole name and fingerprint, and home asks for it; with none named nothing is fetched', async () => {
+  const none = { release: '', sha256: '' };
+  if (SUPERCELL.release) { assert.match(SUPERCELL.release, /^[a-z0-9][a-z0-9-]{0,31}$/); assert.match(SUPERCELL.sha256, /^[0-9a-f]{64}$/); } else assert.deepEqual(SUPERCELL, none);   // (none named: back to Anvil)
+  assert.deepEqual([await keptSuper(none), await hasSuper(none), await fetchSuper(none), await enhances(none), superId(none)], [null, false, false, false, '']);
+  assert.equal(await superNow(), '', 'named or not, until its file is on the phone another network runs');
   assert.deepEqual(readFileSync(new URL('../frontend/apps/home/boot.js', import.meta.url), 'utf8').match(/const NEXT_NET = (\w+);/)?.[1], String(Boolean(SUPERCELL.release)), 'home asks once a release is named, and only then');
   assert.equal(superId({ release: 'a-1', sha256: '0123456789abcdef' }), 'a-1.01234567');
 });

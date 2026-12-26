@@ -16,7 +16,7 @@ const ROUTES = { '/settings/password/': 'account', '/settings/agents/': 'agents'
 
 /** Whether the app names a release of Photos' private network (lab/engine/net-super-pin.js; tests/lab-super.test.mjs holds the two
  * together): home asks for nothing of it until then. */
-const NEXT_NET = false;
+const NEXT_NET = true;
 
 // The service worker works with or without sign-in.
 startUpdates();
