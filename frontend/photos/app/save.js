@@ -18,7 +18,7 @@ import { keyOf, rowsKept, sweep } from './export-kept.js';
 import { releaseViews } from './zoom.js';
 import { setting as settingOf, isReady } from './settings.js';
 import { fromState, startToNames, startToPaths, toState } from './doc/legacy.js';
-import { hashOf } from './doc/paths.js';
+import { markOfEdit } from './doc/paths.js';
 import { startFor } from './starts.js';
 
 /** @typedef {{ fmt: string, long: number, q: number, meta: 'All' | 'Copyright only' | 'None', gps: boolean, file: string, sharpen?: string, amt?: string, space?: string, ultra?: boolean, hdr?: boolean, watermark?: import('/lab/engine/watermark.js').WatermarkSpec | null }} Preset
@@ -62,7 +62,7 @@ export function netWhy() { return 'on'; }   // (Anvil makes every export: no set
 const netOn = () => netWhy() === 'on';
 const BANDS = 'v2-';
 const GRAPH_KEPT = 'th.editor.export.graph';
-/** @typedef {{ dir: string, photoId: string, space: string, tier: string, tta: number, height: number, editHash: string }} GraphBandMeta */
+/** @typedef {{ dir: string, photoId: string, space: string, tier: string, tta: number, height: number, editHash: string, net?: string }} GraphBandMeta */
 let graphKeptMem = /** @type {Record<string, GraphBandMeta>} */ ({});
 function readGraphKept() {
   try {
@@ -123,6 +123,8 @@ async function staleBands() {
     await Promise.all(old.map((name) => root.removeEntry(name, { recursive: true }).catch(() => {})));
   } catch { /* no file system here, or nothing kept */ }
 }
+/** The Supercell that runs on this phone, '' for Anvil (engine/net-super-store.js). */
+const superHere = () => import(['/lab/engine', 'net-super-store.js'].join('/')).then((/** @type {any} */ m) => /** @type {Promise<string>} */ (m.superNow())).catch(() => '');
 /** How much of a photo's export is made already and kept (0 to 1), supporting both the render graph and classic paths.
  * @param {{ wide?: boolean, ultra?: boolean, best?: boolean, photoId?: string, edit?: any, graphPhoto?: any }} [o] */
 export async function madeAlready(o = {}) {
@@ -141,8 +143,9 @@ export async function madeAlready(o = {}) {
       const edit = o.edit
         || (isOpen ? (await import('./session/edit.js').catch(() => null))?.edit?.() : null)
         || (await (await import('./doc/match.js').catch(() => null))?.editOf?.(pId).catch(() => null));
-      const editHash = edit ? hashOf(edit) : '';
-      const tracked = readGraphKept();
+      const editHash = edit ? markOfEdit(edit) : '';
+      const net = wantBest ? await superHere() : '';
+      const tracked = Object.fromEntries(Object.entries(readGraphKept()).filter(([, x]) => (x.net || '') === net));   // (what another network made is not carried on from)
       const slot = tracked[`${pId}|${space}|${tier}|${tta}`]
         || Object.values(tracked).find((x) => x.photoId === pId && x.space === space && x.tta === tta && (!editHash || !x.editHash || x.editHash === editHash));
       if (slot && slot.height > 0 && (!editHash || !slot.editHash || slot.editHash === editHash)) {
@@ -235,8 +238,8 @@ export const headNow = async (photoId = '') => { const id = photoId || photo.cur
 export async function keepGraph(key, info) {
   const dirName = graphBandDir(key, info?.scope || '');
   if (info?.photoId) {
-    const space = info.space || 'srgb', tier = info.tier || 'full', tta = info.tta || 1;
-    const m = { ...readGraphKept(), [`${info.photoId}|${space}|${tier}|${tta}`]: { dir: dirName, photoId: info.photoId, space, tier, tta, height: info.height || 0, editHash: info.editHash || '' } };
+    const space = info.space || 'srgb', tier = info.tier || 'full', tta = info.tta || 1, net = tier === 'best' ? await superHere() : '';
+    const m = { ...readGraphKept(), [`${info.photoId}|${space}|${tier}|${tta}`]: { dir: dirName, photoId: info.photoId, space, tier, tta, height: info.height || 0, editHash: info.editHash || '', ...(net ? { net } : {}) } };
     writeGraphKept(m);
   }
   return keepScoped(dirName);
@@ -364,7 +367,7 @@ export async function openClassicExport(id, edit, opts = {}) {
       const ultra = best && (partHow.tta ? partHow.tta === 4 : presets.some((x) => x.ultra));
       await eng.render(a.ev, a.contrast, { ...a.more, fit: false, views: false, wide });
       const way = () => (clock.net ? 'network' : !plain && pref('photos.demosaic') === 'faster' ? 'faster' : 'classic');
-      const sup = best ? await (await import(['/lab/engine', 'net-super-store.js'].join('/'))).superNow() : '';   // (Anvil's bands are never joined to Supercell's)
+      const sup = best ? await superHere() : '';   // (Anvil's bands are never joined to Supercell's)
       const classicKey = best && !plain ? BANDS + await keyOf({ bands: BANDS, ...(sup ? { net: sup } : {}), id, edit: toState(finalEdit), size: [big.width, big.height], best, wide, ultra, set: Object.keys(localStorage).filter((k) => k.startsWith('th.s.photos.')).sort().map((k) => [k, localStorage.getItem(k)]), build: CONFIG.commit }) : '';
       const held = classicKey ? await keepScoped(classicKey).catch(() => null) : null;
       let files;

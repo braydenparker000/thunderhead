@@ -21,7 +21,15 @@ export async function tryCompileSuper(device, kind) {
     const net = readSuper(file);
     runner = await createSuperRunner(device, net, { win: V4_WIN, f16: kind === 'f16' });
     const off = await proofApexV4(device, runner, 12);
-    const state = await dressNet(device, runner, { modelName: 'Supercell', off, anchored: !!net.shape.anchor });
+    if (runner.hasDetail) {   // (its other end, XD Detail, is held to the same: should only that fail, Supercell runs without it)
+      try { runner.setXd(1); await proofApexV4(device, runner, 12); runner.setXd(0); }
+      catch (err) {
+        console.warn('Supercell runs without XD Detail:', err);
+        runner.destroy(); runner = null;
+        runner = await createSuperRunner(device, { ...net, detail: null }, { win: V4_WIN, f16: kind === 'f16' });
+      }
+    }
+    const state = await dressNet(device, runner, { modelName: 'Supercell', off, hasDelta: runner.hasDetail, anchored: !!net.shape.anchor });
     return { ...state, isSuper: true };
   } catch (err) {
     lastFailure = err;

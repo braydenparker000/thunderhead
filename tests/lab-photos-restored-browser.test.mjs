@@ -77,14 +77,22 @@ test('White balance: Auto and the eyedropper in Color', opts, async () => {
   await inEditor(page, ids[2]);
   await shown(page, '#t2-tab-color').tap();
   await sheetAt(page, 'half');
+  // (a white of its own first: nothing in this photo is neutral, so Auto goes back to the camera's, and is a step only from another)
+  await page.evaluate(async () => (await import('/photos/app/session.js')).setValues({ Temp: 4200, Tint: 12 }, '', 'Warmer'));
   const n0 = (await lastStep(page)).at;
   await shown(page, '[title="Auto white balance"]').tap();
   await until(page, async ([n0]) => { const x = (await import('/photos/app/doc/open.js')).history(); return x.at > n0 && /^White balance · Auto/.test(x.items[x.at - 1].label); }, [n0]);
   // the eyedropper: armed, a tap on the photo picks the white there
   await shown(page, '[aria-label^="Pick white balance from the photo"]').tap();
   await page.waitForSelector('.t2-pick-layer');
-  const box = await page.locator('.ed-screen:not([hidden]) .vw-slot').boundingBox();
-  await page.locator('.t2-pick-layer').tap({ position: { x: box.width * 0.3, y: Math.min(box.height * 0.5, 200) } });
+  // (on the picture itself, once it lies still: it moves up as the sheet comes, and a tap beside it picks nothing)
+  const spot = () => page.evaluate(async () => {
+    const r = document.querySelector('.t2-pick-layer').getBoundingClientRect(), p = (await import('/photos/ui/viewer/viewer.js')).fromPicture(0.3, 0.5);
+    return { x: Math.round(p.x - r.left), y: Math.round(p.y - r.top) };
+  });
+  let at = await spot(), still = 0;
+  for (let k = 0; k < 200 && still < 3; k++) { await new Promise((r) => setTimeout(r, 100)); const now = await spot(); still = now.x === at.x && now.y === at.y ? still + 1 : 0; at = now; }
+  await page.locator('.t2-pick-layer').tap({ position: at });
   await until(page, async () => { const x = (await import('/photos/app/doc/open.js')).history(); return x.items[x.at - 1]?.label === 'White balance Picked'; });
   assert.equal(await page.locator('.t2-pick-layer').count(), 0, 'the picker is put away after its tap');
 });
@@ -148,8 +156,8 @@ test('the kept view: a photo opened again shows its last edit at once, before th
   await page.evaluate(async (S) => { (await import('/photos/app/doc/open.js')).set('light.contrast', 15); await (await import(S)).saveNow(); }, SESSION);   // an edit to keep
   await page.goBack();
   await page.waitForSelector('.ed-screen[data-screen="library"]:not([hidden]) .lib-tile');
-  await until(page, async ([id]) => { const { markOf } = await import('/photos/app/kept-view.js'), { hashOf } = await import('/photos/app/doc/paths.js'), { editOf } = await import('/photos/app/doc/match.js');
-    return (await import('/photos/app/store.js')).photos().find((p) => p.id === id)?.view === markOf(hashOf(await editOf(id))); }, [id]);
+  await until(page, async ([id]) => { const { markOf } = await import('/photos/app/kept-view.js'), { markOfEdit } = await import('/photos/app/doc/paths.js'), { editOf } = await import('/photos/app/doc/match.js');
+    return (await import('/photos/app/store.js')).photos().find((p) => p.id === id)?.view === markOf(markOfEdit(await editOf(id))); }, [id]);
   // open another photo between, so the one we come back to is opened anew
   await openPhoto(page, ids[0]);
   await page.goBack();

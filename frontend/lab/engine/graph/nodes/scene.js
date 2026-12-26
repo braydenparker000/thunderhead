@@ -33,7 +33,7 @@ import { upload as uploadPicture, copier as pictureCopier } from '../../picture.
 import { doing } from '../../work.js';
 import { calmIn, level as gentler, share, went } from '../../gentle.js';
 import { netTag, noteModel, probeModel, v3Active, v4Active } from '../which-net.js';
-import { asked, copyRect, decoded, detailNoise, fringe, grow, mosaicOf, overlap, sceneProducer, sensorArgs, sideOf, spotsOf, ttaOf } from './sensor-photo.js';
+import { asked, copyRect, decoded, detailNoise, fringe, grow, mosaicOf, overlap, sceneProducer, sensorArgs, sideOf, spotsOf, ttaOf, xdOf } from './sensor-photo.js';
 
 /** @typedef {import('../node.js').Job} Job @typedef {import('../node.js').Ctx} Ctx @typedef {import('../grid.js').Rect} Rect */
 const MB = 1 << 20;
@@ -61,7 +61,7 @@ export function standardNoise(edit, meta) {
 /** The network's own fields (what its block depends on before the hand-over, including CA fringe, retouch spots & Apex V4/V3 model tag). @param {any} edit @param {Ctx} ctx @param {Float32Array | null} [spots] */
 const netFields = (edit, ctx, spots = spotsOf(edit, ctx)) => {
   const a = sensorArgs(edit);
-  return { asked: asked(a.dial, ctx.photo.meta), z: 1, xd: a.xd, tta: ttaOf(ctx), room: 1, fringe: !!fringe(ctx.photo.meta), spots: spots ? hashOf(Array.from(spots)) : null, ...netTag() };
+  return { asked: asked(a.dial, ctx.photo.meta), z: 1, xd: xdOf(edit, ctx), tta: ttaOf(ctx), room: 1, fringe: !!fringe(ctx.photo.meta), spots: spots ? hashOf(Array.from(spots)) : null, ...netTag() };
 };
 /** The key fields (everything the scene's pixels depend on besides the photo, the producer and the variant). @param {any} edit @param {Ctx} ctx */
 export function sceneFields(edit, ctx) {
@@ -113,7 +113,7 @@ async function classic(job) {
  * 8 GB = 44 MB) so panning or straddling a block seam never evicts a block before the viewport finishes or re-runs clipped()
  * classic demosaic. Drops immediately on hard memory pressure via the budget shrinker. */
 const memo = /** @type {Map<string, { buffer: GPUBuffer, rect: Rect, device: GPUDevice }>} */ (new Map());
-const made = /** @type {Map<string, { buffer: GPUBuffer, rect: Rect, device: GPUDevice, isV4?: boolean, isV3?: boolean }>} */ (new Map());
+const made = /** @type {Map<string, { buffer: GPUBuffer, rect: Rect, device: GPUDevice, isV4?: boolean, isV3?: boolean, end?: number }>} */ (new Map());
 /** Single cached neural demosaicer runner reused across sequential export/pan blocks (avoids 54x GPU alloc/destroy churn). */
 let heldNet = /** @type {{ device: GPUDevice, mosaicBuf: GPUBuffer, sig: string, maxW: number, maxH: number, net: Awaited<ReturnType<typeof network>>, timer: any, busy: boolean } | null} */ (null);
 const deferDestroy = (/** @type {GPUDevice} */ device, /** @type {GPUBuffer} */ buffer) => {
@@ -161,7 +161,7 @@ let kept = null;
  * for 54 blocks at four seconds each. Held here, the blocks highest up the picture go first (an export never goes back
  * up), a row and a little more at most, and all of it once no export has asked for a while. Not on a phone with the
  * small budget: a row is about 100 MB of the page's memory. */
-const ultraRow = /** @type {Map<string, { bytes: Uint8Array, bi: number, bj: number }>} */ (new Map());
+const ultraRow = /** @type {Map<string, { bytes: Uint8Array, bi: number, bj: number, end: number }>} */ (new Map());
 let ultraTimer = /** @type {any} */ (null);
 const ULTRA_IDLE_MS = 30_000;
 const ultraCap = (/** @type {Record<string, any>} */ meta) => (budget().limit >= 900 * MB ? Math.ceil((meta.width || 0) / STARFISH_CORE) + 5 : 0);
@@ -170,14 +170,14 @@ function ultraTouch() {
   ultraTimer = setTimeout(() => ultraRow.clear(), ULTRA_IDLE_MS);
   ultraTimer?.unref?.();
 }
-/** @param {string} key @param {Uint8Array} bytes @param {number} bi @param {number} bj @param {Record<string, any>} meta */
-function ultraPut(key, bytes, bi, bj, meta) {
+/** @param {string} key @param {Uint8Array} bytes @param {number} bi @param {number} bj @param {Record<string, any>} meta @param {number} end the network's end: a row is held of each (Enhance) */
+function ultraPut(key, bytes, bi, bj, meta, end) {
   const cap = ultraCap(meta);
   if (!cap) return;
-  ultraRow.set(key, { bytes, bi, bj });
-  while (ultraRow.size > cap) {
+  ultraRow.set(key, { bytes, bi, bj, end });
+  while ([...ultraRow.values()].filter((v) => v.end === end).length > cap) {
     let first = '', at = /** @type {{ bi: number, bj: number } | null} */ (null);
-    for (const [k, v] of ultraRow) if (!at || v.bj < at.bj || (v.bj === at.bj && v.bi < at.bi)) { first = k; at = v; }
+    for (const [k, v] of ultraRow) if (v.end === end && (!at || v.bj < at.bj || (v.bj === at.bj && v.bi < at.bi))) { first = k; at = v; }
     ultraRow.delete(first);
   }
   ultraTouch();
@@ -195,18 +195,21 @@ async function keptBlock(job, b, key) {
   if (!bytes || bytes.byteLength !== b.w * b.h * 8 || !job.alive()) return null;
   const buffer = device.createBuffer({ size: bytes.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(buffer, 0, /** @type {any} */ (bytes));
-  return hold(made, key, { buffer, rect: b, device, isV4: v4Active, isV3: v3Active });
+  return hold(made, key, { buffer, rect: b, device, isV4: v4Active, isV3: v3Active, end: endOf(job.ctx) });
 }
-/** Holds a block in an LRU memo, the least-recently-used let go past memoCap(), any of another device's at once.
- * @template {{ buffer: GPUBuffer, rect: Rect, device: GPUDevice }} T
+/** Which of the network's ends a block is of: 0 the faithful picture, 1 the drawn layer (`DRAWN`). */
+const endOf = (/** @type {Ctx} */ ctx) => (/** @type {any} */ (ctx).drawn ? 1 : 0);
+/** Holds a block in an LRU memo, the least-recently-used let go past memoCap(), any of another device's at once. Counted for
+ * each of the network's ends by itself: a view with Enhance reads both in turn, and in one count they pushed each other out.
+ * @template {{ buffer: GPUBuffer, rect: Rect, device: GPUDevice, end?: number }} T
  * @param {Map<string, T>} m @param {string} key @param {T} v @returns {T} */
 function hold(m, key, v) {
   bindShrink();
   for (const [k, o] of m) if (o.device !== v.device) { deferDestroy(o.device, o.buffer); m.delete(k); }
   const old = m.get(key);
   if (old) { deferDestroy(old.device, old.buffer); m.delete(key); }
-  const cap = memoCap();
-  while (m.size >= cap) { const [k, o] = /** @type {[string, any]} */ (m.entries().next().value); deferDestroy(o.device, o.buffer); m.delete(k); }
+  const mine = [...m].filter(([, o]) => (o.end || 0) === (v.end || 0));
+  for (const [k, o] of mine.slice(0, Math.max(0, mine.length + 1 - memoCap()))) { deferDestroy(o.device, o.buffer); m.delete(k); }
   m.set(key, v);
   return v;
 }
@@ -232,8 +235,8 @@ export const forgetBlocks = () => { dropHeldNet(); ultraRow.clear(); for (const 
 /** Acquires the cached neural demosaicer runner for `(device, mosaic.buffer, infoSig, minW, minH)`, creating one if needed.
  * @param {Job} job @param {number} minW @param {number} minH */
 async function acquireNet(job, minW, minH) {
-  const device = /** @type {GPUDevice} */ (job.device), mosaic = mosaicOf(job), meta = job.meta, sArgs = sensorArgs(job.edit);
-  const info = infoOf(meta, 'starfish', job.ctx.photo.id, sArgs.xd);
+  const device = /** @type {GPUDevice} */ (job.device), mosaic = mosaicOf(job), meta = job.meta;
+  const info = infoOf(meta, 'starfish', job.ctx.photo.id, xdOf(job.edit, job.ctx));
   const sig = hashOf([job.ctx.photo.id, info.phase, info.black, info.white, info.wb, info.iso, info.noise, !!info.fringe]);
   if (heldNet && !heldNet.busy && heldNet.device === device && heldNet.mosaicBuf === mosaic.buffer && heldNet.sig === sig && heldNet.maxW >= minW && heldNet.maxH >= minH) {
     if (heldNet.timer) { clearTimeout(heldNet.timer); heldNet.timer = null; }
@@ -276,34 +279,38 @@ function releaseNet(h) {
  * (see `ultraRow`): the phone's reports show 118 network runs for a 54-block picture, a 52 s export become 157 s.
  * @param {Job} job @param {Awaited<ReturnType<typeof network>>} n @param {Rect} b @param {number} bi @param {number} bj */
 async function runNetBlock(job, n, b, bi, bj) {
-  const device = /** @type {GPUDevice} */ (job.device), meta = job.meta, sArgs = sensorArgs(job.edit);
-  const spots = spotsOf(job.edit, job.ctx), [smooth, keep, quiet] = asked(sArgs.dial, meta), tta = ttaOf(job.ctx);
+  const device = /** @type {GPUDevice} */ (job.device), meta = job.meta;
+  const spots = spotsOf(job.edit, job.ctx), [smooth, keep, quiet] = asked(sensorArgs(job.edit).dial, meta), tta = ttaOf(job.ctx);
   noteModel(n);
+  const xd = xdOf(job.edit, job.ctx);
   const key = madeKey(job.ctx, bi, bj);   // (made once the network that runs is known: the key names it)
   const exporting = job.purpose === 'export';
-  if (tta > 1) await n.runExport(b.x, b.y, b.w, b.h, spots, smooth, keep, quiet, tta, { signal: job.signal, all: true, xd: sArgs.xd });   // (an Ultra export: one symmetric view a submission; all four in every block, `all`: a block of two views beside one of four is a seam, net-tta.js)
+  if (tta > 1) await n.runExport(b.x, b.y, b.w, b.h, spots, smooth, keep, quiet, tta, { signal: job.signal, all: true, xd });   // (an Ultra export: one symmetric view a submission; all four in every block, `all`: a block of two views beside one of four is a seam, net-tta.js)
   else if (exporting && share('starfish') >= 1) {
     await job.turn();
-    await n.runExport(b.x, b.y, b.w, b.h, spots, smooth, keep, quiet, 1, { signal: job.signal, xd: sArgs.xd });
+    await n.runExport(b.x, b.y, b.w, b.h, spots, smooth, keep, quiet, 1, { signal: job.signal, xd });
   } else {
-    const ok = await n.pace(b.x, b.y, b.w, b.h, spots, smooth, keep, quiet, { turn: () => job.turn(), busy: () => job.wanted(), stop: () => !job.alive(), aim: Math.max(SLICE_MS, 20) * share('starfish'), xd: sArgs.xd });
+    const ok = await n.pace(b.x, b.y, b.w, b.h, spots, smooth, keep, quiet, { turn: () => job.turn(), busy: () => job.wanted(), stop: () => !job.alive(), aim: Math.max(SLICE_MS, 20) * share('starfish'), xd });
     if (!ok) await job.turn();   // (stopped: the turn says why, Cancelled or DeviceLost)
   }
   const size = b.w * b.h * 8;
   const buffer = device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
-  const store = tta > 1 ? null : kept, row = tta > 1 && exporting && ultraCap(meta) > 0;
+  // a layer asked of a network whose second end turned out not to run here (found out on the way) is the faithful picture:
+  // right for this once, and never filed under the layer's name
+  const layer = endOf(job.ctx) === 0 || !!n.second;
+  const store = tta > 1 || !layer ? null : kept, row = layer && tta > 1 && exporting && ultraCap(meta) > 0;
   const copy = store || row ? device.createBuffer({ size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }) : null;
   try { await job.submit((enc) => { enc.copyBufferToBuffer(n.out, 0, buffer, 0, size); if (copy) enc.copyBufferToBuffer(n.out, 0, copy, 0, size); }); } catch (e) { buffer.destroy(); copy?.destroy(); throw e; }
   if (copy) {
     const read = copy.mapAsync(GPUMapMode.READ).then(() => {
       const bytes = new Uint8Array(copy.getMappedRange()).slice();
-      if (row) ultraPut(key, bytes, bi, bj, meta);
+      if (row) ultraPut(key, bytes, bi, bj, meta, endOf(job.ctx));
       else void store?.put(key, bytes);   // (the store answers from memory until the file is written: block-store.js `pending`)
     }).catch(() => {}).finally(() => copy.destroy());
     if (exporting) await read;   // an export's next piece asks at once: the block is there by then (a view's is read back behind it)
   }
   went('starfish');
-  return hold(made, key, { buffer, rect: b, device, isV4: !!n.isV4, isV3: !!n.isV3 });
+  return hold(made, key, { buffer, rect: b, device, isV4: !!n.isV4, isV3: !!n.isV3, end: endOf(job.ctx) });
 }
 
 /** One block made by the network (reusing the cached demosaicer runner). @param {Job} job @param {Rect} b @param {number} bi @param {number} bj */
@@ -317,16 +324,18 @@ async function makeNet(job, b, bi, bj) {
 }
 
 /** One block as the scene has it: the network's (made, or held in `made`), the standard demosaic handed over where it must
- * be (net-clip.js: clip-only for V3, clip+SNR for Starfish v0.2, skipped for Anvil V4 which handles native +1 EV synthesis).
+ * be (net-clip.js: clip-only for V3, clip+SNR for Starfish v0.2). Anvil's and Supercell's need none, so the scene's block is
+ * the network's own, held once in `made`.
  * @param {Job} job @param {Rect} b @param {number} bi @param {number} bj */
 async function makeBlock(job, b, bi, bj) {
   if (kept) await probeModel();
   const device = /** @type {GPUDevice} */ (job.device), nk = madeKey(job.ctx, bi, bj);
   const n = touch(made, nk, device) || (await keptBlock(job, b, nk)) || await makeNet(job, b, bi, bj);
+  if (n.isV4) return n;
   const buffer = device.createBuffer({ size: b.w * b.h * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
   try {
     await job.submit((enc) => enc.copyBufferToBuffer(n.buffer, 0, buffer, 0, b.w * b.h * 8));
-    if (!n.isV4) await clipped(job, b, buffer, spotsOf(job.edit, job.ctx), !n.isV3);
+    await clipped(job, b, buffer, spotsOf(job.edit, job.ctx), !n.isV3);
   } catch (e) { buffer.destroy(); throw e; }
   return hold(memo, memoKey(job.ctx, bi, bj), { buffer, rect: b, device });
 }
@@ -409,6 +418,9 @@ export async function blocksToMake(ctx, at = null) {
 /** What the blocks to make depend on, as `blocksToMake` names it (the network that runs here as far as it is known now). @param {Ctx} ctx */
 blocksToMake.key = (ctx) => `${ownerOf(ctx)}|${hashOf(netFields(ctx.edit, ctx))}`;
 
+/** Whether every block a rectangle touches is held: nothing to make, so no room for the network to ask for. @param {Rect} rect @param {Ctx} ctx */
+const allHeld = (rect, ctx) => blocksOf(rect, ctx.photo.meta).every((b) => (v4Active ? made.has(madeKey(ctx, b.bi, b.bj)) : memo.has(memoKey(ctx, b.bi, b.bj))));
+
 /** The scene node. */
 export const SCENE = registerNode({
   id: 'scene.l0', domain: 'sensor', cache: 'n1', group: 4, cost: 'D', words: 2, precision: 'packed', stage: 'demosaic', variants: { m2: true },
@@ -419,11 +431,24 @@ export const SCENE = registerNode({
   reserve: (rect, ctx) => {
     if (ctx.photo.meta.picture) return rect.w * rect.h * 8 + 64 * 1024;
     if (sceneProducer(ctx.tier, ctx) !== 'starfish') { const m = fringeMargin(ctx.photo.meta); return demosaicBytes(rect.w + 2 * m, rect.h + 2 * m); }
-    return blocksOf(rect, ctx.photo.meta).every((b) => memo.has(memoKey(ctx, b.bi, b.bj))) ? 0 : STARFISH_BYTES;   // (a block held: nothing to make)
+    return allHeld(rect, ctx) ? 0 : STARFISH_BYTES;
   },
   run: async (job) => {
     if (job.producer === 'picture') return pictureScene(job);
     if (job.producer === 'none') throw new Error('this sensor is not X-Trans: the scene at L0 is not made (the L1 copy is the photo)');
     return job.producer === 'starfish' ? starfish(job) : classic(job);
   },
+});
+
+/** The same scene as the network's second end makes it, whole: likely fine texture drawn in (Photos' Enhance, Supercell only).
+ * detail.js mixes its brightness over the faithful scene by the slider's strength, so the network runs once more for a block
+ * the first time Enhance is asked for there, and never for a move of the slider. Read by nothing while Enhance is at 0, and
+ * not made ahead for the rest of the photo (graph/fill.js makes the faithful blocks alone): a view's blocks, and an export's. */
+const second = (/** @type {Ctx} */ ctx) => /** @type {Ctx} */ ({ ...ctx, drawn: true });
+export const DRAWN = registerNode({
+  id: 'drawn.l0', domain: 'sensor', cache: 'n1', group: 4, cost: 'D', words: 2, precision: 'packed', stage: 'demosaic', variants: { m2: true },
+  inputs: () => [{ id: 'raw', level: 0 }], need: () => /** @type {Record<string, 'all'>} */ ({ raw: 'all' }),
+  producer: sceneProducer, keyFields: (edit, ctx) => ({ ...sceneFields(edit, second(ctx)), drawn: 1 }), fallback: 'full', note: 'Loading full detail',
+  reserve: (rect, ctx) => (allHeld(rect, second(ctx)) ? 0 : STARFISH_BYTES),
+  run: (job) => starfish({ ...job, ctx: second(job.ctx) }),
 });

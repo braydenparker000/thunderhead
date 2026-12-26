@@ -2,7 +2,8 @@
 // The Detail, Effects and Optics tabs (docs/design/EDITOR-ARCHITECTURE.md §4.2 rows 3–5; from boards/EditPlate.js's
 // Detail, Effects and Optics faces). Detail: Sharpening and Noise, each one slider from 0 to 100 (a mark shows where the
 // photo started), the photo shown at 100 % while either is dragged (detail is judged there; a 100 % key goes back), and the
-// rest (Radius, Detail, Masking, XD Detail, Hot pixels) under More. Effects:
+// rest (Radius, Detail, Masking, XD Detail, Hot pixels) under More. Where the network can draw likely fine texture too
+// (Supercell), that has a section of its own, Enhance, 0 until it is moved. Effects:
 // Vignette (Amount, Midpoint, Roundness, Feather, Highlights) and Grain (Amount, Size, Roughness). Optics: Lens profile,
 // Distortion, Lens vignetting, Chromatic aberration, Defringe (purple and green, each an amount and a hue range).
 // Each control shows only when the engine draws it; the rest wait for WP2/WP3 (`?wip=1` shows them, marked).
@@ -10,11 +11,12 @@ import { h } from '../controls/h.js';
 import { segmented, toggle } from '../controls/basic.js';
 import { registerTool } from '../editor/sheet.js';
 import * as deps from '../editor/deps.js';
-import { controlSection, peekFor, key, wip, onRefresh } from './kit.js';
+import { controlSection, peekFor, key, note, wip, onRefresh } from './kit.js';
 
 const SHARPEN_MAIN = ['detail.sharpen.amount'];
 const NOISE_MAIN = ['detail.noise.starfish'];   // (Noise: how much of the grain Anvil took stays out, the one noise control that reaches the picture)
 const DETAIL_MORE = ['detail.sharpen.radius', 'detail.sharpen.detail', 'detail.sharpen.masking', 'detail.noise.xd'];
+const ENHANCE = ['detail.noise.enhance'], NAMES = { 'detail.sharpen.amount': 'Sharpening' };
 const VIGNETTE = ['effects.vignette.amount', 'effects.vignette.midpoint', 'effects.vignette.roundness', 'effects.vignette.feather', 'effects.vignette.highlights'];
 const GRAIN = ['effects.grain.amount', 'effects.grain.size', 'effects.grain.roughness'];
 const HALATION = ['effects.halation.amount', 'effects.halation.threshold', 'effects.halation.radius'];
@@ -64,10 +66,14 @@ registerTool('detail', {
       after: (el) => { if (!el.dataset.closeUp) { el.dataset.closeUp = '1'; closeUp(el); } } }),
     controlSection({ id: 'noise', title: 'Noise', tab: 'detail', paths: NOISE_MAIN, open: true,
       after: (el) => { if (!el.dataset.closeUp) { el.dataset.closeUp = '1'; closeUp(el); } } }),
+    controlSection({ id: 'enhance', title: 'Enhance', tab: 'detail', paths: ENHANCE, open: true,
+      after: (el) => { el.append(note('Adds likely fine texture where the light allows it. It is drawn, not photographed. At 0 nothing is added.')); if (!el.dataset.closeUp) { el.dataset.closeUp = '1'; closeUp(el); } } }),
     controlSection({ id: 'detail-more', title: 'More', tab: 'detail', paths: DETAIL_MORE, also: ['detail.noise.hot'], open: wipOn(),
-      after: (el) => { choiceRow(el, 'detail.noise.hot', 'Hot pixels', [['off', 'Off'], ['auto', 'Auto'], ['strong', 'Strong']]); } }),
+      after: (el) => {
+        choiceRow(el, 'detail.noise.hot', 'Hot pixels', [['off', 'Off'], ['auto', 'Auto'], ['strong', 'Strong']]);
+      } }),
   ],
-  peek: (el) => { const stop = closeUp(el), un = peekFor('detail', ['detail.sharpen.amount', 'detail.noise.starfish'], { 'detail.sharpen.amount': 'Sharpening' })(el); return () => { stop(); if (typeof un === 'function') un(); }; },
+  peek: (el) => { const stop = closeUp(el), un = peekFor('detail', ['detail.sharpen.amount', 'detail.noise.starfish', ...ENHANCE], NAMES)(el); return () => { stop(); if (typeof un === 'function') un(); }; },
 });
 
 registerTool('effects', {

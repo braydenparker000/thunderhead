@@ -6,7 +6,7 @@
 import { SUPERCELL } from './net-super-pin.js';
 
 const CACHE = 'th-nets';
-/** @typedef {{ release: string, sha256: string }} Pin */
+/** @typedef {{ release: string, sha256: string, enhance?: boolean }} Pin */
 /** What a release's file, and all it makes, is known by: its name and the start of its fingerprint; '' with none named. @param {Pin} [pin] */
 export const superId = (pin = SUPERCELL) => (pin.release ? `${pin.release}.${pin.sha256.slice(0, 8)}` : '');
 /** The name its file is kept under: never fetched, only a name. @param {Pin} pin */
@@ -36,6 +36,10 @@ export async function superNow() {
   if (!superId()) return '';
   return /^Supercell/.test(await (await import('./neural.js')).probeModelName().catch(() => '')) ? superId() : '';
 }
+
+/** Whether Photos offers Enhance: the release named has that end, Supercell is the network that runs on this phone, and the end
+ * itself, once it has compiled here, gave a right picture (net-super-bridge.js). @param {Pin} [pin] */
+export const enhances = async (pin = SUPERCELL) => Boolean(pin.enhance && (await superNow()) && (await import('./neural.js')).compiledSecond() !== false);
 
 let coming = /** @type {Promise<boolean> | null} */ (null);
 /** Home: fetches the file unless the phone has it, and keeps it: true when it is there. An older release's goes once this

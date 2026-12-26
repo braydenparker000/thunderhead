@@ -55,6 +55,7 @@ export const ready = (async () => {
     opt('../../app/doc/open.js'), opt('../../app/haptic.js'), opt('../../app/told.js'),
     opt('../../app/settings.js'), opt('../../app/router.js'), opt('../../app/tiles.js'), opt('../../app/looks.js'), opt('../../app/store.js'), opt('../../app/scope.js'),
     opt('../../app/doc/clipboard.js'), opt('../../app/doc/styles.js'), opt('../../app/doc/xmp-map.js'), opt('../../app/starts.js'), opt('../../../lab/engine/fuji-makernote.js'),
+    lookNet(),
   ]);
   fallback = sessionDoc(S, legacy, schema, { pick, lay, held, controlAt, control });
   env.tick = (kind) => { try { haptic?.tick(kind); } catch { /* no buzz */ } };
@@ -72,10 +73,24 @@ export function doc() {
 }
 /** Paths the engine does not draw yet (EDITOR-ARCHITECTURE §9.1; graph/params.js `frameArgs` draws the rest). */
 const UNDRAWN = new Set(/** @type {string[]} */ ([]));
-/** Paths drawn from a RAF's sensor data only: Starfish, XD Detail and the Method (graph/nodes/sensor-photo.js `sceneProducer`), hot
+/** Paths drawn from a RAF's sensor data only: Starfish, XD Detail, Enhance and the Method (graph/nodes/sensor-photo.js `sceneProducer`), hot
  * pixels (the raw node), and Noise's Detail and Contrast and Sharpening's Masking (the sensor's denoise n2 and deconvolution rl2:
  * full.js, graph/nodes/detail.js). A JPEG has none of these passes, so on one they would be dead controls (§6). */
-const SENSOR_ONLY = new Set(['detail.noise.starfish', 'detail.noise.xd', 'detail.noise.method', 'detail.noise.hot', 'detail.noise.detail', 'detail.noise.contrast', 'detail.sharpen.masking']);
+const SENSOR_ONLY = new Set(['detail.noise.starfish', 'detail.noise.xd', 'detail.noise.enhance', 'detail.noise.method', 'detail.noise.hot', 'detail.noise.detail', 'detail.noise.contrast', 'detail.sharpen.masking']);
+
+/** The two settings only one network has: XD Detail is Anvil's, and Enhance (docs/product/apps/PHOTOS.md) the strength of the
+ * layer Supercell's second end draws, likely fine texture the sensor did not record. Each is a path of its own, so an edit made
+ * with one network never switches on what the other draws. */
+const net = { supercell: false, enhance: false };
+const offered = (/** @type {string} */ p) => (p === 'detail.noise.enhance' ? net.enhance : p === 'detail.noise.xd' ? !net.supercell : true);
+/** 'change' when the network that runs here is found to be another than was thought (compiled: engine/net-super-store.js). */
+export const networkEvents = new EventTarget();
+async function lookNet() {
+  const m = await load('../../../lab/engine/net-super-store.js').catch(() => null), supercell = !!(await m?.superNow().catch(() => '')), enhance = !!(await m?.enhances().catch(() => false));
+  if (supercell === net.supercell && enhance === net.enhance) return;
+  Object.assign(net, { supercell, enhance }); networkEvents.dispatchEvent(new Event('change'));
+}
+globalThis.addEventListener?.('th-model', () => void lookNet());
 
 let openHeld = false;
 /** doc/open.js seen through the tools' face. The white's numbers under "As shot" are the shot's (the session knows
@@ -92,7 +107,7 @@ function docOfOpen() {
     ...fb,
     mode: 'doc', ready: () => true,
     get, startOf, shotOf: shot,
-    renders: (p) => !UNDRAWN.has(p) && !(SENSOR_ONLY.has(p) && !!S?.current()?.plain),   // (a layer's Noise draws from 2026-12-02: finish.js, at 100 % and in the export)
+    renders: (p) => offered(p) && !UNDRAWN.has(p) && !(SENSOR_ONLY.has(p) && !!S?.current()?.plain),   // (a layer's Noise draws from 2026-12-02: finish.js, at 100 % and in the export)
     edited: (p) => { const a = get(p), b = startOf(p); return typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) > 1e-6 : JSON.stringify(a ?? null) !== JSON.stringify(b ?? null) && !(p.startsWith('curves') && !a); },
     input: (p, v, g) => put(p, v, g), commit: (p, v, g, label) => put(p, v, g, label),
     batch: (pairs, label, g) => O.batch(pairs, label, 'ui', g ? { gesture: g } : {}),
@@ -257,6 +272,7 @@ export const controlsOf = (tab) => CONTROLS.filter((d) => d.tab === tab);
 /** Whether moving a control changes the picture with the engine as it is now (no dead controls: §6 WP7): since the
  * switch-over the session draws the document (graph/params.js `frameArgs`), so all but `UNDRAWN` do. @param {string} path */
 export function renders(path) {
+  if (!offered(path)) return false;
   if (preview()) return true;
   return onDocs() ? doc().renders(path) : !!fallback?.renders(path);
 }

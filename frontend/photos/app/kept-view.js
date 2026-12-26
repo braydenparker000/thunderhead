@@ -55,8 +55,8 @@ export const tap = () => { seen.tap = performance.now(); seen.first = 0; seen.ke
 export async function firstPicture(id, openDoc) {
   const p = store.photos().find((x) => x.id === id), camera = p?.view ? null : preview(id);   // nothing kept: the JPEG is decoded while the edit is read
   const [saved, file] = await Promise.all([openDoc(), p?.view ? store.viewFile(id) : null]);
-  const doc = await import('./doc/open.js'), { hashOf } = await import('./doc/paths.js'), c = doc.current();
-  if (file && c?.photo === id && p?.view === markOf(hashOf(c.edit))) {
+  const doc = await import('./doc/open.js'), { markOfEdit } = await import('./doc/paths.js'), c = doc.current();
+  if (file && c?.photo === id && p?.view === markOf(markOfEdit(c.edit))) {
     const url = URL.createObjectURL(file), im = new Image();
     im.src = url;
     if (await im.decode().then(() => true, () => false)) { made.push(url); pending = url; seen.kept = true; return [saved, url]; }

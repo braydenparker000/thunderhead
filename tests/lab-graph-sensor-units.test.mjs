@@ -16,6 +16,7 @@ const { sensorArgs, sceneProducer, ttaOf, sharpOf, grainOf, noiseStartAt, asked 
 const { detailFields } = await import('../frontend/lab/engine/graph/nodes/detail.js');
 const { sceneFields } = await import('../frontend/lab/engine/graph/nodes/scene.js');
 const { noiseStart } = await import('../frontend/photos/app/session/values.js');
+const { sceneOf } = await import('../frontend/lab/engine/graph/nodes/warp.js'), T = await import('../frontend/lab/engine/graph/which-net.js');
 
 test('the mosaic from a buffer: every read swapped, the rest as it was', () => {
   const m = { buffer: /** @type {any} */ ({}), width: 7725, height: 5151 };
@@ -39,7 +40,7 @@ test('Starfish blocks: anchored on the grid (960, from the pattern origin), clip
 
 test('sensor settings read as the frame holds them; producers by tier; detail reach by settings', () => {
   const e = { detail: { sharpen: { amount: 35, radius: 1.2, detail: 25 }, noise: { luma: 20, color: 25 } } };
-  assert.deepEqual(sensorArgs(e), { amount: 1, wide: 1, radius: 1 + 0.2 * (1.6 / 0.7 - 1) / 2, detail: 0.25, luma: 0.5, color: 1, dial: 25, noiseDetail: 0.5, noiseContrast: 0, masking: 0, xd: 0 });
+  assert.deepEqual(sensorArgs(e), { amount: 1, wide: 1, radius: 1 + 0.2 * (1.6 / 0.7 - 1) / 2, detail: 0.25, luma: 0.5, color: 1, dial: 25, noiseDetail: 0.5, noiseContrast: 0, masking: 0, xd: 0, enhance: 0 });
   const e3 = { detail: { sharpen: { amount: 35, masking: 50 }, noise: { luma: 20, starfish: 35, detail: 10, contrast: 30, xd: 65 } } }, a3 = sensorArgs(e3);
   assert.deepEqual([a3.dial, a3.noiseDetail, a3.noiseContrast, a3.masking, a3.xd], [35, 0.1, 0.3, 0.5, 0.65], 'Noise its own dial; Detail, Contrast, Masking, XD read');
   assert.equal(sceneProducer('best', /** @type {any} */ ({ photo: { id: 'p', meta: { xtrans: true } }, edit: { detail: { noise: { method: 'classic' } } }, tier: 'best' })), 'starfish', 'a stored Method Classic: the network all the same (2026-12-11: no other finished picture)');
@@ -75,6 +76,38 @@ test('Noise 0 to 100: all the grain to none of it, the network never asked again
   assert.deepEqual(sceneFields(ctx(10).edit, ctx(10)), sceneFields(ctx(90).edit, ctx(90)), 'the scene (the network\'s blocks) is the same at Noise 10 and 90');
   assert.notDeepEqual(detailFields(ctx(10).edit, ctx(10)), detailFields(ctx(90).edit, ctx(90)), 'the detail node is what Noise moves');
   assert.deepEqual(detailFields(ctx(10).edit, ctx(10)).grain, [0.9, 3.2]); assert.equal(detailFields(ctx(100).edit, ctx(100)).grain, undefined, '100: nothing put back, no grain pass');
+});
+
+test('Enhance is Supercell\'s alone: a layer beside the scene, never part of it; XD Detail is Anvil\'s alone', () => {
+  const ctx = (/** @type {any} */ noise, tier = 'best') => /** @type {any} */ ({ photo: { id: 'p', meta: { xtrans: true, phase: [0, 0], width: 7725, height: 5151, iso: 200 } }, edit: { detail: { sharpen: { amount: 0 }, noise: { starfish: 100, ...noise } } }, level: 0, tier, purpose: 'view' });
+  const scene = (/** @type {any} */ n) => sceneFields(ctx(n).edit, ctx(n)), detail = nodeOf('detail.l0'), drawn = nodeOf('drawn.l0'), R = { x: 0, y: 0, w: 240, h: 240 };
+  const reads = (/** @type {any} */ c) => [detail.inputs(c), Object.keys(detail.need(R, c))];
+  try {
+    T.noteModel({ isV4: true, modelName: 'Supercell', second: true });
+    assert.deepEqual(scene({ enhance: 80, xd: 60 }), scene({}), 'the faithful scene is one for every value of either');
+    assert.deepEqual(drawn.keyFields(ctx({ enhance: 80 }).edit, ctx({ enhance: 80 })), drawn.keyFields(ctx({ enhance: 5 }).edit, ctx({ enhance: 5 })), 'and so is the layer');
+    assert.notDeepEqual(drawn.keyFields(ctx({}).edit, ctx({})), scene({}), 'which is never taken for the scene');
+    assert.deepEqual(reads(ctx({})), [['scene.l0'], ['scene.l0']], 'at 0 the layer is not made'); assert.deepEqual(reads(ctx({ enhance: 1 })), [['scene.l0', 'drawn.l0'], ['scene.l0', 'drawn.l0']]);
+    assert.deepEqual(reads(ctx({ enhance: 80 }, 'full')), [['scene.l0'], ['scene.l0']], 'nor over a scene the network did not make');
+    assert.equal(detailFields(ctx({ enhance: 80 }).edit, ctx({ enhance: 80 })).drawn, 0.8); assert.ok(!('drawn' in detailFields(ctx({ xd: 80 }).edit, ctx({ xd: 80 }))));
+    assert.deepEqual(sceneOf(ctx({}).photo.meta, 0, ctx({})), { id: 'scene.l0', level: 0 }); assert.deepEqual(sceneOf(ctx({}).photo.meta, 0, ctx({ enhance: 1 })), { id: 'detail.l0', level: 0 }, 'without sharpening it is still mixed in');
+    const begun = ctx({ enhance: 80 }); detail.inputs(begun);
+    T.noteModel({ isV4: true, modelName: 'Supercell', second: false });
+    assert.deepEqual(reads(ctx({ enhance: 80 })), [['scene.l0'], ['scene.l0']], 'a Supercell without its second end');
+    assert.deepEqual(reads(begun), [['scene.l0', 'drawn.l0'], ['scene.l0', 'drawn.l0']], 'a plan begun before that was known runs as it was made'); const without = ctx({ enhance: 80 }); detail.inputs(without);
+    T.noteModel({ isV4: true, modelName: 'Supercell', second: true });
+    assert.deepEqual([Object.keys(detail.need(R, without)), detail.keyFields(without.edit, without).drawn], [['scene.l0'], undefined], 'and so does one made without it');
+    T.noteModel({ isV4: true, modelName: 'Anvil' });
+    assert.deepEqual(reads(ctx({ enhance: 80 })), [['scene.l0'], ['scene.l0']]); assert.notDeepEqual(scene({ xd: 60 }), scene({}), 'XD Detail is what Anvil\'s blocks are made with'); assert.deepEqual(scene({ enhance: 60 }), scene({}));
+  } finally { T.forgetModel(); }
+});
+
+test('the grain put back at 100 % does not wait for Sharpening', () => {
+  const at = (/** @type {number} */ noise, tier = 'best') => /** @type {any} */ ({ photo: { id: 'p', meta: { xtrans: true, phase: [0, 0], width: 7725, height: 5151, iso: 3200 } }, edit: { detail: { sharpen: { amount: 0 }, noise: { starfish: noise } } }, level: 0, tier, purpose: 'view' });
+  assert.deepEqual(sceneOf(at(0).photo.meta, 0, at(30)), { id: 'detail.l0', level: 0 }, 'Noise under 100 puts grain back, which detail.l0 does');
+  assert.deepEqual(sceneOf(at(0).photo.meta, 0, at(100)), { id: 'scene.l0', level: 0 }, 'at 100 there is nothing to do');
+  assert.deepEqual([30, 100].map((n) => sceneOf(at(0).photo.meta, 0, at(n, 'draft')).id), ['detail.l0', 'scene.l0'], 'and while a finger moves the same tiles are read, so the grain stays');
+  assert.equal(sceneOf(at(0).photo.meta, 0, at(30, 'full')).id, 'scene.l0', 'the quick demosaic has no grain kept beside it');
 });
 
 test('the nodes as declared', () => {

@@ -152,7 +152,7 @@ export function createViewport(photo, canvas, opts = {}) {
   async function layer(tier, g, up = 0, cut = false, straight = false, over = false) {
     const w = /** @type {NonNullable<typeof want>} */ (want), seen = visible(w.edit, w.view, tier !== 'draft'), region = seen.region, level = Math.min(4, seen.level + up);
     if (!region) return false;
-    const { eng, ev } = await photo.graph.current(), backend = eng.backend;   // (rejects where no device is to be had: `go` hears it)
+    const { eng, ev } = await photo.graph.current(tier), backend = eng.backend;   // (rejects where no device is to be had: `go` hears it)
     const hdrNow = !sink && backend.kind !== 'cpu' && !cs.broken ? opts.hdr?.() || null : null;
     const sp = hdrNow ? 'srgb' : spaceOf();
     const req = { edit: w.edit, region, level, tier, purpose: 'view', output: { space: sp, depth: 8, dither: true }, aids: w.aids, owner, generation: g, priority: tier === 'preview' || tier === 'draft' ? 100 : 50 };
@@ -339,7 +339,7 @@ export function createViewport(photo, canvas, opts = {}) {
     const free = await holdFill();   // (the view's own surroundings first; the pass over the whole photo carries on after)
     try {
       if (g !== gen || disposed) return;
-      const { ev } = await photo.graph.current();
+      const { ev } = await photo.graph.current('best');
       const req = { edit: w.edit, region: big, level: 0, tier: /** @type {Tier} */ ('best'), purpose: 'view', output: { space: 'srgb', depth: 8, dither: true }, aids: w.aids, owner, generation: g, priority: 10 };
       await ev.evaluate({ node: photo.sink, ctx: photo.graph.ctxOf(req), region: big, ticket: photo.graph.ticketOf(req), cells }, async () => {});
     } catch { /* ended by a newer view, or no room: nothing is owed */ } finally { free(); if (g === gen) around = false; }

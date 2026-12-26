@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fromHalf, layersOf, packFold, packKeep, packTiles, readSuper, rowsFor, toHalf } from '../frontend/lab/engine/net-super.js';
 import { SUPERCELL } from '../frontend/lab/engine/net-super-pin.js';
-import { fetchSuper, hasSuper, keptSuper, superId, superNow } from '../frontend/lab/engine/net-super-store.js';
+import { enhances, fetchSuper, hasSuper, keptSuper, superId, superNow } from '../frontend/lab/engine/net-super-store.js';
 import { noiseFloor, sensorNoise, toldNoise } from '../frontend/lab/engine/noise-fit.js';
 import { madeBy, smallNoise } from '../frontend/lab/engine/graph/nodes/small.js';
 import * as T from '../frontend/lab/engine/graph/which-net.js';
@@ -30,6 +30,12 @@ test('a file is read whole or not at all', () => {
   assert.throws(() => readSuper(new TextEncoder().encode('<!doctype html><title>Sign in</title>').buffer), /not a network's file/);
   for (const [head, why] of /** @type {const} */ ([[{ format: 'other' }, /shape/], [{ c: [12, 24] }, /shape/], [{ down: [1, 1] }, /shape/], [{ mid: 0 }, /shape/], [{ bend: 2 }, /kind/], [{ lastBend: 2 }, /kind/], [{ keep: 5 }, /kind/], [{ name: 'Anvil' }, /kind/], [{ params: 5 }, /numbers expected/]]))
     assert.throws(() => readSuper(superFile(SMALL, () => 0, head)), why);
+  // with a second end (Enhance): both are there, or the file is no file
+  const two = superFile({ ...SMALL, detail: 1 }, (i) => (i < w.length ? w[i] : 0.5)), both = readSuper(two);
+  assert.deepEqual([both.weights.length, both.detail?.length, fromHalf(/** @type {Uint16Array} */ (both.detail)[7]), readSuper(file).detail ?? null], [w.length, w.length, 0.5, null]);
+  assert.throws(() => readSuper(two.slice(0, two.byteLength - w.length * 2)), /numbers expected/);
+  assert.throws(() => readSuper(superFile(SMALL, () => 0, { detail: 1 })), /numbers expected/, 'one promised and not there');
+  assert.throws(() => readSuper(superFile({ ...SMALL, detail: 1 }, () => 0, { detail: 0 })), /numbers expected/, 'one there and not said');
 });
 
 test('a network whose last stage hands the measured numbers on: its gates, its kernels, and where they lie', () => {
@@ -62,9 +68,11 @@ test('a layer is cut in strips that cover it, few of them small', () => {
   for (const s of [32, 44, 88, 176, 352]) { const r = rowsFor(s, s), tall = s / 2; assert.ok(r >= 3 && r <= tall, `${s}: ${r}`); assert.ok(Math.ceil(tall / r) <= 44); }
 });
 
-test('no release is named: nothing is fetched, home does not even look, and Anvil has its own name', async () => {
-  assert.deepEqual(SUPERCELL, { release: '', sha256: '' });
-  assert.deepEqual([await keptSuper(), await hasSuper(), await fetchSuper(), await superNow(), superId()], [null, false, false, '', '']);
+test('the release named is a whole name and fingerprint, and home asks for it; with none named nothing is fetched', async () => {
+  const none = { release: '', sha256: '' };
+  if (SUPERCELL.release) { assert.match(SUPERCELL.release, /^[a-z0-9][a-z0-9-]{0,31}$/); assert.match(SUPERCELL.sha256, /^[0-9a-f]{64}$/); } else assert.deepEqual(SUPERCELL, none);   // (none named: back to Anvil)
+  assert.deepEqual([await keptSuper(none), await hasSuper(none), await fetchSuper(none), await enhances(none), superId(none)], [null, false, false, false, '']);
+  assert.equal(await superNow(), '', 'named or not, until its file is on the phone another network runs');
   assert.deepEqual(readFileSync(new URL('../frontend/apps/home/boot.js', import.meta.url), 'utf8').match(/const NEXT_NET = (\w+);/)?.[1], String(Boolean(SUPERCELL.release)), 'home asks once a release is named, and only then');
   assert.equal(superId({ release: 'a-1', sha256: '0123456789abcdef' }), 'a-1.01234567');
 });

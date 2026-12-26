@@ -73,12 +73,15 @@ test('Anvil that does not prove is said, with why, and no other network runs in 
 });
 
 // Supercell (net-super.js): not named yet, so not reached through `compile`; its own passes are made as that would
-for (const f16 of [true, false]) for (const shape of [{ c: [48, 96, 192], down: [1, 2], mid: 5, up: [1, 2], bend: 1 }, { c: [64, 128, 224], down: [1, 2], mid: 2, up: [1, 2] }, { c: [64, 96, 160], down: [3, 2], mid: 4, up: [3, 2], bend: 1, lastBend: 1, keep: 4 }])
-  test(`Supercell ${shape.c.join('/')}: ${f16 ? 'half floats' : 'full floats'}: its shaders compile and a window's passes are valid`, opts, async () => {
+for (const f16 of [true, false]) for (const shape of [{ c: [48, 96, 192], down: [1, 2], mid: 5, up: [1, 2], bend: 1 }, { c: [64, 128, 224], down: [1, 2], mid: 2, up: [1, 2] }, { c: [64, 96, 160], down: [3, 2], mid: 4, up: [3, 2], bend: 1, lastBend: 1, keep: 4 },
+  { c: [64, 96, 160], down: [2, 1], mid: 2, up: [2, 1], bend: 1, lastBend: 1, keep: 4, detail: 1 }])
+  test(`Supercell ${shape.c.join('/')}${shape.detail ? ', a second end' : ''}: ${f16 ? 'half floats' : 'full floats'}: its shaders compile and a window's passes are valid`, opts, async () => {
     const g = /** @type {NonNullable<Awaited<ReturnType<typeof nullDevice>>>} */ (await nullDevice({ f16 })), w = madeUp(shape), win = B.V4_WIN;
     const runner = await S.createSuperRunner(g.device, S.readSuper(superFile(shape, (i) => w[i % w.length])), { win, f16 }), made = await B.dressNet(g.device, runner, { modelName: 'Supercell', off: 0, anchored: false });
     const [mos, sig, out, , valid, clp] = made.g.sizes.map((size) => g.device.createBuffer({ size, usage: GPUBufferUsage.STORAGE }));
+    assert.equal(runner.hasDetail, !!shape.detail);
     for (const [vw, vh] of [[win, win], [win / 2, win], [96, 60]]) {
+      if (shape.detail) runner.setXd(vw === 96 ? 0 : vw / win);   // (the weights between its two ends, mixed on the GPU)
       const { passes, destroy } = runner.buildPasses({ mos, sig, clp, out, valid }, vw, vh), enc = g.device.createCommandEncoder(), p = enc.beginComputePass();
       for (const [pipe, bind, x, y, z] of passes) { p.setPipeline(pipe); p.setBindGroup(0, bind); p.dispatchWorkgroups(x, y, z); }
       p.end(); g.device.queue.submit([enc.finish()]); await g.device.queue.onSubmittedWorkDone(); destroy();

@@ -4,14 +4,14 @@
 import { layersOf, toHalf, fromHalf, weightsOf } from '../../frontend/lab/engine/net-super.js';
 import { BEND, XTRANS } from '../../frontend/lab/engine/net-super-wgsl.js';
 
-/** @typedef {{ c: number[], down: number[], mid: number, up: number[], bend?: number, anchor?: number, lastBend?: number, keep?: number }} Kind */
+/** @typedef {{ c: number[], down: number[], mid: number, up: number[], bend?: number, anchor?: number, lastBend?: number, keep?: number, detail?: number }} Kind */
 
-/** A network's file (net-super.js says how it is laid). @param {Kind} s @param {(at: number) => number} w each number by its place @param {Record<string, any>} [head] */
+/** A network's file (net-super.js says how it is laid). @param {Kind} s @param {(at: number) => number} w each number by its place (its other end's, with `detail`, after its own) @param {Record<string, any>} [head] */
 export function superFile(s, w, head = {}) {
-  const { params } = layersOf(s), h = new TextEncoder().encode(JSON.stringify({ format: 'thunderhead-supercell', name: 'Supercell', ...s, params, ...head }));
-  const from = Math.ceil((8 + h.length) / 16) * 16, out = new ArrayBuffer(from + params * 2), v = new DataView(out);
+  const { params } = layersOf(s), all = params * (s.detail ? 2 : 1), h = new TextEncoder().encode(JSON.stringify({ format: 'thunderhead-supercell', name: 'Supercell', ...s, params, ...head }));
+  const from = Math.ceil((8 + h.length) / 16) * 16, out = new ArrayBuffer(from + all * 2), v = new DataView(out);
   v.setUint32(0, 0x4e534854, true); v.setUint32(4, h.length, true); new Uint8Array(out).fill(32, 8, from); new Uint8Array(out, 8).set(h);
-  const n = new Uint16Array(out, from); for (let i = 0; i < params; i++) n[i] = toHalf(w(i));
+  const n = new Uint16Array(out, from); for (let i = 0; i < all; i++) n[i] = toHalf(w(i));
   return out;
 }
 /** Numbers of a fair size for each layer, the same every time. @param {Kind} s @param {number} [seed] */
@@ -51,9 +51,10 @@ function shuffle(x, r) {
 const add = (/** @type {Pic} */ a, /** @type {Pic} */ b) => ({ ...a, d: a.d.map((v, i) => v + b.d[i]) });
 
 /** The network's answer (red, then green, then blue, W × H each) for a window filled W × H. @param {Kind} s @param {ArrayLike<number>} weights
- * @param {{ mos: ArrayLike<number>, sig: ArrayLike<number>, clp: ArrayLike<number> }} io @param {number} W @param {number} H */
-export function reference(s, weights, io, W, H) {
-  const { layers } = layersOf(s), q = Float64Array.from(weights, (v) => fromHalf(toHalf(v))), m = 3 * 2 ** (s.c.length - 1) * 2, w3 = Math.ceil(W / m) * m / 3, h3 = Math.ceil(H / m) * m / 3;
+ * @param {{ mos: ArrayLike<number>, sig: ArrayLike<number>, clp: ArrayLike<number> }} io @param {number} W @param {number} H
+ * @param {{ to: ArrayLike<number>, by: number }} [mix] its other end and the strength of it */
+export function reference(s, weights, io, W, H, mix) {
+  const { layers } = layersOf(s), near = (/** @type {number} */ v) => fromHalf(toHalf(v)), q = Float64Array.from(weights, (v, i) => (mix ? near(v) + mix.by * (near(mix.to[i]) - near(v)) : near(v))), m = 3 * 2 ** (s.c.length - 1) * 2, w3 = Math.ceil(W / m) * m / 3, h3 = Math.ceil(H / m) * m / 3;
   const wrap = (/** @type {number} */ i, /** @type {number} */ n) => (i < n ? i : n - 6 + ((i - n) % 6)), d = new Float64Array(32 * h3 * w3);
   for (let y = 0; y < h3; y++) for (let x = 0; x < w3; x++) {
     const M = [], S = [], C = [], odd = (x ^ y) & 1, even = 1 - odd;

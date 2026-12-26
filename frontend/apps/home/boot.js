@@ -16,7 +16,7 @@ const ROUTES = { '/settings/password/': 'account', '/settings/agents/': 'agents'
 
 /** Whether the app names a release of Photos' private network (lab/engine/net-super-pin.js; tests/lab-super.test.mjs holds the two
  * together): home asks for nothing of it until then. */
-const NEXT_NET = false;
+const NEXT_NET = true;
 
 // The service worker works with or without sign-in.
 startUpdates();
@@ -95,7 +95,8 @@ async function start() {
   // home opens it is asked again, and where there is no background worker home sends them itself.
   setTimeout(() => import('/th/report/journal.js').then((j) => { if (navigator.serviceWorker?.controller) j.sendSoon(); else return import('/th/report/fields.js').then(() => import('/th/report/send.js')).then(() => /** @type {any} */ (globalThis).thReportSend()); }).catch(() => {}), 8000);
   // Photos' private network (API.md §11.32), where the app names one the phone lacks: fetched here, since Photos' page may reach no server.
-  if (NEXT_NET) setTimeout(() => import('/lab/engine/net-super-store.js').then((m) => m.fetchSuper()).catch(() => {}), 20_000);
+  // Soon after the first paint: going on to Photos leaves this page, and a file on its way with it (it is asked for again next time).
+  if (NEXT_NET) setTimeout(() => import('/lab/engine/net-super-store.js').then((m) => m.fetchSuper()).catch(() => {}), 4_000);
   // What's new after an update (th/news), once per release, unless the owner turned it off.
   if (localStorage.getItem('th.s.chat.news') !== 'false') requestAnimationFrame(() => setTimeout(() => import('/th/news/news.js').then((m) => m.startNews()).catch(() => {}), 0));
   // Push (SECURITY.md §10): when it is on, the subscription follows a replaced key and a new sign-in.

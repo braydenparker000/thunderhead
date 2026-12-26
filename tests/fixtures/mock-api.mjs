@@ -66,6 +66,8 @@ export async function mockApi(page, overrides = {}) {
     const url = new URL(req.url());
     let body = null;
     try { body = req.postDataJSON(); } catch {}
+    // The weights of the owner's own network (API.md §11.32), which home asks for by itself: none here, an empty file home leaves alone.
+    if (url.pathname.startsWith('/v1/photos/nets/')) return route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/octet-stream' }, body: '' });
     calls.push({ call: `${req.method()} ${url.pathname}`, body, auth: req.headers().authorization ?? null, client: req.headers()['th-client'] ?? null, query: url.search });
     const c = state.chat;
     // A load the test made slow or made fail (`c.slow[path] = ms`, `c.fail[path] = times`).

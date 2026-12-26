@@ -67,12 +67,15 @@ const shippedName = async () => ((await hasSuper()) ? 'Supercell' : (await probe
 export const activeModelName = () => compiledLabel || modelLabel;
 /** The network that compiled and proved on this page's device ('' until one has). */
 export const compiledModelName = () => compiledLabel;
+let compiledEnd = /** @type {boolean | null} */ (null);
+/** Whether that network has its second end too, the one that draws likely fine texture (Supercell's; null until one has compiled). */
+export const compiledSecond = () => compiledEnd;
 /** Lightweight memoized probe resolving the neural model this phone runs and firing `th-model` on change: what compiled
  * here, else what compiled on this release before, else what the shipped manifests name. */
 export function probeModelName() {
   if (compiledLabel) return Promise.resolve(compiledLabel);
   probedLabel ||= (async () => {
-    const shipped = await shippedName(), name = remembered() || shipped;
+    const shipped = await shippedName(), was = remembered(), name = was && (shipped === 'Supercell' || !/^Supercell/.test(was)) ? was : shipped;   // (Supercell remembered, its file gone with a sign-out: not what will run)
     if (compiledLabel) return compiledLabel;
     setModelLabel(name);
     return name;
@@ -317,7 +320,10 @@ export function compile(device, kind = kindOf(device), kept = true) {
         notStarted(why);
         throw Object.assign(new Error(`Anvil did not start: ${String(/** @type {any} */ (why)?.message || why).split('\n')[0].slice(0, 200)}`), { name: 'NetFailed' });
       }
+      const second = v4.isSuper && v4.hasDelta, told = compiledEnd;
+      compiledEnd = second;
       setModelLabel(v4.modelName, true);
+      if (v4.isSuper && told !== second) globalThis.dispatchEvent?.(new CustomEvent('th-model', { detail: { name: v4.modelName } }));   // (its end is known only now: the file may hold one this chip does not prove)
       const caFix = later(() => compileCaFix(device, v4.g)), ttaPipes = later(() => compileTta(device, v4.g));
       return { g: v4.g, pipes: [], wino: null, v3: null, v4, isV3: false, isV4: true, modelName: v4.modelName, caFix, ttaPipes, cut: v4.cut, place: v4.place, held: [], off: v4.off, way: chosen(v4.g.kind, 13), exported: [], oursFor: v4.oursFor };
     })();
@@ -491,5 +497,5 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
   /** @type {Parts} */
   const parts = { device, g, exported, pipes, bufs, unhalf, wino: !!(wino || v3 || v4), get valid() { return slot(0).valid; }, lay: (side = CORE) => lay(0, [0, 0, Math.min(CORE, maxW, side), Math.min(CORE, maxH, side)], 0, 0, null, 1), at: lay };
   const spare = [bufs[3], bufs[4], ...(winoRun ? winoRun.spare : []), ...(v3Run ? v3Run.spare : [])].filter(Boolean);
-  return { out, spare, isV3: !!v3, isV4: !!v4, modelName: net.modelName, run, runExport, pace, parts, adapted, core: CORE, get laid() { return laid; }, destroy: () => { winoRun?.destroy(); v3Run?.destroy(); ttaRun?.destroy(); staleV4.forEach((b) => b.destroy()); out.destroy(); bufs.forEach((b, id) => { if (!held[id] && b) b.destroy(); }); slots.forEach((s) => { s.v4Built?.built.destroy(); s.uni.destroy(); s.valid.destroy(); }); } };
+  return { out, spare, isV3: !!v3, isV4: !!v4, modelName: net.modelName, second: !!v4?.isSuper && v4.hasDelta, run, runExport, pace, parts, adapted, core: CORE, get laid() { return laid; }, destroy: () => { winoRun?.destroy(); v3Run?.destroy(); ttaRun?.destroy(); staleV4.forEach((b) => b.destroy()); out.destroy(); bufs.forEach((b, id) => { if (!held[id] && b) b.destroy(); }); slots.forEach((s) => { s.v4Built?.built.destroy(); s.uni.destroy(); s.valid.destroy(); }); } };
 }

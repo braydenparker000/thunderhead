@@ -15,7 +15,7 @@ import { kept, note } from '../../app/timings.js';
 import { tick } from '../../app/haptic.js';
 import { outSize } from '../../app/shown.js';
 import { BASELINE_EV } from '../../app/session/values.js';
-import { hashOf } from '../../app/doc/paths.js';
+import { markOfEdit } from '../../app/doc/paths.js';
 import { frame, isNone } from '/lab/engine/crop.js';
 import { find as findExif } from '/lab/engine/exif.js';
 import { topbar } from '../shell/topbar.js';
@@ -157,7 +157,7 @@ export async function exportPhoto(photo, edit, jobs, how = {}) {
   const head = how.head !== undefined ? how.head : (g || isClassicTarget ? await save.headNow(photoId) : null);
   const metaBase = how.metaCtx || { ...save.metaContext(photoId), ...(edit ? { edit, plain: isPlain } : {}) };
   const hdrDef = (() => { try { return setting('export.hdr') === true; } catch { return false; } })();
-  const editHash = edit ? hashOf(edit) : '';
+  const editHash = edit ? markOfEdit(edit) : '';
   let doneBefore = 0;
   for (const part of parts) {
     const share = part.jobs.length / jobs.length, step = (/** @type {number} */ d) => how.onProgress?.(doneBefore + d * share);
@@ -168,7 +168,7 @@ export async function exportPhoto(photo, edit, jobs, how = {}) {
       const [pw, ph] = photo.size(edit, 0);
       presets = reconcilePresets(part.jobs, presets, pw, ph);
       const gh = { tier: part.best ? 'best' : 'full', tta: part.tta, space: part.space, signal: how.signal, progress: step }, clock = /** @type {Record<string, any>} */ ({}), began = performance.now();
-      const held = await g.exportKey(photo, edit, gh)
+      const held = await g.exportKey(photo, edit, { ...gh, begins: true })
         .then((/** @type {string} */ k) => save.keepGraph(k, { photoId, space: part.space, tier: gh.tier, tta: gh.tta, height: ph, editHash }))
         .catch(() => null);
       // as today's export (app/save.js `save`): JPEGs by the decoder thread's encoder, the timings kept (the Export board's estimate reads them)

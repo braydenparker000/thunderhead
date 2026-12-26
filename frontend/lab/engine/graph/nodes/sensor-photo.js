@@ -12,6 +12,7 @@ import { spotRows } from '../../heal.js';
 import { geometry } from '../../warp.js';
 import { radiusOf } from '../../deconv.js';
 import { grainShare } from '../../neural.js';
+import { secondEnd, superActive } from '../which-net.js';
 
 /** @typedef {import('../node.js').Ctx} Ctx @typedef {import('../node.js').Job} Job @typedef {import('../grid.js').Rect} Rect
  * @typedef {{ meta: Record<string, any>, width: number, height: number, proxy: Uint16Array | null, mosaic: Uint16Array | null, picture?: ImageBitmap | null, mosaicPromise?: Promise<Uint16Array | null> }} Decoded   the decoder's answer (decode-worker.js)
@@ -135,7 +136,23 @@ export function sensorArgs(e) {
     dial: N.starfish ?? 25,
     // denoise n2's Luminance Detail and Contrast, sharpen rl2's Masking, Apex V4 XD Detail, each 0..1
     noiseDetail: (N.detail ?? 50) / 100, noiseContrast: (N.contrast || 0) / 100, masking: (S.masking || 0) / 100,
-    xd: Math.max(0, Math.min(1, (N.xd || 0) / 100)) };
+    xd: Math.max(0, Math.min(1, (N.xd || 0) / 100)), enhance: Math.max(0, Math.min(1, (N.enhance || 0) / 100)) };
+}
+/** The strength the network runs at for a scene. Anvil: XD Detail as the edit has it. Supercell has no such setting, and
+ * runs at one end or the other, never between: the faithful one (0), or, for the drawn layer (`ctx.drawn`, scene.js
+ * `DRAWN`), the second one whole (1). So its blocks depend on the photo alone, and Enhance only mixes the two pictures
+ * (detail.js). @param {any} edit @param {Ctx} ctx */
+export const xdOf = (edit, ctx) => (superActive ? (/** @type {any} */ (ctx).drawn ? 1 : 0) : sensorArgs(edit).xd);
+/** What was planned of the drawn layer, by the context a plan is made with. */ const planned = /** @type {WeakMap<object, { edit: any, much: number }>} */ (new WeakMap());
+/** Enhance: how much of the drawn layer is mixed into the scene, 0..1; none where the network has no second end or did not
+ * make the scene. A plan keeps the answer it was made with (its inputs, its key and its run ask with one context): which
+ * network runs is known for sure only once it has compiled, and that may be in the middle of the plan. @param {any} edit @param {Ctx} ctx */
+export function drawnOf(edit, ctx) {
+  const had = planned.get(ctx);
+  if (had && had.edit === edit) return had.much;
+  const much = secondEnd && sceneProducer(ctx.tier, ctx) === 'starfish' ? sensorArgs(edit).enhance : 0;
+  planned.set(ctx, { edit, much });
+  return much;
 }
 /** What the network is told (smooth, keep, quiet), whatever Noise says: the photo's own noise and no grain put back.
  * The grain it takes is kept beside each pixel (net-v4-bridge.js `place`) and put back by the detail node as Noise asks
