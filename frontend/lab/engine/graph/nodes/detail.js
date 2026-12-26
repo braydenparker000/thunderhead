@@ -115,15 +115,19 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
  * of the 5 × 5 round it that lie on the same site of the sensor's pattern, six pixels apart, itself among them, none
  * counted for more than `MOST` (`DRAW`): a network draws a faint grid where it draws at all, and that grid is all that
  * lies there again and again (on the frozen test 14.6 times what chance gives, 2.7 after). Texture keeps itself but for a
- * twenty-fifth, an edge leaves no echo six pixels on, and what is even over the neighbourhood goes too, so the layer makes
- * no place lighter or darker. The network was trained through this very step. */
-const MOST = 0.05;
+ * twenty-fifth, an edge leaves no echo six pixels on, and what is even over the neighbourhood goes too, up to `MOST`, so
+ * the layer hardly makes a place lighter or darker. A pixel that has nothing to say is not counted (`NONE`): one with a
+ * clipped colour, or without any light, where a share of it means nothing. Nor is one across the frame's edge: what lies
+ * out there is the picture mirrored, which keeps a site's colour but not its place in the pattern. (Out there, pixels
+ * count each other, as those they mirror do.) The network was trained through this very step. */
+const MOST = 0.05, NONE = 9;   // (a real share is never over 3)
 /** How far it reads: two of the pattern's 6 pixels each way. */
 export const DRAW_REACH = 12;
 const LAYER = /* wgsl */ `
 struct D { size: vec4u,    // w, h
            k: vec4f,       // the strength 0..1
-           gain: vec4f }   // red, green and blue as the network balanced them (green 1)
+           gain: vec4f,    // red, green and blue as the network balanced them (green 1)
+           frame: vec4i }  // where the picture begins and ends, counted from this rectangle's corner
 @group(0) @binding(0) var<uniform> g: D;
 fn light(a: u32, b: u32) -> f32 { return dot(vec3f(f32(a & 0xffffu), f32(a >> 16u), f32(b & 0xffffu)) * g.gain.xyz, vec3f(0.25, 0.5, 0.25)); }`;
 const PART = /* wgsl */ `${LAYER}
@@ -133,22 +137,25 @@ const PART = /* wgsl */ `${LAYER}
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= g.size.x || id.y >= g.size.y) { return; }
-  let n = id.y * g.size.x + id.x; let i = n * 2u; let a = px[i]; let b = px[i + 1u];
-  more[n] = select(clamp(light(made[i], made[i + 1u]) / max(light(a, b), 1.0), 0.0, 4.0) - 1.0, 0.0, ((b >> 16u) & 0xffu) != 0u);
+  let n = id.y * g.size.x + id.x; let i = n * 2u; let b = px[i + 1u]; let l = light(px[i], b);
+  more[n] = select(${NONE}.0, clamp(light(made[i], made[i + 1u]) / max(l, 0.1), 0.0, 4.0) - 1.0, l > 0.0 && ((b >> 16u) & 0xffu) == 0u);
 }`;
 const DRAW = /* wgsl */ `${LAYER}
 @group(0) @binding(1) var<storage, read_write> px: array<u32>;
 @group(0) @binding(2) var<storage, read> more: array<f32>;
+fn side(v: i32, lo: i32, hi: i32) -> i32 { return select(select(0, 1, v >= hi), -1, v < lo); }
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= g.size.x || id.y >= g.size.y) { return; }
   let n = id.y * g.size.x + id.x; let i = n * 2u; let a = px[i]; let b = px[i + 1u];
-  if (((b >> 16u) & 0xffu) != 0u) { return; }
-  let w = i32(g.size.x); let h = i32(g.size.y); var sum = 0.0; var many = 0.0;
-  for (var y = i32(id.y) - ${DRAW_REACH}; y <= i32(id.y) + ${DRAW_REACH}; y += 6) {
-    if (y < 0 || y >= h) { continue; }
-    for (var x = i32(id.x) - ${DRAW_REACH}; x <= i32(id.x) + ${DRAW_REACH}; x += 6) {
-      if (x >= 0 && x < w) { sum += clamp(more[y * w + x], -${MOST}, ${MOST}); many += 1.0; }
+  if (more[n] == ${NONE}.0) { return; }
+  let w = i32(g.size.x); let h = i32(g.size.y); let at = vec2i(id.xy); var sum = 0.0; var many = 0.0;   // (it counts itself, so many is never 0)
+  let sx = side(at.x, g.frame.x, g.frame.z); let sy = side(at.y, g.frame.y, g.frame.w);
+  for (var y = at.y - ${DRAW_REACH}; y <= at.y + ${DRAW_REACH}; y += 6) {
+    if (y < 0 || y >= h || side(y, g.frame.y, g.frame.w) != sy) { continue; }
+    for (var x = at.x - ${DRAW_REACH}; x <= at.x + ${DRAW_REACH}; x += 6) {
+      if (x < 0 || x >= w || side(x, g.frame.x, g.frame.z) != sx) { continue; }
+      let m = more[y * w + x]; if (m != ${NONE}.0) { sum += clamp(m, -${MOST}, ${MOST}); many += 1.0; }
     }
   }
   let c = vec3f(f32(a & 0xffffu), f32(a >> 16u), f32(b & 0xffffu)); let top = max(max(c.x, max(c.y, c.z)), 1.0);
@@ -158,20 +165,29 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 }`;
 /** @type {WeakMap<GPUDevice, Map<string, Promise<GPUComputePipeline>>>} */
 const pipes = new WeakMap();
-/** A pass over the gathered scene, in place: its pipeline made once a device. @param {Job} job @param {string} code @param {GPUBuffer[]} bufs @param {{ w: number, h: number }} n @param {number[]} k four numbers, then the balance */
+/** A pass over the gathered scene, in place: its pipeline made once a device. @param {Job} job @param {string} code @param {GPUBuffer[]} bufs @param {import('../grid.js').Rect} n @param {number[]} k four numbers, then the balance and the frame */
 async function each(job, code, bufs, n, k) {
   const device = /** @type {GPUDevice} */ (job.device), mine = pipes.get(device) || new Map();
   pipes.set(device, mine);
   let pipe = mine.get(code);
   if (!pipe) { pipe = device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'main' } }); mine.set(code, pipe); pipe.catch(() => { if (mine.get(code) === pipe) mine.delete(code); }); }
-  const P = await pipe, wb = job.meta.wb, g1 = wb?.[1] || 1, u = new ArrayBuffer(48);
+  const P = await pipe, wb = job.meta.wb, g1 = wb?.[1] || 1, u = new ArrayBuffer(64);
   new Uint32Array(u, 0, 4).set([n.w, n.h, 0, 0]);
   new Float32Array(u, 16, 8).set([...k, (wb?.[0] || g1) / g1, 1, (wb?.[2] || g1) / g1, 0]);
+  new Int32Array(u, 48, 4).set([-n.x, -n.y, job.meta.width - n.x, job.meta.height - n.y]);
   const uni = /** @type {GPUBuffer} */ (job.uniform(new Uint32Array(u)));
   const bind = device.createBindGroup({ layout: P.getBindGroupLayout(0), entries: [uni, ...bufs].map((buffer, binding) => ({ binding, resource: { buffer } })) });
   await job.submit((enc) => { const pass = enc.beginComputePass(); pass.setPipeline(P); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(Math.ceil(n.w / 8), Math.ceil(n.h / 8)); pass.end(); });
 }
-/** The grain pass over the gathered scene. @param {Job} job @param {GPUBuffer} buf @param {{ w: number, h: number }} n @param {{ keep: number, quiet: number }} grain */
+/** Enhance over the gathered scene, in place. @param {Job} job @param {GPUBuffer} raw @param {GPUBuffer} over the scene as the second end drew it @param {import('../grid.js').Rect} n where both lie @param {number} much 0..1 */
+export async function drawOver(job, raw, over, n, much) {
+  const more = /** @type {GPUDevice} */ (job.device).createBuffer({ size: n.w * n.h * 4, usage: GPUBufferUsage.STORAGE });
+  try {
+    await each(job, PART, [raw, over, more], n, [much, 0, 0, 0]);
+    await each(job, DRAW, [raw, more], n, [much, 0, 0, 0]);
+  } finally { more.destroy(); }
+}
+/** The grain pass over the gathered scene. @param {Job} job @param {GPUBuffer} buf @param {import('../grid.js').Rect} n @param {{ keep: number, quiet: number }} grain */
 async function putGrain(job, buf, n, grain) {
   const told = toldNoise(sideOf(job.ctx.photo.id).told || noiseAt(job.meta.iso || 100), superActive);
   await each(job, GRAIN, [buf], n, [grain.keep, grain.quiet, told.a[1], told.b[1]]);
@@ -187,11 +203,7 @@ async function run(job) {
     if (d.drawn) {
       const over = job.inputs['drawn.l0'];
       if (over.offset !== 0 || over.stride !== n.w || over.rect.x !== n.x || over.rect.y !== n.y || over.rect.h !== n.h) throw new Error('detail: the drawn layer does not lie over the scene');
-      const more = device.createBuffer({ size: n.w * n.h * 4, usage: GPUBufferUsage.STORAGE });
-      try {
-        await each(job, PART, [raw, /** @type {GPUBuffer} */ (over.store.buffer), more], n, [d.drawn, 0, 0, 0]);
-        await each(job, DRAW, [raw, more], n, [d.drawn, 0, 0, 0]);
-      } finally { more.destroy(); }
+      await drawOver(job, raw, /** @type {GPUBuffer} */ (over.store.buffer), n, d.drawn);
     }
     if (d.grain) await putGrain(job, raw, n, d.grain);
     if (d.noise) {

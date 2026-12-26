@@ -146,6 +146,42 @@ test('over the edge between two of the network\'s blocks, at the picture\'s own 
   await page.close();
 });
 
+test('the sensor\'s grid goes from the layer right up to the picture\'s edges, a clipped patch and a black one, and nothing drawn moves nothing', opts, async () => {
+  const page = await browser.newPage({ serviceWorkers: 'block' });
+  await page.goto(`${base}/lab/engine/graph/keys.js?readback`);
+  const r = await page.evaluate(async () => {
+    const { drawOver } = await import('/lab/engine/graph/nodes/detail.js'), { fold1, foldResidue } = await import('/lab/engine/graph/grid.js'), device = (await (await import('/lab/engine/graph/device.js')).acquire()).device;
+    const W = 78, H = 67, B = 40, n = { x: -B, y: -B, w: W + 2 * B, h: H + 2 * B }, wb = [1.8, 1, 1.5], [rx, ry] = foldResidue([0, 0]), m6 = (/** @type {number} */ v) => ((v % 6) + 6) % 6;
+    let s = 3; const rnd = () => { s = (Math.imul(1664525, s) + 1013904223) >>> 0; return s / 2 ** 32 - 0.5; };
+    const mesh = Float64Array.from({ length: 36 }, () => 0.05 * rnd()), none = new Float64Array(36), black = (/** @type {number} */ x, /** @type {number} */ y) => x >= 20 && x < 33 && y >= 25 && y < 40, blown = (/** @type {number} */ x, /** @type {number} */ y) => x >= 50 && y < 21;
+    const dot = { x: 40, y: 48 }, corner = { x: 1, y: 65 };   // (two lone places drawn 4 % up: far from everything, and in a corner of the picture)
+    /** The picture with its surroundings as the engine gathers them, a share of every site's light drawn on. @param {Float64Array} by @param {boolean} [dots] */
+    const scene = (by, dots) => { const o = new Uint32Array(n.w * n.h * 2); for (let y = 0; y < n.h; y++) for (let x = 0; x < n.w; x++) {
+      const px = fold1(x - B, W, rx), py = fold1(y - B, H, ry), lit = dots && [dot, corner].some((d) => d.x === px && d.y === py) ? 0.04 : 0, v = blown(px, py) ? wb.map(() => 65535) : wb.map((g) => (black(px, py) ? 0 : Math.round(30000 / g * (1 + by[m6(py) * 6 + m6(px)] + lit)))), i = (y * n.w + x) * 2;
+      o[i] = v[0] | (v[1] << 16); o[i + 1] = v[2] | (blown(px, py) ? 7 << 16 : 0); } return o; };
+    const buffer = (/** @type {Uint32Array} */ d) => { const b = device.createBuffer({ size: d.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, d); return b; };
+    const job = { device, meta: { wb, width: W, height: H }, uniform: (/** @type {Uint32Array} */ d) => { const b = device.createBuffer({ size: d.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, d); return b; },
+      submit: async (/** @type {(e: GPUCommandEncoder) => void} */ f) => { const e = device.createCommandEncoder(); f(e); device.queue.submit([e.finish()]); } };
+    const mixed = async (/** @type {Uint32Array} */ over) => { const raw = buffer(scene(none)), back = device.createBuffer({ size: n.w * n.h * 8, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }); await drawOver(/** @type {any} */ (job), raw, buffer(over), n, 1);
+      const e = device.createCommandEncoder(); e.copyBufferToBuffer(raw, 0, back, 0, n.w * n.h * 8); device.queue.submit([e.finish()]); await back.mapAsync(GPUMapMode.READ); return new Uint32Array(back.getMappedRange().slice(0)); };
+    const plain = scene(none), still = await mixed(plain), meshed = await mixed(scene(mesh)), dotted = await mixed(scene(none, true)), green = (/** @type {Uint32Array} */ a, /** @type {number} */ x, /** @type {number} */ y) => a[((y + B) * n.w + x + B) * 2] >>> 16;
+    let left = 0, out = 0, dark = 0, moved = 0; const was = Math.max(...mesh.map(Math.abs));
+    for (let y = -B; y < H + B; y++) for (let x = -B; x < W + B; x++) {
+      const px = fold1(x, W, rx), py = fold1(y, H, ry), i = ((y + B) * n.w + x + B) * 2;
+      if (black(px, py)) { dark = Math.max(dark, meshed[i], meshed[i + 1]); continue; } if (blown(px, py)) { moved += Number(meshed[i] !== plain[i] || meshed[i + 1] !== plain[i + 1]); continue; }
+      const d = Math.abs(green(meshed, x, y) / 30000 - 1); if (x >= 0 && y >= 0 && x < W && y < H) left = Math.max(left, d); else out = Math.max(out, d);
+    }
+    return { was, left, out, dark, moved, still: still.every((v, i) => v === plain[i]), dot: green(dotted, dot.x, dot.y) / 30000 - 1, beside: green(dotted, dot.x + 6, dot.y) / 30000 - 1, corner: green(dotted, corner.x, corner.y) / 30000 - 1 };
+  });
+  console.log(JSON.stringify(r));
+  assert.ok(r.still, 'where the second end drew just what is there, not a bit changes');
+  assert.ok(r.was > 0.02 && r.left < 2e-4 && r.out < 2e-4, `a mesh of up to ${r.was}: ${r.left} left anywhere in the picture, ${r.out} in what is mirrored round it`);
+  assert.deepEqual([r.dark, r.moved], [0, 0], 'black stays black, and what is blown stays as it was');
+  assert.ok(Math.abs(r.dot - 0.04 * 24 / 25) < 2e-4 && Math.abs(r.beside + 0.04 / 25) < 2e-4, `a lone place keeps all but a twenty-fifth: ${r.dot}, ${r.beside}`);
+  assert.ok(Math.abs(r.corner - 0.04 * 8 / 9) < 2e-4, `and in a corner all but a ninth: ${r.corner}`);
+  await page.close();
+});
+
 test('a second end that does not prove itself, or none in the file: Supercell without Enhance', opts, async () => {
   for (const [what, two] of /** @type {const} */ ([['a wrong one', one.map((v) => 0.8 * v)], ['none', null]])) {
     const { page, errors } = await phone(fileOf(two));
