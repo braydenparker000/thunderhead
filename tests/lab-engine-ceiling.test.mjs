@@ -119,13 +119,17 @@ test('WGSL carries local chroma-guided highlight reconstruction and 2-band multi
   assert.match(deconv, /let sRad = 1\.15 \* d\.img\.w;/);
 });
 
-test('net-pace adaptively batches consecutive non-sliceable passes and stops immediately on touch', async () => {
+test('net-pace adaptively batches consecutive non-sliceable passes and stops immediately on touch', async (t) => {
+  // (a clock of the test's own, on which each submission takes 0.1 ms: a pause of a few ms of the machine the test runs on
+  // would be learnt as what the passes take, and fewer of them would go together)
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
   const submits = [];
   const dev = {
     queue: {
       writeBuffer() {},
       submit(cmds) { submits.push(cmds[0]); },
-      async onSubmittedWorkDone() {},
+      async onSubmittedWorkDone() { now += 0.1; },
     },
     createCommandEncoder() {
       const dispatches = [];

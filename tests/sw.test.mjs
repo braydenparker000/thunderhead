@@ -38,7 +38,10 @@ test('stage writes the build into sw.js and a precache list whose sizes match th
   assert.throws(() => swJs('nothing here', 3));
   assert.match(swJs('const BUILD = 0;\nx', 412), /^const BUILD = 412;$/m);
   const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).trim();
-  execFileSync(process.execPath, ['scripts/stage.mjs', sha], { cwd: REPO, env: { ...process.env, WORKER_URL: 'https://thunderhead-api.example.workers.dev' }, stdio: 'pipe' });
+  // (the addresses a deploy writes into config.js, longer here than the real ones, and in: a release over a size budget by a
+  // few bytes stops here, not at its deploy)
+  const as = 'an-owner-with-a-longer-name';
+  execFileSync(process.execPath, ['scripts/stage.mjs', sha], { cwd: REPO, env: { ...process.env, WORKER_URL: `https://thunderhead-api.${as}.workers.dev`, GITHUB_REPOSITORY: `${as}/thunderhead` }, stdio: 'pipe' });
   const out = join(REPO, '.deploy/site');
   const { build, files } = JSON.parse(readFileSync(join(out, 'precache.json'), 'utf8'));
   assert.ok(build > 0);
