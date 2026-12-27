@@ -1,1 +1,1 @@
-{"id":"2026-12-27-exports","date":"2026-12-27","lines":[{"text":"Photos exports skip a slow check they didn't need, so they should finish sooner. The picture is the same to the last pixel."},{"text":"At high ISO, exporting a photo you have open no longer looks for hot pixels twice."}]}
+{"id":"2026-12-27-exports","date":"2026-12-27","lines":[{"text":"Photos exports skip a slow check they didn't need, so they should finish sooner. Same picture, to the pixel."},{"text":"At high ISO, exporting a photo you have open no longer looks for hot pixels twice."}]}
