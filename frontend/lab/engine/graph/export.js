@@ -23,6 +23,11 @@ import { netTag, probeModel, settleModel } from './which-net.js';
  *   band kept for one edit, tier or space is never taken for another's. `begins`: the key is asked because this export begins, so
  *   the network that will make it is compiled first; without it the key names the one looked up (a screen asks how far one got) */
 
+/** The steps of a piece as the export's clock names them (full.js's own names), by node. */
+const STEP = /** @type {Record<string, string>} */ ({ 'scene.l0': 'demosaic', 'detail.l0': 'sharpen', warp: 'warp', develop: 'colour', finish: 'colour', output: 'colour' });
+/** The pieces timed a step at a time: two, after the first (which opens the photo and waits for what is still compiling). */
+const TIMED = /** @type {[number, number]} */ ([1, 2]);
+
 /** The request a piece of an export is. @param {any} edit @param {import('./grid.js').Rect | 'all'} region @param {How} how */
 const requestOf = (edit, region, how) => /** @type {import('./index.js').Request} */ ({
   edit, region, level: 0, tier: how.tier || 'full', purpose: 'export', output: { space: how.space || 'srgb', depth: 16, dither: false },
@@ -57,18 +62,24 @@ export async function exportPhoto(photo, edit, jobs, how = {}) {
       return {
         net: best, lost: '', ahead: null, helpers: 0, ops: null, laid: () => 0,
         room: () => (best ? [Math.min(sw, STARFISH_CORE) + 2 * EDGE, STARFISH_CORE + 2 * EDGE] : [maxW, maxH]),
-        /** A piece the driver asks with EDGE round it: the graph makes the piece alone. @param {number} X @param {number} Y @param {number} cw @param {number} ch */
-        region: async (X, Y, cw, ch) => {
-          const want = { x: X + EDGE, y: Y + EDGE, w: cw - 2 * EDGE, h: ch - 2 * EDGE }, t0 = performance.now();
+        /** A piece the driver asks with EDGE round it: the graph makes the piece alone. `split`: this one's steps are timed
+         * apart (eval.js `steps`), and `whole` the piece. @param {number} X @param {number} Y @param {number} cw @param {number} ch @param {Record<string, number> | null} [split] */
+        region: async (X, Y, cw, ch, split = null) => {
+          const want = { x: X + EDGE, y: Y + EDGE, w: cw - 2 * EDGE, h: ch - 2 * EDGE }, eng = split ? (await photo.graph.current()).eng : null, t0 = performance.now();
+          const steps = /** @type {Record<string, number>} */ ({});
+          if (eng) eng.steps = steps;
           try {
             const r = await photo.render(requestOf(edit, want, how));
             if (best && JSON.stringify(netTag()) !== made) throw new Error('Another network took over while the export ran. Export the photo again.');   // (one picture is never made by two)
-            last = r.words; stats.pieces++; stats.ms += performance.now() - t0;
+            const ms = performance.now() - t0;
+            last = r.words; stats.pieces++; stats.ms += ms;
+            if (how.clock && stats.pieces === 1) how.clock.first = ms;
+            if (split) for (const [k, v] of [...Object.entries(steps).map(([id, v]) => /** @type {[string, number]} */ ([STEP[id] || '', v])), /** @type {[string, number]} */ (['whole', ms])]) if (k) split[k] = (split[k] || 0) + v;
             return { X: r.rect.x, Y: r.rect.y, cw: r.rect.w, ch: r.rect.h };
           } catch (e) {
             if (best && e instanceof NoRoom) throw new NoBest(e.message);
             throw e;
-          }
+          } finally { if (eng) eng.steps = null; }
         },
         /** The last piece as 16-bit sRGB numbers, four a pixel (the output node's rg, ba words read as u16s). */
         halves: async () => { const w = /** @type {Uint32Array} */ (last); return new Uint16Array(w.buffer, w.byteOffset, w.length * 2); },
@@ -80,7 +91,7 @@ export async function exportPhoto(photo, edit, jobs, how = {}) {
   // and stopped again between the pieces
   const free = best ? await holdFill() : null;
   try {
-    const out = await develop(/** @type {any} */ (big), jobs, how.progress, how.clock || null, best, { signal: how.signal, encode: how.encode, worker: how.worker, keep, cpu: false, tta: how.tta || 1 });
+    const out = await develop(/** @type {any} */ (big), jobs, how.progress, how.clock || null, best, { signal: how.signal, encode: how.encode, worker: how.worker, keep, cpu: false, tta: how.tta || 1, split: TIMED });
     if (how.clock) { how.clock.graph = { ...stats }; }
     return out;
   } finally { free?.(); }

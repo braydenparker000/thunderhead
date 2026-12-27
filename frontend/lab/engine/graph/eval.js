@@ -44,6 +44,9 @@ export function engineOn(env) {
     ...env, pipes, inflight: /** @type {Map<string, Promise<void>>} */ (new Map()),
     /** Per node: runs, ms (its own run, inputs made before it not counted, nested fused readers' included) and pixels made. */
     timing: /** @type {Record<string, { runs: number, ms: number, px: number }>} */ ({}),
+    /** While set (an export's few timed pieces: export.js `region`), each node's run is made alone, the GPU waited for before
+     * and after it, and its true time added here by the node's name: `timing` holds only how long a run took to queue. */
+    steps: /** @type {Record<string, number> | null} */ (null),
     residents: makeResidents(backend, budget), arena: makeArena(backend, budget),
     /** A drag's steady input (the geometry, while a tone control moves), and how often the caches have been given something new. */
     kept: /** @type {Kept | null} */ (null), made: 0,
@@ -135,6 +138,9 @@ export function evaluator(eng, photo, pictureSize, manifest) {
       const impl = implOf(def, plan.variant), fn = backend.kind === 'cpu' ? impl.cpu : impl.run;
       if (!fn) throw new Error(`node ${def.id} has no ${backend.kind.toUpperCase()} implementation of ${plan.variant}`);
       const said = def.note ? doing(def.note, plan.ctx.purpose === 'prefetch') : null, scratchPins = jp;
+      const steps = plan.ctx.purpose === 'export' ? eng.steps : null;
+      const drained = () => backend.device?.queue.onSubmittedWorkDone().catch(() => {});
+      if (steps) await drained();
       const ac = new AbortController(), t0 = performance.now(), tm = (eng.timing[def.id] ??= { runs: 0, ms: 0, px: 0 });
       try {
         await fn(/** @type {import('./node.js').Job} */ ({
@@ -155,6 +161,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
           wanted: () => sched.wanted(ticket.priority ?? 0),
           signal: run.ticket.signal || ac.signal, alive: () => sched.alive(ticket),
         }));
+        if (steps) { await drained(); steps[def.id] = (steps[def.id] || 0) + performance.now() - t0; }
       } finally { said?.(); release?.(); tm.runs++; tm.ms += performance.now() - t0; tm.px += rect.w * rect.h; }
       if (def.note) went(jobOf(def.note));
     } finally { jp.release(); }

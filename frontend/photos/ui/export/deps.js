@@ -30,7 +30,7 @@ export { setting, set, watch, ready, go, back, overlay, registerScreen, current,
 /** @typedef {import('./recipes.js').PhotoInfo} PhotoInfo */
 /** A file made: its job, its bytes and its real size (plus optional snapshotted edit/metaCtx and HDR status/note).
  * @typedef {{ job: Job, blob: Blob, width: number, height: number, edit?: any, metaCtx?: any, hdr?: boolean, note?: string }} Made */
-/** @typedef {{ signal?: AbortSignal, onProgress?: (done: number) => void, onPart?: (made: Made[]) => void | Promise<void>, best?: boolean, tta?: 1 | 4, keepAwake?: boolean, keepOnAbort?: boolean, photoId?: string, head?: Uint8Array | null, metaCtx?: any }} How */
+/** @typedef {{ signal?: AbortSignal, onProgress?: (done: number) => void, onPart?: (made: Made[]) => void | Promise<void>, best?: boolean, tta?: 1 | 4, keepAwake?: boolean, keepOnAbort?: boolean, photoId?: string, head?: Uint8Array | null, metaCtx?: any, opened?: number }} How */
 
 const session = () => import('../../app/session.js');   // (the open photo; never mutated by background export)
 const NODES = ['sensor-all', 'proxy', 'scene', 'detail', 'warp', 'masks', 'develop', 'finish', 'analysis', 'output'];
@@ -175,10 +175,11 @@ export async function exportPhoto(photo, edit, jobs, how = {}) {
       try { files = await g.exportPhoto(photo, edit, save.engineJobs(presets, part.space === 'display-p3', head, () => (part.best ? 'network' : 'classic'), metaBase), { ...gh, keep: held, encode: jpegBand, clock }); }
       catch (err) { if (!(save.cancelled(err) && how.keepOnAbort)) await held?.clear(); throw err; }
       await held?.clear();
+      const made = performance.now();
       if (gate.applyHdr) files = await (await import('../../app/hdr.js')).ultraFiles(photo, edit, files, presets, part.space, hdrDef);
       const px = files.reduce((/** @type {number} */ n, /** @type {any} */ f) => n + f.width * f.height, 0);
       note('save', performance.now() - began, { files: files.length, px: part.best ? Math.max(px, pw * ph) : px, bytes: files.reduce((/** @type {number} */ n, /** @type {any} */ f) => n + f.blob.size, 0),
-        kinds: presets.map((x) => x.fmt.split(' ')[0]).join(' '), graph: 1, ...save.spent(clock), ...(part.best ? { net: 1, tta: part.tta } : {}) });
+        kinds: presets.map((x) => x.fmt.split(' ')[0]).join(' '), graph: 1, ...save.spent(clock), decode: Math.round(how.opened || 0), first: Math.round(clock.first || 0), after: Math.round(performance.now() - made), ...(part.best ? { net: 1, tta: part.tta } : {}) });
     } else if (isClassicTarget) {
       presets = reconcilePresets(part.jobs, presets, photo.width, photo.height).map((p) => (p.hdr ? { ...p, hdr: false } : p));
       files = await photo.runPart(presets, step, { signal: how.signal, best: part.best, tta: part.tta, get keepOnAbort() { return !!how.keepOnAbort; } });
@@ -293,10 +294,12 @@ export async function exportOne(id, jobs, how = {}) {
   // The graph makes every export (no other pipeline: an export that cannot be opened on it is tried once more, then fails
   // with its reason, never made another way).
   let iso = /** @type {Awaited<ReturnType<typeof openIsolatedGraph>> | null} */ (null);
+  const from = performance.now();
   try { iso = await openIsolatedGraph(id, rec, edit, fresh, how.signal); }
   catch (err) { if (save.cancelled(err)) throw err; how.signal?.throwIfAborted(); await new Promise((r) => setTimeout(r, 1500)); iso = await openIsolatedGraph(id, rec, edit, fresh, how.signal); }
+  const opened = performance.now() - from;   // (its own copy of the photo: the log's `decode`)
   try {
-    return await exportPhoto(iso.photo, iso.edit, jobs, { ...how, get keepOnAbort() { return !!how.keepOnAbort; }, best: plain ? false : how.best, tta: plain ? 1 : how.tta, photoId: id, head, metaCtx: { ...metaCtx, edit: iso.edit, plain, profileLabel: iso.profileLabel } });
+    return await exportPhoto(iso.photo, iso.edit, jobs, { ...how, opened, get keepOnAbort() { return !!how.keepOnAbort; }, best: plain ? false : how.best, tta: plain ? 1 : how.tta, photoId: id, head, metaCtx: { ...metaCtx, edit: iso.edit, plain, profileLabel: iso.profileLabel } });
   } finally { iso.close(); }
 }
 /** Opens a photo again (kept for callers; isolated export never switches the active Editor photo). @param {string} id */
