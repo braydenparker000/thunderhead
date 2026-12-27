@@ -31,6 +31,19 @@ function impulseOf(meta, mode) {
  * browser's staging copies never pile up. */
 const BAND = 512, BAND_HOT = 64, PACE = 8 << 20;
 
+/** The sites the last photo's search took out, kept for when its mosaic goes up again: an export opens the photo as its
+ * own (`export:<id>`), and until 2026-12-27 looked through 40 million sites a second time for the same answer (2.7 s on
+ * the phone at ISO 1600 and up). One photo's, and never more than HOT_MOST numbers (4 MB). */
+let lastHot = /** @type {{ key: string, list: Uint32Array } | null} */ (null);
+const HOT_MOST = 1 << 20;
+/** What a search's answer hangs on: the photo, all the numbers `impulses` is given, and the mosaic itself by a sum over
+ * ten thousand of its sites. @param {string} id @param {Record<string, any>} m @param {Uint16Array} mosaic @param {{ a: number, b: number }} noise @param {number} k */
+function hotKey(id, m, mosaic, noise, k) {
+  let sum = 0;
+  for (let i = 0; i < mosaic.length; i += 4099) sum = (Math.imul(sum, 31) + mosaic[i]) | 0;
+  return [id.replace(/^export:/, ''), m.width, m.height, m.cfa, m.black, m.white, noise.a, noise.b, k, sum].join(' ');
+}
+
 /** The raw node. */
 export const RAW = registerNode({
   id: 'raw', domain: 'sensor', cache: 'resident', cost: 'C', words: 1, precision: 'u16x2',
@@ -65,20 +78,28 @@ export const RAW = registerNode({
     // some photos (the pass runs from ISO 1600): the photo then fell back to the old pipeline. The page's pass is the
     // reference the GPU's was tested against, nearly every site leaves it after two reads, and no driver is involved.
     const { noise, k } = impulseOf(job.meta, hotOf(job.edit)), m = job.meta;
-    const ended = mark(k > 0 ? 'raw-hot' : 'raw');   // (the reports say which step a reset came in)
+    const key = k > 0 ? hotKey(id, m, mosaic, noise, k) : '', known = k > 0 && lastHot?.key === key ? lastHot.list : null, look = k > 0 && !known;
+    const found = /** @type {Uint32Array[]} */ ([]);
+    const ended = mark(look ? 'raw-hot' : 'raw');   // (the reports say which step a reset came in)
     try {
-      const band = k > 0 ? BAND_HOT : BAND;
+      const band = look ? BAND_HOT : BAND;
       for (let y = 0, sent = 0; y < H; y += band) {
         const rows = Math.min(band, H - y), from = y * W, n = rows * W;   // (y even: from · 2 bytes is a whole word)
         await job.submit(() => {
           const t = new Uint16Array(n + (n % 2)); t.set(mosaic.subarray(from, from + n));   // (an odd count at the end: padded to a word)
-          if (k > 0) patch(t, from, from + n, impulses(mosaic, W, H, m.cfa, m.black, m.white, noise, k, y, y + rows));
+          const hot = look ? impulses(mosaic, W, H, m.cfa, m.black, m.white, noise, k, y, y + rows) : known;
+          if (hot) patch(t, from, from + n, hot);
+          if (look && hot) found.push(hot);
           device.queue.writeBuffer(buf, off + from * 2, t.buffer, 0, t.length * 2);
         });
         if ((sent += n * 2) >= PACE) { sent = 0; await device.queue.onSubmittedWorkDone(); }
       }
       await device.queue.onSubmittedWorkDone();
     } finally { ended(); }
+    if (look) {
+      const list = new Uint32Array(found.reduce((n, l) => n + l.length, 0));
+      if (list.length <= HOT_MOST) { let at = 0; for (const l of found) { list.set(l, at); at += l.length; } lastHot = { key, list }; }
+    }
     sideOf(id).mosaic = null;   // the GPU holds it now
   },
   cpu: async (job) => {   // (the CPU backend's tests: the same words)

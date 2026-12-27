@@ -16,11 +16,29 @@ import { detailOf } from './detail.js';
 import { copyRect } from './sensor-photo.js';
 
 /** The warp pass reading its source from a word offset and writing rows of a stride (native u32 `g.off`). */
-const CODE = replace(WARP, [
+export const CODE = replace(WARP, [
   ['return src[(u32(c.y) * g.dims.z + u32(c.x)) * 2u + k]; }', 'return src[g.off.x + (u32(c.y) * g.dims.z + u32(c.x)) * 2u + k]; }'],
   ['let i = (u32(c.y) * g.dims.z + u32(c.x)) * 2u;', 'let i = g.off.x + (u32(c.y) * g.dims.z + u32(c.x)) * 2u;'],
   ['let i = (id.y * g.dims.x + id.x) * 2u;', 'let i = g.off.y + (id.y * g.off.z + id.x) * 2u;'],
 ]);
+/** A function of a shader's text, from its head to the brace that closes it, written anew. @param {string} code @param {string} head @param {string} to */
+function rewrite(code, head, to) {
+  const i = code.indexOf(head), j = code.indexOf('\n}\n', i);
+  if (i < 0 || j < 0 || code.indexOf(head, i + 1) >= 0) throw new Error(`warp.js: '${head}' is not in the pass once: it changed under the graph`);
+  return code.slice(0, i) + to + code.slice(j + 3);
+}
+/** The same pass for a picture with no spot to lay in (every one at L0, where the demosaic has mended them, and most
+ * above it): a read is the source's own number, with no look at which spots are near. The pass makes over a hundred reads
+ * a pixel, and that look, though it said "none" each time, was nearly all of its time: 25 to 40 times slower with it on
+ * a software GPU, for the same numbers to the bit (2026-12-27; the phone's own time is in its export log, save's `warp`). */
+export const PLAIN = replace(rewrite(rewrite(CODE,
+  'fn one(q: vec2i, colour: u32) -> f32 {', 'fn one(q: vec2i, colour: u32) -> f32 { return own(q, colour); }'),
+  'fn one3(q: vec2i) -> vec3f {', 'fn one3(q: vec2i) -> vec3f { return own3(q); }'),
+  [['  nearby(at, 6.0 * g.src.z);\n', '']]);
+/** How many spots a pass's settings hold (warp.js `warpUniform`: g.mode.w). @param {Uint32Array} u */
+const spotsIn = (u) => u[39];
+/** The pass's program, by whether it has spots to lay in: [its name in the engine's list, how it is compiled]. @param {boolean} spots @returns {[string, (d: GPUDevice) => Promise<GPUComputePipeline>]} */
+const program = (spots) => [spots ? 'warp.spots' : 'warp', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: spots ? CODE : PLAIN }), entryPoint: 'warp' } })];
 /** Sensor pixels read round what `reach` finds: the cubic's 2 (and the clip bits' 1), the 16 places a side it looks at
  * missing a bulge of the lens between them, and a margin. */
 export const REACH_PAD = 8;
@@ -72,7 +90,7 @@ export async function warpInto(job, src, dst, off, stride, r, level) {
   const u = new Uint32Array(b);
   u.set([src.offset / 4, off, stride, 0], OFF_U32);
   const uni = /** @type {GPUBuffer} */ (job.uniform(b));
-  const pipe = await job.pipeline('warp', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: CODE }), entryPoint: 'warp' } }));
+  const pipe = await job.pipeline(...program(spotsIn(u) > 0));
   const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: /** @type {GPUBuffer} */ (src.store.buffer) } }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: { buffer: dst } }, { binding: 3, resource: patchTexture(device, g).createView() }] });
   await job.submit((enc) => { const p = enc.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bind); p.dispatchWorkgroups(Math.ceil(r.w / 8), Math.ceil(r.h / 8)); p.end(); });
 }
@@ -112,5 +130,5 @@ registerNode({
     fromMask: (/** @type {any} */ edit, /** @type {Record<string, any>} */ meta, /** @type {number} */ x, /** @type {number} */ y) => { const g = geoOf(meta, edit), [u, v] = through(fromMask(g), x, y); return [u * g.ow, v * g.oh]; },
     healSource: (/** @type {any} */ photo, /** @type {any} */ edit, /** @type {any} */ spot, /** @type {boolean} */ wide) => findSource(spot, geoOf(photo.meta, edit), photo.meta.copy, wide, edit?.retouch || []),   // (the photo's other spots: no source twice)
   },
-  warm: (_d, pipeline, draft) => { if (draft) return; void pipeline('warp', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: CODE }), entryPoint: 'warp' } })).catch(() => {}); },
+  warm: (_d, pipeline, draft) => { void pipeline(...program(!!draft)).catch(() => {}); },   // (the one with spots, slower to compile and seldom wanted, once the first are done)
 });

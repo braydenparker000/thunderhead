@@ -25,8 +25,9 @@ export const EDGE = 12;
  * the JPEG encoder, `worker: false` keeps all its work on the page, `ops` times one of the network's windows a
  * pass at a time once the photo is made, as it is compiled here (`clock.ops`, in ms: net-tune.js `timed`), and `keep` holds the finished bands. (`ops` as a number: that many pixels of the window's side only, for a test on a slow GPU.)
  * `cpu`: false keeps the CPU's cores out of an export by the network (net-cpu.js); 'always' has them take a piece whenever one is left (a test).
+ * `split`: which pieces are timed a step at a time, the first and how many (the first four, unless said).
  * `tta`: 1 (default) or 4 for 4-way D4 symmetry test-time augmentation in Starfish Ultra exports.
- * @typedef {{ signal?: AbortSignal, encode?: import('./files.js').Band, worker?: boolean, ops?: boolean | number, keep?: Keep | null, cpu?: boolean | 'always', tta?: number }} How */
+ * @typedef {{ signal?: AbortSignal, encode?: import('./files.js').Band, worker?: boolean, ops?: boolean | number, keep?: Keep | null, cpu?: boolean | 'always', tta?: number, split?: [number, number] }} How */
 /** An export asked for by the network that the network cannot make here: nothing is made in its place. */
 export class NoBest extends Error { constructor(/** @type {string} */ why) { super(`Best quality cannot run on this phone just now (${why}). Nothing was saved, and no lesser method was put in its place.`); this.name = 'NoBest'; } }
 
@@ -44,6 +45,7 @@ export class NoBest extends Error { constructor(/** @type {string} */ why) { sup
 export async function develop(big, jobs, progress, clock = null, best = false, how = {}) {
   const sw = big.width, sh = big.height, signal = how.signal;
   signal?.throwIfAborted();
+  const [from, count] = how.split || [0, SPLIT];
   const off = how.worker !== false && jobs.every((j) => j.file) ? thread() : Promise.resolve(null);   // started while the GPU makes ready
   // The network works a window of the sensor at a time (neural.js: 978 pixels of each 1056 are its own), so its pieces
   // are cut to sit in one window each and to fill it: the least of its work then goes on the context round a piece.
@@ -72,7 +74,7 @@ export async function develop(big, jobs, progress, clock = null, best = false, h
         /** A piece into the band: made on the GPU, or with its colours made by the CPU (`made`). @param {number} x @param {any} [made] */
         const lay = async (x, made = null) => {
           signal?.throwIfAborted();
-          const w = Math.min(tw, sw - x), t0 = performance.now(), split = clock && pieces < SPLIT && !made ? (clock.split ??= {}) : null;
+          const w = Math.min(tw, sw - x), t0 = performance.now(), split = clock && pieces >= from && pieces < from + count && !made ? (clock.split ??= {}) : null;
           const sub = v.net && (how.tta || 1) > 1 ? { signal, onStep: (/** @type {number} */ frac) => progress?.((y + (n * (done + frac)) / xs.length) / sh) } : null;
           const at = await v.region(x - EDGE, y - EDGE, w + 2 * EDGE, n + 2 * EDGE, split, null, made, sub), t1 = performance.now(), half = await v.halves();   // at the picture's edge it is drawn from further in
           if (!at) { signal?.throwIfAborted(); throw new Error('the region was not drawn'); }

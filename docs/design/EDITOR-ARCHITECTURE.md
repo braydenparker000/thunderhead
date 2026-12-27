@@ -1559,10 +1559,15 @@ Not process-versioned since 2026-12-02 (the owner: old looks are not kept sacred
 by Lanczos-3, held to the middle four samples as the cubic was (`warp.js` `lanczos`, mode + 4; graph only, the classic
 pipeline's settled `warper.run` uses it too, `sharp`); Lens profile and Chromatic aberration switches (`optics.profile`, `optics.ca`: `lens.js`
 `trimLens`; with the fringe off on a scene the demosaic aligned, the warp reads red and blue from `unfringe`, k_g²/k_c);
+the graph's pass is two programs since 2026-12-27 (`graph/nodes/warp.js`): `PLAIN`, with no look for the spots near each
+read, wherever there is none to lay in (always at L0), and `CODE` with it. The numbers are the same to the bit; on a
+software GPU the look was nearly all of the pass's time. An export's log (`save`) says the phone's own: ms a megapixel for
+`demosaic`, `sharpen`, `warp`, `colour` and the `whole` piece, over two pieces, with `decode`, `first` and `after` in ms
+(the export's own copy opened, its first piece, the HDR brightness map);
 Defringe looks ±2 pixels for the edge and borrows colour from ±3 (`finish.js`).
 - **Hot pixels** (`detail.noise.hot`: Off / Auto / Strong; `impulse.js`, run by `graph/nodes/raw.js` as each band of the
   mosaic is uploaded, a GPU pass into a scratch band held on the ledger by `reserve`; the CPU backend runs the same rule in
-  JS): a site further than k × the noise (green's `photoNoise` model, floor 0.004 of the range) past the brightest or
+  JS; one photo's answer is kept, so an export of the open photo does not search again): a site further than k × the noise (green's `photoNoise` model, floor 0.004 of the range) past the brightest or
   darkest of its own colour within two is held to that extreme, unless the ring touching it rises with it (a real point of
   light). Auto: off under ISO 1600, k 3 → 1.5 from ISO 1600 to 6400; Strong: k 1. Part of the raw node's key. The classic
   pipeline does not run it.
