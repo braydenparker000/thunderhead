@@ -2,7 +2,7 @@
 // The tool sheet (docs/design/EDITOR-ARCHITECTURE.md §4.1, §4.2): under the photo, the tools. Five modes stand in a fixed
 // row at the foot of the screen (Edit, Crop, Mask, Heal, Looks), where a thumb rests and where they never move; Edit's
 // own five tabs (Light, Color, Detail, Effects, Lens) and Auto stand over its controls; between the two rows, the tab's
-// sections. Portrait: three heights, peek (the tab's most-used controls as a row of chips and the active slider), half
+// sections. Portrait: three heights, peek (the tab's most-used controls as a row of dials and the active slider), half
 // and full, dragged by the grabber and remembered per tab; the photo gives way above it, never under it. Landscape and
 // wide screens: a panel docked right with the same sections and no heights (§4.5), its modes along the top.
 // A section collapses and expands from its header, which carries its edited dot (and count), its reset and its
@@ -73,9 +73,9 @@ export function createSheet(host, o) {
   const panes = new Map();
   let tab = '', height = /** @type {Height} */ ('peek'), unpeek = /** @type {(() => void) | void} */ (undefined);
 
-  /** The px of a height on this screen (§4.1: peek 188 over the modes' row, half 40 %, full 88 % of the screen; half was 46 %
+  /** The px of a height on this screen (§4.1: peek 194 over the modes' row, half 40 %, full 88 % of the screen; half was 46 %
    * until the rows went from 56 to 48 px: the same rows show and the photo has 50 px more on a 832 px screen). @param {Height} hh */
-  const px = (hh) => { const H = host.parentElement?.clientHeight || innerHeight; return hh === 'peek' ? 176 + 68 : hh === 'half' ? Math.round(H * 0.40) + 56 : Math.round(H * 0.88); };
+  const px = (hh) => { const H = host.parentElement?.clientHeight || innerHeight; return hh === 'peek' ? 194 + 68 : hh === 'half' ? Math.round(H * 0.40) + 56 : Math.round(H * 0.88); };
   function setHeight(/** @type {Height} */ hh, remember = true) {
     height = hh;
     host.dataset.height = hh;

@@ -8,6 +8,7 @@ import { copyName, metaName } from './copy-kept.js';
 import { open as openDb, request } from './db.js';
 import { isVisit, visiting } from './visit.js';
 import { ready as settingsReady, setting } from './settings.js';
+import { shapeOf } from './tile-shape.js';
 
 /** @typedef {{ id: string, name: string, size: number, taken: number, added: number, film: string, rating: number, flag: 'none' | 'pick' | 'reject', edited?: boolean, source?: string,
  *   kind?: 'jpeg' | 'stack', stamp?: number, deleted?: number, view?: string, shot?: { camera: string, lens: string, iso: number, time: number, f: number, mm: number } } & Filed} Photo `taken`: when, by the camera's clock where its
@@ -19,9 +20,10 @@ import { ready as settingsReady, setting } from './settings.js';
  * from before reads as it did and old code reads a new one: `label` a colour, `keywords`, `title`, `caption`;
  * `meta` what the Exif says beyond `shot` (size, film simulation, the camera's frame number; `v` the reading's version,
  * filled lazily, ui/library/meta.js); `exported` when last exported; `batch` the import it came in with; `stack` the
- * stack it was put in by hand, `top` the one a closed stack shows.
+ * stack it was put in by hand, `top` the one a closed stack shows; `ar` its tile's width over its height (0: not to be told),
+ * kept true here whenever the tile changes, read for older records by ui/library/meta.js.
  * @typedef {{ label?: 'none' | 'red' | 'yellow' | 'green' | 'blue' | 'purple', keywords?: string[], title?: string, caption?: string,
- *   meta?: { v: number, w: number, h: number, film: string, seq: number }, exported?: number, batch?: string, stack?: string, top?: boolean }} Filed */
+ *   meta?: { v: number, w: number, h: number, film: string, seq: number }, exported?: number, batch?: string, stack?: string, top?: boolean, ar?: number }} Filed */
 /** @typedef {Record<string, number | string>} Edit */
 
 const open = () => openDb();   // th-editor v1, as the release before kept it (app/db.js: the one place IndexedDB is opened)
@@ -129,7 +131,7 @@ async function starting() {
   return cache;
 }
 /** The photo's small tile (480 pixels on its longer side), made from its picture and kept. @param {string} id @param {Blob} jpg */
-async function small(id, jpg) { const b = await reduced(jpg, 480); await write('grid', `${id}.jpg`, b); setUrl(grid, id, URL.createObjectURL(b)); }
+async function small(id, jpg) { const b = await reduced(jpg, 480); await write('grid', `${id}.jpg`, b); setUrl(grid, id, URL.createObjectURL(b)); return b; }
 
 const RAF_MAGIC = 'FUJIFILMCCD-RAW';
 /** The camera's JPEG inside a RAF: `FUJIFILMCCD-RAW` magic header, its offset and length at bytes 84 and 88 (big-endian),
@@ -179,7 +181,7 @@ async function copyIn(file, more = {}, id = /** @type {string} */ (crypto.random
 }
 /** @param {string} id @param {Photo['kind']} kind @param {File} file @param {Partial<Photo>} more */
 async function copying(id, kind, file, more) {
-  let jpg = /** @type {Blob | null} */ (null);
+  let jpg = /** @type {Blob | null} */ (null), ar = 0;
   if (kind === 'stack') { await write('raw', orig(id, kind), file); }
   else if (kind) { jpg = await reduced(file); await write('raw', orig(id, kind), file); }
   else {
@@ -187,10 +189,10 @@ async function copying(id, kind, file, more) {
     if (!jpg) throw new Error('Not a valid Fujifilm RAF file');
     await write('raw', orig(id), file);
   }
-  if (jpg) { await write('jpg', `${id}.jpg`, jpg); setUrl(urls, id, URL.createObjectURL(jpg)); await small(id, jpg); }
+  if (jpg) { await write('jpg', `${id}.jpg`, jpg); setUrl(urls, id, URL.createObjectURL(jpg)); ar = await shapeOf(await small(id, jpg)); }
   const { at, ...made } = kind === 'stack' ? { at: 0, camera: '', lens: '', iso: 0, time: 0, f: 0, mm: 0 } : shot(new Uint8Array(await (kind ? file : jpg || new Blob()).slice(0, 1 << 17).arrayBuffer()));   // a JPEG's own Exif; a RAF's is in the camera's JPEG inside it
   /** @type {Photo} */
-  const p = { name: file.name, size: file.size, taken: at || file.lastModified, stamp: file.lastModified, shot: made, added: Date.now(), film: '', rating: 0, flag: 'none', ...(kind ? { kind } : {}), ...more, id };
+  const p = { name: file.name, size: file.size, taken: at || file.lastModified, stamp: file.lastModified, shot: made, added: Date.now(), film: '', rating: 0, flag: 'none', ...(ar ? { ar } : {}), ...(kind ? { kind } : {}), ...more, id };
   await tx('photos', (s) => s.put(p), 'readwrite');
   return p;
 }
@@ -312,10 +314,13 @@ export async function jpegUrl(id) {
  * tile, else the camera's JPEG; null when it has none. @param {string} id */
 export async function tileBlob(id) {
   for (const [folder, ok] of /** @type {[string, boolean][]} */ ([['thumb', !!cache.find((x) => x.id === id)?.edited], ['grid', true], ['jpg', true]])) {
-    if (ok) try { return await (await (await dir(folder)).getFileHandle(`${id}.jpg`)).getFile(); } catch { /* the next */ }
+    const f = ok ? await pictureIn(folder, id) : null;
+    if (f) return f;
   }
   return null;
 }
+/** A photo's picture in one folder, or null. @param {string} folder @param {string} id */
+async function pictureIn(folder, id) { try { return await (await (await dir(folder)).getFileHandle(`${id}.jpg`)).getFile(); } catch { return null; } }
 /** The ids whose original is on the phone (one listing of the folder): a record without is a photo whose file was lost. */
 export async function originals() {
   const out = new Set(), d = await dir('raw');
@@ -358,7 +363,7 @@ export async function saveTile(id, blob) {
   if (old?.startsWith('blob:')) URL.revokeObjectURL(old);
   tiles.delete(id);
   if (blob) { await write('thumb', `${id}.jpg`, blob); setUrl(tiles, id, URL.createObjectURL(blob)); } else { await removeFile('thumb', `${id}.jpg`); await dropView(id); }
-  await update(id, { edited: !!blob }, { stale: true });
+  await update(id, { edited: !!blob, ar: await shapeOf(blob || (await pictureIn('grid', id))) }, { stale: true });   // (a crop changes its proportion)
 }
 /** Drops stale edit thumbnails and kept views for photos modified outside the editor (batch paste, sync, style, match,
  * or restore), clearing `view` and notifying the Library so tiles never stay stale.
@@ -377,6 +382,7 @@ export async function invalidateTiles(ids, o = {}) {
     const p = by.get(id);
     if (p) {
       const patch = /** @type {Partial<Photo>} */ ({ view: '' });
+      patch.ar = await shapeOf(await pictureIn('grid', id));
       if (o.edited !== undefined) patch.edited = o.edited;
       patches.push([id, patch]);
     }

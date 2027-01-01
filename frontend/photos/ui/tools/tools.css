@@ -13,11 +13,11 @@
 .t2-sl.comparing .t2-sl-label{color:var(--ed-red-ink)}
 .t2-sl-fine{font-size:var(--ed-fs-micro);font-weight:600;color:var(--ed-red-ink);white-space:nowrap}
 .t2-sl-num{margin-left:auto;display:flex;align-items:center;flex:none}
-.t2-sl-step{width:44px;height:44px;display:grid;place-items:center;color:var(--ed-ink-off);background:none;border:0;padding:0;opacity:0.6;transition:opacity var(--ed-d-fast)}   /* (quiet until the row is in hand or changed) */
-.t2-sl.active .t2-sl-step,.t2-peek .t2-sl-step,.t2-sl.dragging .t2-sl-step,.t2-sl:focus-within .t2-sl-step,.t2-sl.edited .t2-sl-step{opacity:1}
-@media (hover:hover){.t2-sl:hover .t2-sl-step{opacity:1}}
+.t2-sl-step{width:44px;height:44px;display:grid;place-items:center;color:var(--ed-ink-off);background:none;border:0;padding:0;visibility:hidden}   /* (shown on the row in hand: seven pairs of them down a list are noise) */
+.t2-sl.active .t2-sl-step,.t2-peek .t2-sl-step{visibility:visible}
+@media (hover:hover){.t2-sl:hover .t2-sl-step{visibility:visible}}
 .t2-sl-step:active{color:var(--ed-ink-on)}
-.t2-sl-value{min-width:58px;height:44px;padding:0 4px;display:grid;place-items:center;font-size:var(--ed-fs-small);font-weight:var(--ed-w-value);font-variant-numeric:tabular-nums;color:var(--ed-ink-on);border-radius:8px;background:none;border:0;font-family:inherit}
+.t2-sl-value{order:1;min-width:52px;height:44px;padding:0;display:grid;justify-content:end;align-items:center;font-size:var(--ed-fs-small);font-weight:var(--ed-w-value);font-variant-numeric:tabular-nums;color:var(--ed-ink-on);border-radius:8px;background:none;border:0;font-family:inherit}
 .t2-sl:not(.edited) .t2-sl-value{color:var(--ed-ink-3)}
 .t2-sl-value.typing{background:var(--ed-surface-3)}
 .t2-sl-input{width:64px;height:32px;border:0;border-radius:6px;background:#0b0c0d;color:var(--ed-ink-on);font:600 var(--ed-fs-input)/1 var(--ed-font);text-align:center;font-variant-numeric:tabular-nums;outline:var(--ed-focus)}
@@ -39,23 +39,34 @@
 .t2-sl:has(.t2-sl-track:focus-visible){box-shadow:inset 0 0 0 2px rgba(232,32,42,0.9);border-radius:var(--ed-r-m)}
 .t2-sl.readonly{pointer-events:none;opacity:0.7}
 
-/* ---- the peek row: the tab's controls by name, the active one's slider under them ---- */
-.t2-chips{display:flex;gap:6px;overflow-x:auto;padding:0 12px;scrollbar-width:none;flex:none;scroll-padding:0 12px}
+/* ---- the peek row: the tab's controls as dials, the active one's value and slider under them ---- */
+.t2-chips{display:flex;overflow-x:auto;padding:0 10px;scrollbar-width:none;flex:none;scroll-padding:0 72px}
 .t2-chips::-webkit-scrollbar{display:none}
-/* (36 px to the eye, 44 to the finger: the transparent border is the finger's) */
-.t2-chip{flex:none;height:44px;min-width:44px;padding:0 13px;display:flex;align-items:center;justify-content:center;gap:6px;border:4px solid transparent;border-left-width:0;border-right-width:0;border-radius:22px;background:var(--ed-key-fill);background-clip:padding-box;color:var(--ed-ink-key)}
-.t2-chip-l{font-size:var(--ed-fs-small);font-weight:500;white-space:nowrap}
-.t2-chip-v{font-size:var(--ed-fs-label);font-variant-numeric:tabular-nums;color:var(--ed-ink-3)}
-.t2-chip{--td-c:#dfe2e6;--td-l:#5b626a;--td-d:#33383d}
-.t2-chip.on{--td-c:#101214;--td-l:#a9a59b;--td-d:#77746d}
-.t2-disc{flex:none;margin-left:-5px}
+.t2-chip{--td-c:#dfe2e6;--td-l:#5b626a;--td-d:#33383d;flex:none;min-width:66px;padding:0 4px;display:flex;flex-direction:column;align-items:center;gap:5px;color:var(--ed-ink-3);touch-action:pan-x;-webkit-touch-callout:none}
+.t2-chip-l{font-size:var(--ed-fs-micro);line-height:15px;font-weight:500;white-space:nowrap}
+.t2-disc{display:block;border-radius:50%;background:var(--ed-key-fill);transition:background var(--ed-d-quick) ease,transform var(--ed-d-quick) var(--ed-pop)}
+.t2-chip:active .t2-disc{transform:scale(0.94)}
 .td{display:block;overflow:visible}
 .td-c{fill:var(--td-c)}.td-l{fill:var(--td-l)}.td-d{fill:var(--td-d)}
-.td-arc{fill:none;stroke:var(--ed-red-mark);stroke-width:2.6;stroke-linecap:round}
-.t2-chip.on{background-color:var(--ed-ink-on);color:#101214}
+.td-arc{fill:none;stroke:var(--ed-red-mark);stroke-width:2.8;stroke-linecap:round}
+.t2-chip.edited{color:var(--ed-ink-on)}
+.t2-chip.on{--td-c:#101214;--td-l:#a9a59b;--td-d:#77746d;color:var(--ed-ink-on)}
+.t2-chip.on .t2-disc{background:var(--ed-ink-on)}
 .t2-chip.on .t2-chip-l{font-weight:600}
-.t2-chip.on .t2-chip-v{color:#45494e}
+/* its slider: the value in the middle, a step to each side, the name on the dial above */
 .t2-peek-slider{flex:none}
+.t2-peek .t2-sl{height:54px;padding:0 20px}
+.t2-peek .t2-sl-dot,.t2-peek .t2-sl-label{display:none}
+.t2-peek .t2-sl-num{flex:1;justify-content:space-between;margin:0 -14px}
+.t2-peek .t2-sl-value{order:0;min-width:88px;justify-content:center;font-size:17px;font-weight:600}
+.t2-peek .t2-sl-fine{position:absolute;left:calc(50% + 48px)}
+.t2-peek .t2-sl-track{height:22px;margin:-6px 0 0}
+.t2-peek .t2-sl-rail,.t2-peek .t2-sl.art .t2-sl-rail{top:8px;height:6px;border-radius:3px}
+.t2-peek .t2-sl-fill{top:8px;height:6px;border-radius:3px}
+.t2-peek .t2-sl-tick{top:5px}
+.t2-peek .t2-sl-tick.shot{top:4px}
+.t2-peek .t2-sl-thumbbox{height:22px}
+.t2-peek .t2-sl-thumb{left:-11px;width:22px;height:22px}
 
 /* ---- keys, rows, fields ---- */
 .t2-row{display:flex;align-items:center;gap:8px;padding:4px 12px;flex-wrap:wrap}

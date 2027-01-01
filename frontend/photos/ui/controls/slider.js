@@ -15,7 +15,7 @@
 //   two taps on the label               back to where it starts (the photo's start, else the control's)
 //   hold the label                      before/after of this one control while held (`onCompare`)
 //   tap the value                       type it (the number keyboard), Enter applies, out-of-range clamps
-//   − / + keys                          one step; held, they repeat
+//   − / + keys                          one step; held, they repeat (in a list only the row last in hand shows them)
 //   keyboard on the focused track       ← → step, Shift ×10, Alt fine, PageUp/PageDown ×10, Home/End, Delete resets
 //
 // While a finger is down the slider only sets the value (`onInput`, at most once a display frame) and redraws itself
@@ -33,6 +33,8 @@ import { icon } from './icons.js';
 /** @typedef {{ el: HTMLElement, track: HTMLElement, set: (v: number) => void, value: () => number, setStart: (v: number) => void,
  *   setMarks: (m: { v: number, kind: 'def' | 'shot' }[]) => void, active: (on: boolean) => void, dragging: () => boolean, destroy: () => void }} Slider */
 
+/** The row last in hand (touched or focused): the one that shows its − and + keys in a list. */
+let inHand = /** @type {HTMLElement | null} */ (null);
 const HOLD = 350, SLOP = 3, TAP_SLOP = 7, SCROLL = 8, DOUBLE = 320, STOP_PX = 10;
 /** The slow-down for a finger this far (px) from the row while it drags. @param {number} dy */
 export const awayFactor = (dy) => (dy < 56 ? 1 : dy < 120 ? 0.5 : dy < 190 ? 0.25 : 0.1);
@@ -140,6 +142,7 @@ export function slider(o) {
    *   on: Element, lx: number, lt: number, factor: number, g: string, timer: number, moved: boolean, sent: boolean, v0: number, pending: number | null }} */
   let d = null;
   let raf = 0, lastTap = { on: /** @type {Element | null} */ (null), t: -1e9 }, rep = 0;
+  const take = () => { if (inHand === el) return; inHand?.classList.remove('active'); inHand = el; el.classList.add('active'); };
   const showFine = (/** @type {number} */ f) => { fine.hidden = f >= 1; fine.textContent = f < 1 ? `Fine ×${f}` : ''; el.classList.toggle('fine', f < 1); };
   function frame() {
     raf = 0;
@@ -152,6 +155,7 @@ export function slider(o) {
   }
   function down(/** @type {PointerEvent} */ e) {
     if (o.readOnly || editing || (e.pointerType === 'mouse' && e.button !== 0) || d) return;
+    take();
     const r = track.getBoundingClientRect(), row = el.getBoundingClientRect();   // (read once, here: never in a move)
     const on = /** @type {Element} */ (e.target).closest('.t2-sl-label, .t2-sl-value, .t2-sl-step') || track;
     d = { id: e.pointerId, x: e.clientX, y: e.clientY, cy: row.top + row.height / 2, t: e.timeStamp, w: Math.max(40, r.width), left: r.left, gl: { p: m.pos(value), speed: 0, hold: 0, dir: 0 },
@@ -270,7 +274,7 @@ export function slider(o) {
     e.preventDefault(); e.stopPropagation();
     commit(onStep(v, s, c.min));
   });
-  track.addEventListener('focus', () => o.onActivate?.());
+  track.addEventListener('focus', () => { take(); o.onActivate?.(); });
 
   return {
     el, track,
@@ -278,8 +282,8 @@ export function slider(o) {
     value: () => value,
     setStart: (v) => { if (v === start) return; start = v; shown = NaN; draw(value); },
     setMarks,
-    active: (on) => el.classList.toggle('active', on),
+    active: (on) => { if (on) take(); else if (inHand === el) { inHand = null; el.classList.remove('active'); } },
     dragging: () => !!d && d.mode !== 'wait',
-    destroy: () => { release(); cancelAnimationFrame(raf); el.remove(); },
+    destroy: () => { release(); cancelAnimationFrame(raf); if (inHand === el) inHand = null; el.remove(); },
   };
 }

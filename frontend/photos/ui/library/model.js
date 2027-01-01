@@ -15,7 +15,7 @@
 /** @typedef {{ by: 'taken' | 'added' | 'name' | 'rating', dir: 'asc' | 'desc' }} Sort */
 /** @typedef {{ id: string, p: Photo, taken: number, added: number, name: string, rating: number, flag: string, label: Label,
  *   edited: boolean, exported: boolean, kind: 'raf' | 'jpeg' | 'stack', camera: string, lens: string, film: string, iso: number,
- *   mm: number, words: string, day: string, batch: string, keywords: string[], stack: string, burst: string, count: number, missing: boolean }} Row */
+ *   mm: number, words: string, day: string, batch: string, keywords: string[], stack: string, burst: string, count: number, missing: boolean, ar: number }} Row `ar`: the tile's width over its height (3:2 until it is read) */
 /** @typedef {{ key: string, title: string, start: number, count: number }} Section */
 /** @typedef {{ rows: Row[], sections: Section[], total: number }} View */
 
@@ -37,7 +37,7 @@ export function derive(p, missing = false) {
     shutter(s?.time || 0), dayOf(p.taken), d.toLocaleDateString('en-US', { month: 'long' }), p.flag === 'none' ? '' : p.flag, p.edited ? 'edited' : '', p.label && p.label !== 'none' ? p.label : '',
     film, ...kw, p.title || '', p.caption || ''].filter(Boolean).join(' ').toLowerCase();
   return { id: p.id, p, taken: p.taken, added: p.added, name: p.name, rating: p.rating || 0, flag: p.flag || 'none', label: p.label || 'none', edited: !!p.edited, exported: !!p.exported, kind,
-    camera: s?.camera || '', lens: s?.lens || '', film, iso: s?.iso || 0, mm: s?.mm || 0, words, day: dayOf(p.taken), batch: p.batch || '', keywords: kw, stack: p.stack || '', burst: '', count: 0, missing };
+    camera: s?.camera || '', lens: s?.lens || '', film, iso: s?.iso || 0, mm: s?.mm || 0, words, day: dayOf(p.taken), batch: p.batch || '', keywords: kw, stack: p.stack || '', burst: '', count: 0, missing, ar: p.ar || 1.5 };
 }
 
 /** Whether a filter lets everything through. @param {Filter} f */

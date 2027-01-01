@@ -1,16 +1,17 @@
 // @ts-check
 // The Library's grid (EDITOR-ARCHITECTURE.md §4.6), virtualised: only the tiles near the screen are in the page (a few
 // screens' worth, whatever the roll's length), placed by transform in one tall space, and moved to other photos as
-// they scroll out, so 5,000 photos scroll like 50. The layout is arithmetic (sections, each a header and rows of
-// square tiles), never measured from the page, so scrolling reads one number (scrollTop) and writes transforms: no
-// layout thrash. A change to one photo repaints its tile alone (`refresh`). Sections keep their header pinned at the top
+// they scroll out, so 5,000 photos scroll like 50. Every photo is shown whole, in rows that fill the width (rows.js),
+// by the proportion its record keeps: arithmetic, never measured from the page, so scrolling reads one number
+// (scrollTop) and writes transforms: no layout thrash. A change to one photo repaints its tile alone (`refresh`). Sections keep their header pinned at the top
 // (one pinned copy, pushed up by the next). Touch: a tap opens (or toggles in select mode); a hold selects and a drag
 // after it paints a run (§4.6 "drag across selects a run"); two fingers pinch the tile size; the right edge scrubs.
-import { h, icon, starRow } from './dom.js';
+import { h, icon } from './dom.js';
 import * as thumbs from './thumbs.js';
 import { LABEL_INK } from './model.js';
+import { HEAD, lay, under } from './rows.js';
 
-const HEAD = 44, GAP = 2, HOLD = 420, SLOP = 9;
+const HOLD = 420, SLOP = 9, FOOT = 84;   // (FOOT: the keys over the grid's end, library.css .lib-scrub)
 /** @typedef {import('./model.js').Row} Row @typedef {import('./model.js').View} View */
 /** @typedef {{ open: (id: string, el: HTMLElement) => void, hold: (id: string) => void, toggle: (id: string, range: boolean) => void, paint: (ids: string[], on: boolean, base: Set<string>) => void,
  *   selected: (id: string) => boolean, selecting: () => boolean, base: () => Iterable<string>, section: (key: string) => void, pinch: (dir: 1 | -1) => void, scrolled: () => void,
@@ -21,8 +22,8 @@ export class Grid {
   constructor(host, hooks) {
     this.hooks = hooks;
     this.view = /** @type {View} */ ({ rows: [], sections: [], total: 0 });
-    this.cols = 4; this.size = 100; this.w = 0; this.hgt = 0; this.total = 0; this.dpr = devicePixelRatio || 1;
-    this.secY = /** @type {number[]} */ ([]);
+    this.cols = 4; this.w = 0; this.hgt = 0; this.total = 0; this.dpr = devicePixelRatio || 1;
+    this.lay = lay([], [], 360, 4); this.secY = /** @type {number[]} */ ([]);
     this.live = /** @type {Map<string, HTMLElement>} */ (new Map()); this.heads = /** @type {Map<string, HTMLElement>} */ (new Map());
     this.pool = /** @type {HTMLElement[]} */ ([]); this.headPool = /** @type {HTMLElement[]} */ ([]);
     this.at = /** @type {Map<string, number>} */ (new Map());   // id → its index in the view
@@ -60,42 +61,27 @@ export class Grid {
   }
   layout() {
     const w = this.w || this.scroll.clientWidth || 360;
-    this.size = (w - GAP * (this.cols - 1)) / this.cols;
-    this.secY = []; let y = 0;
-    for (const s of this.view.sections) { this.secY.push(y); y += HEAD + Math.ceil(s.count / this.cols) * (this.size + GAP); }
-    this.total = y + 96;   // room under the last row for the plate's edge
+    this.lay = lay(this.view.rows, this.view.sections, w, this.cols); this.secY = this.lay.heads;
+    this.total = this.lay.total + 96;   // room under the last row for the keys over it
     this.space.style.height = `${this.total}px`;
-    this.px = Math.min(512, Math.ceil(this.size * this.dpr));
-    this.el.classList.toggle('tiny', this.size < 64);
+    this.el.classList.toggle('tiny', this.lay.height < 52);
   }
   /** Where the item at index `i` is drawn. @param {number} i */
-  place(i) {
-    const S = this.view.sections, s = this.secOf(i), k = i - S[s].start, row = Math.floor(k / this.cols), col = k % this.cols;
-    return { x: col * (this.size + GAP), y: this.secY[s] + HEAD + row * (this.size + GAP) };
-  }
+  place(i) { const { x, y, w, h: hh } = this.lay; return { x: x[i], y: y[i], w: w[i], h: hh[i] }; }
   /** The section holding item `i` (binary search). @param {number} i */
   secOf(i) { const S = this.view.sections; let lo = 0, hi = S.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (S[m].start <= i) lo = m; else hi = m - 1; } return lo; }
   /** The section at height `y`. @param {number} y */
   secAt(y) { const Y = this.secY; let lo = 0, hi = Y.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (Y[m] <= y) lo = m; else hi = m - 1; } return lo; }
   /** The item under a point of the space, or -1. @param {number} x @param {number} y */
-  hit(x, y) {
-    if (!this.view.sections.length) return -1;
-    const s = this.secAt(y), S = this.view.sections[s], dy = y - this.secY[s] - HEAD;
-    if (dy < 0) return -1;
-    const row = Math.floor(dy / (this.size + GAP)), col = Math.min(this.cols - 1, Math.max(0, Math.floor(x / (this.size + GAP)))), k = row * this.cols + col;
-    return k < S.count ? S.start + k : -1;
-  }
+  hit(x, y) { return under(this.lay, x, y); }
 
   /** Puts the tiles and headers near the screen in place; `all` repaints those already there. @param {boolean} [all] */
   draw(all = false) {
     const top = this.scroll.scrollTop, vh = this.hgt || this.scroll.clientHeight || 800, from = Math.max(0, top - vh * 0.75), to = top + vh * 1.75, want = new Set(), heads = new Set();
     const S = this.view.sections, rows = this.view.rows;
-    for (let s = S.length ? this.secAt(from) : 0; s < S.length && this.secY[s] < to; s++) {
-      const y0 = this.secY[s];
-      if (y0 + HEAD > from) { heads.add(S[s].key); this.headAt(s); }
-      const first = Math.max(0, Math.floor((from - y0 - HEAD) / (this.size + GAP))), last = Math.ceil((to - y0 - HEAD) / (this.size + GAP));
-      for (let k = first * this.cols; k < Math.min(S[s].count, (last + 1) * this.cols); k++) { const i = S[s].start + k; want.add(rows[i].id); this.tileAt(i, all); }
-    }
+    for (let s = S.length ? this.secAt(from) : 0; s < S.length && this.secY[s] < to; s++) if (this.secY[s] + HEAD > from) { heads.add(S[s].key); this.headAt(s); }
+    const L = this.lay.lines;
+    for (let k = this.lay.lineAt(from); k < L.length && L[k].y < to; k++) for (let i = L[k].start; i < L[k].start + L[k].count; i++) { want.add(rows[i].id); this.tileAt(i, all); }
     for (const [id, el] of this.live) if (!want.has(id)) { this.live.delete(id); el.remove(); el.dataset.id = ''; if (this.pool.length < 64) this.pool.push(el); }
     for (const [k, el] of this.heads) if (!heads.has(k)) { this.heads.delete(k); el.remove(); this.headPool.push(el); }
     this.pinAt(top);
@@ -103,29 +89,32 @@ export class Grid {
   }
   /** @param {number} i @param {boolean} all */
   tileAt(i, all) {
-    const r = this.view.rows[i], { x, y } = this.place(i);
+    const r = this.view.rows[i], { x, y, w, h: hh } = this.place(i);
     let el = this.live.get(r.id);
     const fresh = !el;
     if (!el) { el = /** @type {HTMLElement} */ (this.pool.pop() || this.makeTile()); this.live.set(r.id, el); el.dataset.id = r.id; this.space.append(el); }
-    const t = `translate(${x}px,${y}px)`, sz = `${this.size}px`;
+    const t = `translate(${x}px,${y}px)`, sw = `${w}px`, sh = `${hh}px`;
     if (el.style.transform !== t) el.style.transform = t;
-    if (el.style.width !== sz) { el.style.width = sz; el.style.height = sz; }
-    if (fresh || all) this.paintTile(el, r);
+    if (el.style.width !== sw) el.style.width = sw;
+    if (el.style.height !== sh) el.style.height = sh;
+    if (fresh || all) this.paintTile(el, r, i);
   }
   /** @returns {HTMLElement} */
   makeTile() {
     const el = h('div.lib-tile', { role: 'gridcell', tabindex: '0' }, h('canvas.lib-pic'), h('span.lib-b-stars'), h('span.lib-b-flag'), h('span.lib-b-kind'), h('span.lib-b-count'), h('span.lib-b-dots', null, h('i.lib-b-label'), h('i.lib-b-edit'), h('i.lib-b-out')), h('span.lib-check', null, icon('check', 16)), h('span.lib-b-missing', null, icon('warn', 14), 'Missing'));
     return el;
   }
-  /** Draws a tile's picture and badges (only what changed since it was last drawn). @param {HTMLElement} el @param {Row} r */
-  paintTile(el, r) {
-    const c = /** @type {HTMLCanvasElement} */ (el.firstChild), px = this.px || 128, ver = thumbs.verOf(r.p);
+  /** Draws a tile's picture and badges (only what changed since it was last drawn). @param {HTMLElement} el @param {Row} r @param {number} i its index */
+  paintTile(el, r, i) {
+    // (decoded in steps of 48 px, so a row a little taller or shorter takes the picture already decoded)
+    const { w, h: hh } = this.place(i), cw = Math.max(1, Math.round(w * this.dpr)), ch = Math.max(1, Math.round(hh * this.dpr)), px = Math.min(480, Math.ceil(Math.min(cw, ch) / 48) * 48);
+    const c = /** @type {HTMLCanvasElement} */ (el.firstChild), ver = thumbs.verOf(r.p), pic = `${r.id}@${cw}x${ch}@${ver}`;
     const stOpen = !!(r.stack && r.count > 1 && this.hooks.stackOpen?.(r.stack));
     const sig = [r.rating, r.flag, r.label, r.edited, r.exported, r.kind, r.count, stOpen ? 1 : 0, r.missing, r.name, this.mixed ? 1 : 0].join('|');
     if (/** @type {any} */ (el)._sig !== sig) {
       /** @type {any} */ (el)._sig = sig;
       const [, stars, flag, kind, cnt, dots, , miss] = /** @type {HTMLElement[]} */ ([...el.children]);
-      stars.replaceChildren(...(r.rating ? [starRow(r.rating, 14)] : []));
+      stars.replaceChildren(...(r.rating ? [icon('star-fill', 13), String(r.rating)] : []));
       flag.replaceChildren(...(r.flag === 'pick' ? [icon('pick', 17)] : r.flag === 'reject' ? [icon('reject', 17)] : [])); flag.className = `lib-b-flag ${r.flag}`;
       kind.textContent = r.kind === 'jpeg' && this.mixed ? 'JPG' : r.kind === 'stack' ? 'Merged' : '';
       cnt.textContent = r.count > 1 ? String(r.count) : '';
@@ -139,12 +128,12 @@ export class Grid {
       el.setAttribute('aria-label', [r.name.replace(/\.(raf|jpe?g)$/i, ''), r.rating ? `${r.rating} star${r.rating > 1 ? 's' : ''}` : '', r.flag !== 'none' ? r.flag : '', r.label !== 'none' ? `${r.label} label` : '', r.edited ? 'edited' : '', r.count > 1 ? `stack of ${r.count}` : '', r.missing ? 'original missing' : ''].filter(Boolean).join(', '));
     }
     this.mark(el, this.hooks.selected(r.id));
-    if (/** @type {any} */ (el)._pic === `${r.id}@${px}@${ver}`) return;
-    if (c.width !== px) { c.width = px; c.height = px; }
+    if (/** @type {any} */ (el)._pic === pic) return;
+    if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
     const now = thumbs.now(r.id, px, ver);
-    if (now && thumbs.paint(c, now)) { /** @type {any} */ (el)._pic = `${r.id}@${px}@${ver}`; return; }
-    c.getContext('2d')?.clearRect(0, 0, c.width, c.height); /** @type {any} */ (el)._pic = '';
-    thumbs.get(r.id, px, ver).then((bm) => { if (bm && el.dataset.id === r.id && c.width === px && thumbs.paint(c, bm)) /** @type {any} */ (el)._pic = `${r.id}@${px}@${ver}`; });
+    if (now && thumbs.paint(c, now)) { /** @type {any} */ (el)._pic = pic; return; }
+    c.getContext('2d')?.clearRect(0, 0, cw, ch); /** @type {any} */ (el)._pic = '';
+    thumbs.get(r.id, px, ver, r.ar).then((bm) => { if (bm && el.dataset.id === r.id && c.width === cw && c.height === ch && thumbs.paint(c, bm)) /** @type {any} */ (el)._pic = pic; });
   }
   /** @param {number} s */
   headAt(s) {
@@ -172,8 +161,14 @@ export class Grid {
     if (n.textContent !== c) n.textContent = c;
     if (this.pin.style.transform !== tr) this.pin.style.transform = tr;
   }
-  /** Repaints these photos' tiles if they are on screen (a rating changed: one tile); `view` the same order, its rows made again. @param {Iterable<string>} ids @param {View} [view] */
-  refresh(ids, view = this.view) { this.view = view; for (const id of ids) { const el = this.live.get(id), i = this.at.get(id); if (el && i != null) this.paintTile(el, this.view.rows[i]); } }
+  /** Repaints these photos' tiles if they are on screen (a rating changed: one tile); `view` the same order, its rows made
+   * again. A photo whose proportion changed (cropped, or read for the first time) moves the ones after it: laid out
+   * again, the same photo at the top. @param {string[]} ids @param {View} [view] */
+  refresh(ids, view = this.view) {
+    const was = this.view; this.view = view;
+    if (ids.some((id) => { const i = this.at.get(id); return i != null && was.rows[i].ar !== view.rows[i].ar; })) { const a = this.anchor(); this.layout(); if (!(a && this.scrollTo(a.id, a.offset, true))) this.draw(true); return; }
+    for (const id of ids) { const el = this.live.get(id), i = this.at.get(id); if (el && i != null) this.paintTile(el, view.rows[i], i); }
+  }
   /** Every tile on screen's selection mark again. */
   marks() { for (const [id, el] of this.live) this.mark(el, this.hooks.selected(id)); }
   /** @param {HTMLElement} el @param {boolean} on */
@@ -202,7 +197,7 @@ export class Grid {
     if (max < (this.hgt || 1) * 3) { this.scrub.hidden = true; return; }   // a short roll has no need of one
     this.scrub.hidden = false; this.scrub.classList.add('awake');
     clearTimeout(this.sleepT); this.sleepT = /** @type {any} */ (setTimeout(() => this.scrub.classList.remove('awake'), 1400));
-    const f = Math.max(0, Math.min(1, this.scroll.scrollTop / max)), track = (this.hgt || 1) - 56;
+    const f = Math.max(0, Math.min(1, this.scroll.scrollTop / max)), track = (this.hgt || 1) - 56 - FOOT;
     this.thumb.style.transform = `translateY(${f * track}px)`;
     this.scrub.setAttribute('aria-valuenow', String(Math.round(f * 100)));
     const S = this.view.sections; /** @type {HTMLElement} */ (this.thumb.firstChild).textContent = S.length ? S[this.secAt(this.scroll.scrollTop)].title : '';

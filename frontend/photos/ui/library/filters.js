@@ -1,27 +1,43 @@
 // @ts-check
 // The Library's sheets for what it shows (EDITOR-ARCHITECTURE.md §4.6): the filter sheet (every part of a filter,
 // combinable, with the count it would show as it is set, and "Save as smart collection"), the sort sheet, the
-// collections sheet (all photos, albums, smart collections; new, rename, delete) and the ⋯ menu (Import, Select,
-// Cull, Storage, the tile size).
+// collections sheet (all photos, albums, smart collections; new, rename, delete) and the ⋯ menu (the tile size,
+// Storage, Settings: what has a key on the screen is not said again there).
 import * as deps from './deps.js';
 import * as cols from './collections.js';
 import { FILMS } from './meta.js';
 import { LABELS, LABEL_INK, SORTS, compile, isEmpty } from './model.js';
-import { h, icon, sheet, snack, count, confirm, starRow } from './dom.js';
-import { S, index, setFilter, redraw, bars, selectMode, resize, ui } from './screen.js';
+import { h, icon, sheet, snack, confirm } from './dom.js';
+import { S, index, setFilter, redraw, bars, resize } from './screen.js';
 
 /** @typedef {import('./model.js').Filter} Filter */
-/** A row of toggles; `multi` many at once, else one (tapped again: none). @param {string} label @param {{ v: any, name: string, ink?: string, stars?: number }[]} opts
- * @param {() => any[]} get @param {(v: any[]) => void} set @param {boolean} [multi] */
-function toggles(label, opts, get, set, multi = true) {
-  const row = h('div.lib-tog-row', { role: 'group', 'aria-label': label });
+/** @typedef {{ v: any, name: string, short?: string, n?: number, ink?: string, ic?: string }} Opt `short` what the key shows where its row already says the rest */
+const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a) === JSON.stringify(b);
+/** A row of keys; `multi` many at once, else one (tapped again: none). `look`: free pills (the lists, as long as they
+ * are), `even` (a few, sharing the width), `ink` (colours alone), or `line` (its title beside it, Yes and No).
+ * @param {string} label @param {Opt[]} opts @param {() => any[]} get @param {(v: any[]) => void} set @param {{ multi?: boolean, look?: '' | 'even' | 'ink' | 'line' }} [o] */
+function toggles(label, opts, get, set, { multi = true, look = '' } = {}) {
+  const row = h(`div.lib-tog-row${look ? `.${look}` : ''}`, { role: 'group', 'aria-label': label });
   const paint = () => row.replaceChildren(...opts.map((o) => {
-    const on = get().some((x) => JSON.stringify(x) === JSON.stringify(o.v));
-    return h(`button.lib-tog${on ? '.on' : ''}`, { 'aria-pressed': String(on), 'aria-label': o.stars ? `${o.stars} star${o.stars > 1 ? 's' : ''}${o.stars < 5 ? ' or more' : ''}` : null, onclick: () => { const now = get(), has = now.some((x) => JSON.stringify(x) === JSON.stringify(o.v)); set(multi ? (has ? now.filter((x) => JSON.stringify(x) !== JSON.stringify(o.v)) : [...now, o.v]) : has ? [] : [o.v]); paint(); } },
-      o.ink ? h('i.lib-tog-dot', { style: { background: o.ink } }) : null, o.stars ? starRow(o.stars, 15) : null, o.stars ? (o.stars < 5 ? '+' : null) : o.name);
+    const on = get().some((x) => same(x, o.v));
+    return h(`button.lib-tog${on ? '.on' : ''}`, { 'aria-pressed': String(on), 'aria-label': o.short || o.ink ? o.name : null, onclick: () => { const now = get(), has = now.some((x) => same(x, o.v)); set(multi ? (has ? now.filter((x) => !same(x, o.v)) : [...now, o.v]) : has ? [] : [o.v]); paint(); } },
+      o.ic ? icon(o.ic, 20) : null, o.ink ? h('i.lib-tog-dot', { style: { background: o.ink } }) : null, look === 'ink' ? null : o.short || o.name, o.n ? h('span.lib-tog-n', null, o.n.toLocaleString('en-US')) : null);
   }));
   paint();
-  return h('section.lib-fsec', null, h('h3.lib-fsec-title', null, label), row);
+  return h(`section.lib-fsec${look === 'line' ? '.line' : ''}`, null, label ? h('h3.lib-fsec-title', null, label) : null, row);
+}
+/** The rating: five stars, a tap on the third asks for three or more (again: any), and a key for those with none.
+ * @param {() => number | undefined} get @param {(v: number | undefined) => void} set */
+function rating(get, set) {
+  const row = h('div.lib-fstars', { role: 'group', 'aria-label': 'Rating' }), said = h('span.lib-fsec-said');
+  const paint = () => {
+    const now = get() || 0;
+    said.textContent = now < 0 ? 'No stars' : !now ? 'Any' : now === 5 ? '5 stars' : `${now} or more`;
+    const key = (/** @type {number} */ n, /** @type {string} */ name, /** @type {any} */ kid) => h(`button.${n < 0 ? 'lib-tog' : 'lib-fstar'}${now === n || (n > 0 && n <= now) ? '.on' : ''}`, { 'aria-pressed': String(now === n), 'aria-label': name, onclick: () => { set(now === n ? undefined : n); paint(); } }, kid);
+    row.replaceChildren(...[1, 2, 3, 4, 5].map((n) => key(n, `${n} star${n > 1 ? 's' : ''}${n < 5 ? ' or more' : ''}`, icon('star-fill', 28))), key(-1, 'No stars', 'None'));
+  };
+  paint();
+  return h('section.lib-fsec', null, h('h3.lib-fsec-title', null, 'Rating', said), row);
 }
 /** Two numbers, low and high. @param {string} label @param {[number, number] | null} range @param {() => [number, number] | undefined} get @param {(v: [number, number] | undefined) => void} set */
 function between(label, range, get, set) {
@@ -43,23 +59,23 @@ export function filterSheet() {
   const tally = () => { const t = compile(f, { inCollection: (r, id) => cols.has(r.id, id, (rule) => compile(rule)(r)) }); let n = 0; for (const r of rows) if (t(r)) n++; show.textContent = `Show ${n.toLocaleString('en-US')}`; };
   const from = /** @type {HTMLInputElement} */ (h('input.lib-num.date', { type: 'date', value: dayIn(f.from), 'aria-label': 'From the day', onchange: (/** @type {Event} */ e) => { const v = /** @type {HTMLInputElement} */ (e.target).value; set({ from: v ? new Date(`${v}T00:00`).getTime() : undefined }); } }));
   const to = /** @type {HTMLInputElement} */ (h('input.lib-num.date', { type: 'date', value: dayIn(f.to), 'aria-label': 'To the day', onchange: (/** @type {Event} */ e) => { const v = /** @type {HTMLInputElement} */ (e.target).value; set({ to: v ? new Date(`${v}T23:59:59.999`).getTime() : undefined }); } }));
-  const listOf = (/** @type {{ name: string, n: number }[]} */ l) => l.map((x) => ({ v: x.name, name: `${x.name} · ${x.n}` }));
+  const listOf = (/** @type {{ name: string, n: number }[]} */ l) => l.map((x) => ({ v: x.name, name: x.name, n: x.n }));
   const body = h('div.lib-filters', null,
-    toggles('Flag', [{ v: 'pick', name: 'Picks' }, { v: 'none', name: 'Unflagged' }, { v: 'reject', name: 'Rejects' }], () => f.flag || [], (v) => set({ flag: v })),
-    toggles('Rating', [{ v: -1, name: 'No stars' }, ...[1, 2, 3, 4, 5].map((n) => ({ v: n, name: '', stars: n }))], () => (f.rating ? [f.rating] : []), (v) => set({ rating: v[0] }), false),
-    toggles('Color label', LABELS.map((l) => ({ v: l, name: l[0].toUpperCase() + l.slice(1), ink: LABEL_INK[l] })), () => f.labels || [], (v) => set({ labels: v })),
-    toggles('Edited', [{ v: true, name: 'Edited' }, { v: false, name: 'Not edited' }], () => (f.edited == null ? [] : [f.edited]), (v) => set({ edited: v[0] }), false),
-    toggles('Exported', [{ v: true, name: 'Exported' }, { v: false, name: 'Not exported' }], () => (f.exported == null ? [] : [f.exported]), (v) => set({ exported: v[0] }), false),
-    toggles('File', [{ v: 'raf', name: 'RAF' }, { v: 'jpeg', name: 'JPEG' }, { v: 'stack', name: 'Merged' }], () => f.kind || [], (v) => set({ kind: v })),
+    toggles('Flag', [{ v: 'pick', name: 'Picks', ic: 'pick' }, { v: 'none', name: 'Unflagged' }, { v: 'reject', name: 'Rejects', ic: 'reject' }], () => f.flag || [], (v) => set({ flag: v }), { look: 'even' }),
+    rating(() => f.rating, (v) => set({ rating: v })),
+    toggles('Color label', LABELS.map((l) => ({ v: l, name: l[0].toUpperCase() + l.slice(1), ink: LABEL_INK[l] })), () => f.labels || [], (v) => set({ labels: v }), { look: 'ink' }),
+    toggles('Edited', [{ v: true, name: 'Edited', short: 'Yes' }, { v: false, name: 'Not edited', short: 'No' }], () => (f.edited == null ? [] : [f.edited]), (v) => set({ edited: v[0] }), { multi: false, look: 'line' }),
+    toggles('Exported', [{ v: true, name: 'Exported', short: 'Yes' }, { v: false, name: 'Not exported', short: 'No' }], () => (f.exported == null ? [] : [f.exported]), (v) => set({ exported: v[0] }), { multi: false, look: 'line' }),
+    toggles('File', [{ v: 'raf', name: 'RAF' }, { v: 'jpeg', name: 'JPEG' }, { v: 'stack', name: 'Merged' }], () => f.kind || [], (v) => set({ kind: v }), { look: 'even' }),
     facets.cameras.length ? toggles('Camera', listOf(facets.cameras), () => f.camera || [], (v) => set({ camera: v })) : null,
     facets.lenses.length ? toggles('Lens', listOf(facets.lenses), () => f.lens || [], (v) => set({ lens: v })) : null,
     facets.films.length ? toggles('Film simulation', listOf(facets.films).sort((a, b) => FILMS.indexOf(a.v) - FILMS.indexOf(b.v)), () => f.film || [], (v) => set({ film: v })) : null,
     between('ISO', /** @type {[number, number] | null} */ (facets.iso), () => f.iso, (v) => set({ iso: v })),
     between('Focal length (mm)', /** @type {[number, number] | null} */ (facets.focal), () => f.focal, (v) => set({ focal: v })),
     h('section.lib-fsec', null, h('h3.lib-fsec-title', null, 'Taken'), h('div.lib-range', null, from, h('span', null, 'to'), to)),
-    cols.list().length ? toggles('Collection', cols.list().map((c) => ({ v: c.id, name: c.name })), () => (f.collection ? [f.collection] : []), (v) => set({ collection: v[0] }), false) : null,
+    cols.list().length ? toggles('Collection', cols.list().map((c) => ({ v: c.id, name: c.name })), () => (f.collection ? [f.collection] : []), (v) => set({ collection: v[0] }), { multi: false }) : null,
     facets.keywords.length ? toggles('Keyword', listOf(facets.keywords), () => f.keyword || [], (v) => set({ keyword: v })) : null,
-    toggles('More', [{ v: 'burst', name: 'In a burst' }, { v: 'missing', name: 'Original missing' }], () => [...(f.burst ? ['burst'] : []), ...(f.missing ? ['missing'] : [])], (v) => set({ burst: v.includes('burst') || undefined, missing: v.includes('missing') || undefined })));
+    toggles('More', [{ v: 'burst', name: 'In a burst' }, { v: 'missing', name: 'Original missing' }], () => [...(f.burst ? ['burst'] : []), ...(f.missing ? ['missing'] : [])], (v) => set({ burst: v.includes('burst') || undefined, missing: v.includes('missing') || undefined }), { look: 'even' }));
   show.addEventListener('click', () => { s.close(); setFilter(f); });
   body.append(h('button.lib-row', { onclick: () => saveSmart(f, () => s.close()) }, icon('plus', 20), h('span.lib-row-text', null, h('span.lib-row-name', null, 'Save as smart collection'), h('span.lib-row-note', null, 'Photos that match now and later'))));
   const s = sheet({ title: 'Filter', body, foot: h('div.lib-row-end', null, h('button.lib-text-btn', { onclick: () => { s.close(); setFilter(f.collection ? { collection: f.collection } : {}); } }, 'Clear all'), show) });
@@ -79,9 +95,9 @@ export function sortSheet() {
   const s = sheet({ title: 'Sort', body: h('div.lib-list', null,
     ...SORTS.map((o) => h(`button.lib-row${S.sort.by === o.by ? '.on' : ''}`, { 'aria-pressed': String(S.sort.by === o.by), onclick: () => { S.sort = { ...S.sort, by: o.by }; deps.setSetting('sort', S.sort); s.close(); redraw(); } }, h('span.lib-row-name', null, o.name), S.sort.by === o.by ? icon('check', 18) : null)),
     h('p.lib-list-head', null, 'Order'),
-    toggles('', [{ v: 'desc', name: S.sort.by === 'name' ? 'Z to A' : S.sort.by === 'rating' ? 'Most stars first' : 'Newest first' }, { v: 'asc', name: S.sort.by === 'name' ? 'A to Z' : S.sort.by === 'rating' ? 'Fewest first' : 'Oldest first' }], () => [S.sort.dir], (v) => { if (v[0]) { S.sort = { ...S.sort, dir: v[0] }; deps.setSetting('sort', S.sort); redraw(); } }, false),
+    toggles('', [{ v: 'desc', name: S.sort.by === 'name' ? 'Z to A' : S.sort.by === 'rating' ? 'Most stars first' : 'Newest first' }, { v: 'asc', name: S.sort.by === 'name' ? 'A to Z' : S.sort.by === 'rating' ? 'Fewest first' : 'Oldest first' }], () => [S.sort.dir], (v) => { if (v[0]) { S.sort = { ...S.sort, dir: v[0] }; deps.setSetting('sort', S.sort); redraw(); } }, { multi: false, look: 'even' }),
     S.sort.by === 'taken' ? h('p.lib-list-head', null, 'Group by') : null,
-    S.sort.by === 'taken' ? toggles('', [{ v: 'day', name: 'Day taken' }, { v: 'import', name: 'Import' }], () => [S.by], (v) => { if (v[0]) { S.by = v[0]; deps.setSetting('by', S.by); redraw(); } }, false) : null) });
+    S.sort.by === 'taken' ? toggles('', [{ v: 'day', name: 'Day taken' }, { v: 'import', name: 'Import' }], () => [S.by], (v) => { if (v[0]) { S.by = v[0]; deps.setSetting('by', S.by); redraw(); } }, { multi: false, look: 'even' }) : null) });
 }
 
 export function collectionSheet() {
@@ -111,10 +127,6 @@ export function moreSheet() {
   const size = /** @type {HTMLInputElement} */ (h('input.lib-slider.ed-range', { type: 'range', min: '0', max: '4', step: '1', value: String(4 - S.size), 'aria-label': 'Tile size', oninput: () => { resize(4 - +size.value - S.size); fill(); } })), fill = () => size.style.setProperty('--fill', `${+size.value * 25}%`);
   fill();
   const s = sheet({ title: 'Library', body: h('div.lib-list', null,
-    h('button.lib-row', { onclick: go(() => import('./import.js').then((m) => m.importSheet())) }, icon('import', 20), h('span.lib-row-name', null, 'Import')),
-    h('button.lib-row', { onclick: go(() => selectMode(true)) }, icon('select', 20), h('span.lib-row-name', null, 'Select')),
-    h('button.lib-row', { onclick: go(() => import('./cull.js').then((m) => m.cull(ui.view.rows[0]?.id))) }, icon('cull', 20), h('span.lib-row-text', null, h('span.lib-row-name', null, 'Cull'), h('span.lib-row-note', null, `Through the ${count(ui.view.rows.length, 'photo')} shown, one at a time`))),
-    h('button.lib-row', { onclick: go(collectionSheet) }, icon('album', 20), h('span.lib-row-name', null, 'Collections')),
     h('button.lib-row', { onclick: go(() => import('./storage.js').then((m) => m.storageSheet())) }, icon('disk', 20), h('span.lib-row-name', null, 'Storage')),
     h('button.lib-row', { onclick: go(() => void deps.openSettings()) }, icon('gear', 20), h('span.lib-row-name', null, 'Settings')),
     h('p.lib-list-head', null, 'Tile size'), h('div.lib-slider-row', null, h('span', null, 'Small'), size, h('span', null, 'Big'))) });

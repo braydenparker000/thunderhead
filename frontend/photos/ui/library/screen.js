@@ -19,13 +19,14 @@ import { batchKeys } from './batch.js';
 import { filterSheet, sortSheet, collectionSheet, moreSheet } from './filters.js';
 import * as left from '../../app/export-left.js';
 
-/** Tile sizes, densest last: the target width of a tile (portrait 412: 2, 3, 4, 6, 8 across; landscape more). */
+/** Tile sizes, densest last: how wide a 3:2 photo is to be (portrait 412: 2, 3, 4, 6, 8 across; on its side more, and
+ * half as wide again on a tablet or a desktop). */
 const TARGET = [200, 136, 100, 68, 50];
 const SAVED = 'ph.library';   // sessionStorage: the state to come back to after a reload (§3.4)
 /** @typedef {import('./model.js').Filter} Filter @typedef {import('./model.js').Sort} Sort */
 /** The screen's state. */
 export const S = {
-  filter: /** @type {Filter} */ ({}), sort: /** @type {Sort} */ ({ by: 'taken', dir: 'desc' }), by: /** @type {'day' | 'import'} */ ('day'), size: 2,
+  filter: /** @type {Filter} */ ({}), sort: /** @type {Sort} */ ({ by: 'taken', dir: 'desc' }), by: /** @type {'day' | 'import'} */ ('day'), size: 1,
   selecting: false, sel: /** @type {Set<string>} */ (new Set()), last: '', open: /** @type {Set<string>} */ (new Set()), searching: false,
   anchor: /** @type {{ id: string, offset: number } | null} */ (null), left: /** @type {{ id: string, offset: number } | null} */ (null),
 };
@@ -47,7 +48,7 @@ function persist() {
 }
 function revive() {
   try { const o = JSON.parse(sessionStorage.getItem(SAVED) || 'null'); if (o) Object.assign(S, { filter: o.filter || {}, selecting: !!o.selecting, sel: new Set(o.sel || []), anchor: o.anchor || null, left: o.left || null }); } catch { /* none */ }
-  S.size = deps.setting('size', 2); S.sort = deps.setting('sort', S.sort); S.by = deps.setting('by', 'day');
+  S.size = deps.setting('size', 1); S.sort = deps.setting('sort', S.sort); S.by = deps.setting('by', 'day');
 }
 let revived = false;
 
@@ -113,7 +114,7 @@ export function resize(d) {
   S.size = Math.max(0, Math.min(TARGET.length - 1, S.size + d));
   deps.setSetting('size', S.size); colsNow();
 }
-const colsFor = (/** @type {number} */ w) => Math.max(2, Math.min(12, Math.round(w / TARGET[S.size])));
+const colsFor = (/** @type {number} */ w) => Math.max(2, Math.min(12, Math.round(w / TARGET[S.size] / (Math.min(innerWidth, innerHeight) > 600 ? 1.5 : 1))));
 function colsNow() { const g = ui.grid; if (g) g.setCols(colsFor(g.scroll.clientWidth || innerWidth)); }
 
 let chipsSig = '', quickSig = '', emptySig = '';
@@ -130,6 +131,7 @@ export function bars() {
   els.titleBtn.setAttribute('aria-label', `Collection: ${titleText}`);
   const base = quickOf(S.filter), curFilter = JSON.stringify(S.filter), baseStr = JSON.stringify(base);
   const quickOn = QUICK.find(([name, f]) => JSON.stringify({ ...base, ...f }) === curFilter || (name === 'All' && baseStr === curFilter))?.[1];
+  ui.root?.classList.toggle('said', !!n && !!quickOn && isEmpty(base));   // (All, Picks and the rest carry their own counts: the line under the title only repeats them)
   // the filter and sort keys, and each other part of the filter with its × (rebuilt only when changed; what a quick key says is not said twice)
   const chipsKey = JSON.stringify([S.sort.by, S.sort.dir, c?.name || '', S.filter]);
   if (chipsKey !== chipsSig) {
@@ -239,6 +241,9 @@ export async function mount(el, route = {}) {
     console.warn('photos:', e);
   }
   index.setAll(store.photos());
+  // (photos from before their proportion was kept: the first screens' are read first, so they do not move as they are seen)
+  await Promise.race([meta.shapes(store, (ids) => index.touch(ids, photo), { first: view().rows.slice(0, 40).map((r) => r.id) }), new Promise((res) => setTimeout(res, 400))]).catch(() => {});
+  if (!ui.grid) return;
   ui.view = view(); ui.grid.setView(ui.view); bars();
   leftBanner();
   restore();
@@ -263,7 +268,8 @@ function later(signal) {
   setTimeout(() => {
     if (signal.aborted) return;
     store.originals().then((have) => { if (!signal.aborted) { index.setLost(have); redraw(); } }, () => {});
-    meta.backfill(store, (ids) => { index.touch(ids, photo); redraw(ids); }, { signal }).catch(() => {});
+    const seen = (/** @type {string[]} */ ids) => { index.touch(ids, photo); redraw(ids); };
+    meta.shapes(store, seen, { signal }).then(() => meta.backfill(store, seen, { signal })).catch(() => {});
   }, 400);
 }
 /** Another tab holds the database at its old version (§9): said plainly, with a way to try again. */

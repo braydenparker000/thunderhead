@@ -8,7 +8,7 @@ import * as deps from './deps.js';
 import * as cols from './collections.js';
 import * as thumbs from './thumbs.js';
 import { h, sheet, snack, bytes, icon, starRow } from './dom.js';
-import { LABEL_INK, dayOf, shutter } from './model.js';
+import { LABEL_INK, shutter } from './model.js';
 import { index } from './screen.js';
 
 /** @param {string} id */
@@ -17,9 +17,9 @@ export async function infoSheet(id) {
   if (!p) return;
   const s = p.shot, m = p.meta, row = index.rows.get(id), missing = !!row?.missing;
   const kv = (/** @type {string} */ k, /** @type {string | number | undefined | null} */ v) => (v || v === 0 ? h('div.lib-kv', null, h('dt', null, k), h('dd', null, String(v))) : null);
-  const when = (/** @type {number} */ t) => `${dayOf(t)} ${new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+  const when = (/** @type {number} */ t) => new Date(t).toLocaleString('en-US', { month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
   const kind = p.kind === 'jpeg' ? 'JPEG' : p.kind === 'stack' ? 'Merged frames' : 'RAF';
-  const hist = h('canvas.lib-hist', { width: '256', height: '64', 'aria-label': 'Histogram', role: 'img' });
+  const hist = h('canvas.lib-hist', { width: '640', height: '144', 'aria-label': 'Histogram', role: 'img' });
   const title = /** @type {HTMLInputElement} */ (h('input.lib-input', { value: p.title || '', placeholder: 'Title', 'aria-label': 'Title', maxlength: '120' }));
   const caption = /** @type {HTMLTextAreaElement} */ (h('textarea.lib-input.lib-caption', { placeholder: 'Caption', 'aria-label': 'Caption', maxlength: '2000', rows: '2' }));
   caption.value = p.caption || '';
@@ -36,17 +36,22 @@ export async function infoSheet(id) {
     const on = cols.of(id).includes(c.id);
     return h(`button.lib-tog${on ? '.on' : ''}`, { 'aria-pressed': String(on), onclick: async (/** @type {Event} */ e) => { const b = /** @type {HTMLElement} */ (e.currentTarget), now = b.getAttribute('aria-pressed') === 'true'; await (now ? cols.take(c.id, [id]) : cols.add(c.id, [id])); b.setAttribute('aria-pressed', String(!now)); b.classList.toggle('on', !now); } }, c.name);
   }));
+  // how it was shot, the four a photographer reads first; and only the marks it has
+  const made = /** @type {[string, string, string?][]} */ ([['Aperture', s?.f ? `f/${+s.f.toFixed(1)}` : ''], ['Shutter', shutter(s?.time || 0)], ['ISO', s?.iso ? String(s.iso) : ''], ['Focal length', s?.mm ? String(Math.round(s.mm)) : '', ' mm']]).filter(([, v]) => v);
+  const marks = [p.flag === 'pick' ? h('span', null, icon('pick', 20), 'Pick') : p.flag === 'reject' ? h('span', null, icon('reject', 20), 'Reject') : null, p.rating ? h('span', { role: 'img', 'aria-label': `${p.rating} star${p.rating > 1 ? 's' : ''}` }, starRow(p.rating, 18)) : null,
+    p.label && p.label !== 'none' ? h('span.lib-info-label', null, h('i', { style: { background: LABEL_INK[p.label] } }), p.label) : null].filter(Boolean);
   const body = h('div.lib-info', null,
     missing ? h('div.lib-missing', { role: 'alert' }, icon('warn', 20), h('p', null, 'Its original is not on this phone any more. The tile and edit are kept, but it cannot be opened or exported.'),
       h('button.lib-btn.danger', { onclick: () => { sh.close(); import('./batch.js').then((b) => b.del([id])); } }, 'Remove from the Library')) : null,
-    h('div.lib-info-top', null, hist, h('div.lib-info-marks', null, h('span.lib-info-stars', null, p.rating ? starRow(p.rating, 17) : 'No stars'), h('span.lib-info-flag', null, ...(p.flag === 'pick' ? [icon('pick', 18), 'Pick'] : p.flag === 'reject' ? [icon('reject', 18), 'Reject'] : ['No flag'])),
-      p.label && p.label !== 'none' ? h('span.lib-info-label', null, h('i', { style: { background: LABEL_INK[p.label] } }), p.label) : null)),
-    h('h3.lib-fsec-title', null, 'Shot'),
-    h('dl.lib-kvs', null, kv('Taken', when(p.taken)), kv('Camera', s?.camera), kv('Lens', s?.lens), kv('Focal length', s?.mm ? `${Math.round(s.mm)} mm` : ''), kv('Aperture', s?.f ? `f/${+s.f.toFixed(1)}` : ''),
-      kv('Shutter', shutter(s?.time || 0)), kv('ISO', s?.iso), kv('Film simulation', m?.film), kv('Frame', m?.seq || ''), kv('Burst', row?.burst ? 'Yes, shot in a run' : '')),
+    h('div.lib-shot', null,
+      h('p.lib-shot-when', null, when(p.taken)),
+      made.length ? h('dl.lib-shot-row', null, ...made.map(([k, v, small]) => h('div', null, h('dt', null, k), h('dd', null, v, small ? h('small', null, small) : null)))) : null,
+      hist,
+      s?.camera || m?.film ? h('p.lib-shot-with', null, h('b', null, s?.camera || '', s?.lens ? h('small', null, s.lens) : null), m?.film ? h('span', null, m.film) : null) : null),
+    marks.length ? h('div.lib-info-marks', null, ...marks) : null,
     h('h3.lib-fsec-title', null, 'File'),
-    h('dl.lib-kvs', null, kv('Name', p.name), kv('Kind', kind), kv('Size', bytes(p.size)), kv('Pixels', m?.w && m?.h ? `${m.w} × ${m.h} (${((m.w * m.h) / 1e6).toFixed(1)} MP)` : ''),
-      kv('Kept', missing ? 'Original missing' : 'On this phone, in Photos’ private storage'), kv('Imported', when(p.added)), kv('From', p.source || ''), kv('Exported', p.exported ? when(p.exported) : '')),
+    h('dl.lib-kvs', null, kv('Name', p.name), kv('Kind', `${kind}, ${bytes(p.size)}`), kv('Pixels', m?.w && m?.h ? `${m.w} × ${m.h} (${((m.w * m.h) / 1e6).toFixed(1)} MP)` : ''), kv('Frame', m?.seq || ''), kv('Burst', row?.burst ? 'Yes, shot in a run' : ''),
+      kv('Imported', when(p.added)), kv('From', p.source || ''), kv('Exported', p.exported ? when(p.exported) : ''), kv('Kept', missing ? 'Original missing' : 'Only on this phone')),
     h('h3.lib-fsec-title', null, 'Title and caption'), title, caption,
     h('h3.lib-fsec-title', null, 'Keywords'), kws,
     h('h3.lib-fsec-title', null, 'Edit'), edit,
@@ -70,5 +75,5 @@ async function histogram(c, id, ver) {
   g.fillStyle = 'rgba(242,239,232,0.22)'; g.beginPath(); g.moveTo(0, H);
   bins[3].forEach((v, i) => g.lineTo((i / 63) * W, H - Math.min(1, v / top) * (H - 2)));
   g.lineTo(W, H); g.fill();
-  ['rgba(255,90,95,0.9)', 'rgba(90,210,120,0.9)', 'rgba(110,160,255,0.9)'].forEach((ink, k) => { g.strokeStyle = ink; g.lineWidth = 1.25; g.beginPath(); bins[k].forEach((v, i) => { const x = (i / 63) * W, y = H - Math.min(1, v / top) * (H - 2); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); });
+  ['rgba(255,90,95,0.9)', 'rgba(90,210,120,0.9)', 'rgba(110,160,255,0.9)'].forEach((ink, k) => { g.strokeStyle = ink; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath(); bins[k].forEach((v, i) => { const x = (i / 63) * W, y = H - Math.min(1, v / top) * (H - 2); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); });
 }

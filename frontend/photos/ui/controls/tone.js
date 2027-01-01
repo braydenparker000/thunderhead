@@ -1,14 +1,14 @@
 // @ts-check
-// The tone discs of the peek row (docs/design/EDITOR.md "The darkroom and the lens"): each of a tab's controls drawn as
-// the part of the picture it moves. A disc is the photo's tones, light at the top and dark at the foot: Highlights
+// The dials of the peek row (docs/design/EDITOR.md "Photos' own drawings"): each of a tab's controls a round key with
+// the part of the picture it moves drawn in it. A drawing is the photo's tones, light at the top and dark at the foot: Highlights
 // lights its upper half, Blacks the last of its foot; Temp is half blue, half amber; the Effects and the Lens are little
-// frames, their corners dark (Vignette), their grain showing. A red arc round it says how far it has been moved, and
+// frames, their corners dark (Vignette), their grain showing. A red arc on the dial's rim says how far it has been moved, and
 // which way, so the whole row reads at a glance without a number.
 import { h } from './h.js';
 
 const SVG = 'http://www.w3.org/2000/svg',
   R = 10,
-  ARC = 13;
+  ARC = 22.6; // the dial's rim, in the 48 px it is drawn in
 const f2 = (/** @type {number} */ x) => x.toFixed(2);
 const half = (/** @type {number} */ y) => Math.sqrt(Math.max(0, R * R - (y - 14) ** 2));
 /** The disc between two heights. @param {number} a @param {number} b */
@@ -167,15 +167,17 @@ const DRAWN = {
 };
 const INK = /** @type {Record<string, string>} */ ({ c: 'td-c', l: 'td-l', d: 'td-d' });
 
-/** A control's disc. `set(part)` turns its arc: −1..1, how far from where it starts to the end that way.
+/** A control's dial face. `set(part)` turns its arc: −1..1, how far from where it starts to the end that way.
  * @param {string} path @returns {{ el: HTMLElement, set: (part: number) => void }} */
 export function toneDisc(path) {
   const s = document.createElementNS(SVG, 'svg'),
-    arc = document.createElementNS(SVG, 'path');
+    arc = document.createElementNS(SVG, 'path'),
+    face = document.createElementNS(SVG, 'g');
+  face.setAttribute('transform', 'translate(9.3 9.3) scale(1.05)');
   for (const [k, v] of Object.entries({
-    viewBox: '0 0 28 28',
-    width: '24',
-    height: '24',
+    viewBox: '0 0 48 48',
+    width: '48',
+    height: '48',
     'aria-hidden': 'true',
     class: 'td',
   }))
@@ -185,10 +187,10 @@ export function toneDisc(path) {
     p.setAttribute('d', d);
     if (INK[ink]) p.setAttribute('class', INK[ink]);
     else p.setAttribute('fill', ink);
-    s.append(p);
+    face.append(p);
   }
   arc.setAttribute('class', 'td-arc');
-  s.append(arc);
+  s.append(face, arc);
   let was = NaN;
   return {
     el: h('span', { class: 't2-disc' }, /** @type {any} */ (s)),
@@ -203,7 +205,7 @@ export function toneDisc(path) {
       const a = Math.sign(v) * Math.max(0.05, Math.abs(v) * 0.985) * Math.PI; // (half the way round is the end of the scale)
       arc.setAttribute(
         'd',
-        `M14 ${14 - ARC}A${ARC} ${ARC} 0 0 ${v > 0 ? 1 : 0} ${f2(14 + ARC * Math.sin(a))} ${f2(14 - ARC * Math.cos(a))}`,
+        `M24 ${f2(24 - ARC)}A${ARC} ${ARC} 0 0 ${v > 0 ? 1 : 0} ${f2(24 + ARC * Math.sin(a))} ${f2(24 - ARC * Math.cos(a))}`,
       );
     },
   };

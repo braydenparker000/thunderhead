@@ -1,7 +1,7 @@
 // @ts-check
 // What the tools are made of (docs/design/EDITOR-ARCHITECTURE.md §4.2, §4.3): sliders generated from the document's
 // control table (doc/controls.js CONTROLS, through ui/editor/deps.js), bound to the open photo's document, grouped into
-// sections with an edited count, a reset and a before/after; the tab's peek row (its most-used controls as chips over
+// sections with an edited count, a reset and a before/after; the tab's peek row (its most-used controls as dials over
 // the active one's slider); the active control per tab, which the Dial input mode turns. A control the engine does not
 // draw yet is left out (no dead controls): `deps.renders(path)`.
 import { slider } from '../controls/slider.js';
@@ -118,8 +118,10 @@ export function controlSection(o) {
   };
 }
 
-/** The peek height of a tab (§4.1): its most-used controls as chips (a small disc of the tones it moves, with a red arc for how far: controls/tone.js; its name), the active one's
- * slider under them with its value, said once; a tap on a chip makes it the active one. `labels`: a fuller name where the control's own is
+/** The peek height of a tab (§4.1): its most-used controls as dials (a drawing of the tones it moves, a red arc on the rim
+ * for how far: controls/tone.js; its name under it), and the active one's value and slider under them, the name said
+ * once. A tap on a dial makes it the active one; on the active one, two taps put it back and a hold shows the photo
+ * without it, as the slider's own label does in the full list. `labels`: a fuller name where the control's own is
  * ambiguous out of its section (two Amounts). @param {string} tab @param {string[]} paths @param {Record<string, string>} [labels]
  * @returns {(el: HTMLElement) => () => void} */
 export function peekFor(tab, paths, labels = {}) {
@@ -135,7 +137,16 @@ export function peekFor(tab, paths, labels = {}) {
       const c = /** @type {any} */ (deps.controlAt(p));
       const disc = toneDisc(p); discs.set(p, disc);
       const b = h('button', { type: 'button', role: 'tab', class: 't2-chip', 'aria-selected': 'false', dataset: { path: p } }, disc.el, h('span', { class: 't2-chip-l' }, labels[p] || c.label));
-      b.addEventListener('click', () => setActive(tab, p));
+      let held = false, last = -1e9, timer = 0;
+      const letGo = () => { clearTimeout(timer); if (held) deps.doc().compare([p], false); };
+      b.addEventListener('pointerdown', () => { held = false; clearTimeout(timer); timer = window.setTimeout(() => { if (p === active(tab) && deps.doc().edited(p)) { held = true; deps.doc().compare([p], true); } }, 350); });
+      for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, letGo);
+      b.addEventListener('contextmenu', (e) => e.preventDefault());
+      b.addEventListener('click', (e) => {
+        if (held) { held = false; return; }
+        if (p === active(tab) && e.timeStamp - last < 320 && deps.doc().edited(p)) { last = -1e9; deps.doc().reset([p], `${labels[p] || c.label} reset`); return; }
+        last = e.timeStamp; setActive(tab, p);
+      });
       chips.append(b); byPath.set(p, b);
     }
     let s = /** @type {Slider | null} */ (null);

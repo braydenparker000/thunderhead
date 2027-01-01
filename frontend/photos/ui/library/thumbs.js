@@ -64,8 +64,8 @@ export function now(id, px, ver) {
   kept.delete(id); kept.set(id, k);   // most recently used last
   return k.bm;
 }
-/** The tile's picture decoded at `px` on its shorter side (a cover crop fills a square tile from it). @param {string} id @param {number} px @param {string} ver @returns {Promise<ImageBitmap | null>} */
-export function get(id, px, ver) {
+/** The tile's picture decoded at `px` on its shorter side (`ar` its proportion, 3:2 when not said). @param {string} id @param {number} px @param {string} ver @param {number} [ar] @returns {Promise<ImageBitmap | null>} */
+export function get(id, px, ver, ar = 1.5) {
   const had = now(id, px, ver);
   if (had) return Promise.resolve(had);
   const key = `${id}@${px}@${ver}`, inFlight = making.get(key);
@@ -74,9 +74,8 @@ export function get(id, px, ver) {
   const p = (async () => {
     const blob = await store.tileBlob(id);
     if (!blob) return null;
-    // decoded and made small in one step, off the page's thread (a bitmap resized from a bitmap is the page's work): its
-    // width 1.5 × the tile, so a 3:2 picture's short side fills the square (a tile file is 480 on its long side)
-    const bm = await createImageBitmap(blob, { resizeWidth: Math.min(720, Math.round(px * 1.5)), resizeQuality: 'medium' }).catch(() => null);
+    // decoded and made small in one step, off the page's thread (a bitmap resized from a bitmap is the page's work)
+    const bm = await createImageBitmap(blob, { resizeWidth: Math.min(960, Math.round(px * Math.max(1, ar))), resizeQuality: 'medium' }).catch(() => null);
     if (!bm) return null;
     if ((epochs.get(id) || 0) !== ep) { retire(bm); return null; }
     put(id, bm, px, ver);
@@ -93,16 +92,16 @@ function put(id, bm, px, ver) {
   kept.set(id, { bm, px, bytes, ver }); used += bytes;
   for (const [k, v] of kept) { if (used <= BUDGET || k === id) break; kept.delete(k); used -= v.bytes; retire(v.bm); }
 }
-/** Draws a picture into a tile's canvas, cropped to fill it (the tile is square). Returns false if the bitmap was
+/** Draws a picture into a tile's canvas, filling it (cropped where their proportions differ). Returns false if the bitmap was
  * closed/detached before drawing (so the caller does not cache a blank tile). @param {HTMLCanvasElement} c @param {ImageBitmap} bm */
 export function paint(c, bm) {
   const g = c.getContext('2d');
   if (!g || !bm || closed.has(bm) || !bm.width || !bm.height) return false;
   if (!pin(bm)) return false;
   try {
-    const s = Math.min(bm.width, bm.height), sx = (bm.width - s) / 2, sy = (bm.height - s) / 2;
+    const k = Math.min(bm.width / c.width, bm.height / c.height), w = c.width * k, hh = c.height * k;
     g.imageSmoothingQuality = 'high';
-    g.drawImage(bm, sx, sy, s, s, 0, 0, c.width, c.height);
+    g.drawImage(bm, (bm.width - w) / 2, (bm.height - hh) / 2, w, hh, 0, 0, c.width, c.height);
     return true;
   } catch {
     return false;

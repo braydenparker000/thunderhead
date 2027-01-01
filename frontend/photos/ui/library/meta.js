@@ -5,6 +5,7 @@
 // lazily in the background (`backfill`), a few at a time while the phone is idle; the result is kept on the record
 // as `meta` (store.js `Filed`), versioned by `V` so a better reading can be made again later.
 import { find } from '/lab/engine/exif.js';
+import { shapeOf } from '../../app/tile-shape.js';
 
 /** The reading's version: a record whose `meta.v` is lower is read again. */
 export const V = 1;
@@ -74,5 +75,19 @@ export async function backfill(store, done, o = {}) {
     n += ids.length; done(ids);
   }
   return n;
+}
+/** Each photo's proportion (`ar`, store.js `Filed`) for those brought in before it was kept, `first` (the ones about to
+ * be on screen) before the rest, a few at a time while the phone is idle. @param {typeof import('../../app/store.js')} store
+ * @param {(ids: string[]) => void} done @param {{ signal?: AbortSignal, batch?: number, first?: string[] }} [o] */
+export async function shapes(store, done, o = {}) {
+  const lack = new Set(store.photos().filter((p) => p.ar == null).map((p) => p.id)), size = o.batch || 40;
+  const want = o.first ? o.first.filter((id) => lack.has(id)) : [...lack];
+  for (let i = 0; i < want.length && !o.signal?.aborted; i += size) {
+    if (!o.first) await idle();
+    const ids = want.slice(i, i + size);
+    await store.updateMany(await Promise.all(ids.map(async (id) => /** @type {[string, any]} */ ([id, { ar: await shapeOf(await store.tileBlob(id)) }])))).catch(() => {});
+    done(ids);
+  }
+  return want.length;
 }
 const idle = () => new Promise((res) => { const ric = /** @type {any} */ (globalThis).requestIdleCallback; if (ric) ric(res, { timeout: 600 }); else setTimeout(res, 16); });

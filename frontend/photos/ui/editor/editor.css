@@ -79,7 +79,7 @@
 .t2-auto{flex:none;height:44px;padding:0 12px 0 10px;display:flex;align-items:center;gap:6px;border:4px solid transparent;border-left-width:0;border-right-width:0;border-radius:22px;background:var(--ed-key-fill);background-clip:padding-box;color:var(--ed-ink-on);font-size:var(--ed-fs-small);font-weight:600}
 .t2-auto:active{background-color:var(--ed-key-on)}
 
-.t2-peek{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:4px 0 6px}
+.t2-peek{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:4px 0 8px}
 .t2-sheet-body{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding:4px 0 20px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,0.18) transparent}
 .t2-ed[data-layout="docked"] .t2-sheet-body{padding-bottom:40px}
 .t2-pane[hidden]{display:none}
