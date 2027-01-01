@@ -53,7 +53,11 @@ function write(folder, name, data) {
   });
 }
 /** @param {string} folder @param {string} name */
-const removeFile = (folder, name) => withPathLock(`${folder}/${name}`, async () => { await (await dir(folder)).removeEntry(name).catch(() => {}); });
+const removeFile = (folder, name) => withPathLock(`${folder}/${name}`, async () => {
+  const d = await dir(folder);
+  // (a file whose write was just given up can stay locked a moment longer: asked again, or it would be left behind)
+  for (let i = 0; i < 20; i++) try { return await d.removeEntry(name); } catch (err) { if (/** @type {any} */ (err)?.name !== 'NoModificationAllowedError') return; await new Promise((r) => setTimeout(r, 25)); }
+});
 
 /** Tells the page which photos' records changed (the Library redraws those tiles alone); `th-editor-photos` stays the
  * old boards' word for "read the roll again". @param {string[]} ids @param {Record<string, unknown>} [extra] */

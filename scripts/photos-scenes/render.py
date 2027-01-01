@@ -299,4 +299,4 @@ def tile(kind):
 
 sheet = Image.new('RGB', (W * 4, H * ((len(KINDS) + 3) // 4)))
 for i, k in enumerate(KINDS): sheet.paste(tile(k), (i % 4 * W, i // 4 * H))
-sheet.save(sys.argv[1], quality=72, method=6)
+sheet.save(sys.argv[1], quality=44, method=6)

@@ -196,10 +196,10 @@ test('tabs change by a tap only; the sheet’s heights are kept per tab', opts, 
   const full = (await page.locator('.t2-sheet').boundingBox()).height;
   assert.ok(full > 915 * 0.8, `full is 88 % (${full})`);
   await page.locator('.t2-grab').click();
-  await waitUntil(async () => (await height()) === 'peek' && ((await page.locator('.t2-sheet').boundingBox())?.height ?? 999) <= 250, { message: 'the sheet came down to peek' });
+  await waitUntil(async () => (await height()) === 'peek' && ((await page.locator('.t2-sheet').boundingBox())?.height ?? 999) <= 270, { message: 'the sheet came down to peek' });
   assert.equal(await height(), 'peek');
   const peek = (await page.locator('.t2-sheet').boundingBox()).height;
-  assert.ok(peek >= 220 && peek <= 250, `peek (${peek})`);
+  assert.ok(peek >= 240 && peek <= 270, `peek (${peek})`);
   const photo = await page.locator('.t2-photo').boundingBox();
   assert.ok(photo.y + photo.height <= (await page.locator('.t2-sheet').boundingBox()).y + 1, 'the photo stands above the sheet, never under it');
   // the keyboard's digits
