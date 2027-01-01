@@ -59,7 +59,13 @@ export function filmstrip(o) {
     else if (!on) ring?.remove();
     if (flag.dataset.flag !== p.flag) {
       flag.dataset.flag = p.flag;
-      flag.replaceChildren(...(p.flag === 'pick' ? [pencil('tick', p.id, drawn)] : p.flag === 'reject' ? [pencil('cross', p.id, drawn)] : []));
+      flag.replaceChildren(
+        ...(p.flag === 'pick'
+          ? [pencil('tick', p.id, drawn)]
+          : p.flag === 'reject'
+            ? [pencil('cross', p.id, drawn)]
+            : []),
+      );
     }
     label.style.background = p.label && p.label !== 'none' ? LABEL_INK[p.label] : 'transparent';
   };
