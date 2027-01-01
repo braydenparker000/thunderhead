@@ -28,7 +28,7 @@ let spec = /** @type {Spec | null} */ (null), A = /** @type {ReturnType<typeof p
 let bar = /** @type {HTMLElement | null} */ (null), divider = /** @type {HTMLElement | null} */ (null), local = false, at = 0.5, flipped = false, blind = false, diff = false, hists = false;
 let shownA = /** @type {Source | null} */ (null), shownB = /** @type {Source | null} */ (null);
 let offs = /** @type {(() => void)[]} */ ([]);
-const LAYOUTS = /** @type {[Layout, string, string][]} */ ([['split-v', 'Split', 'columns'], ['split-h', 'Split across', 'stack'], ['side', 'Side by side', 'copy'], ['flip', 'Hold to flip', 'circle-half']]);
+const LAYOUTS = /** @type {[Layout, string, string][]} */ ([['split-v', 'Split', 'split-v'], ['split-h', 'Split across', 'split-h'], ['side', 'Side by side', 'beside'], ['flip', 'Hold to flip', 'circle-half']]);
 
 /** The viewer hands over its parts once mounted. @param {Ctx} c */
 export function init(c) { ctx = c; }

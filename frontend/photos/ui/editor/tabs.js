@@ -19,7 +19,7 @@ export function tabRow(o) {
   const modes = MODES.map((m) => {
     const own = m.id === 'edit';
     const b = h('button', { type: 'button', role: 'tab', class: `t2-mode${own ? '' : ' t2-tab'}`, id: own ? 't2-mode-edit' : `t2-tab-${m.id}`, 'aria-selected': 'false', 'aria-controls': own ? null : `t2-pane-${m.id}`, tabindex: '-1', dataset: own ? { mode: m.id } : { mode: m.id, tab: m.id } },
-      h('span', { class: 't2-tab-i' }, icon(m.icon, 24), dot()), h('span', { class: 't2-tab-l' }, m.title));
+      h('span', { class: 't2-tab-i' }, icon(m.icon, 28), dot()), h('span', { class: 't2-tab-l' }, m.title));
     b.addEventListener('click', () => go(own ? (EDIT.includes(on) ? on : lastEdit) : m.id));
     return b;
   });
@@ -27,11 +27,11 @@ export function tabRow(o) {
 
   const subs = EDIT.map((id) => {
     const b = h('button', { type: 'button', role: 'tab', class: 't2-sub-tab t2-tab', id: `t2-tab-${id}`, 'aria-selected': 'false', 'aria-controls': `t2-pane-${id}`, tabindex: '-1', dataset: { tab: id } },
-      h('span', { class: 't2-tab-l' }, TAB_INFO[id].title), dot());
+      h('span', { class: 't2-tab-l', dataset: { l: TAB_INFO[id].title } }, TAB_INFO[id].title), dot());
     b.addEventListener('click', () => go(id));
     return b;
   });
-  const auto = h('button', { type: 'button', class: 't2-auto', title: 'Auto: set the light from the photo' }, icon('magic-wand', 18), h('span', {}, 'Auto'));
+  const auto = h('button', { type: 'button', class: 't2-auto', title: 'Auto: set the light from the photo' }, icon('magic-wand', 24), h('span', {}, 'Auto'));
   auto.addEventListener('click', o.auto);
   const list = h('div', { class: 't2-subs-list', role: 'tablist', 'aria-label': 'Edit' }, ...subs);
   const subsEl = h('div', { class: 't2-subs', hidden: true }, list, auto);

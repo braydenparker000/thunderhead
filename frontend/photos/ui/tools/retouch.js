@@ -10,7 +10,7 @@ import { setView, view } from '../layers/view.js';
 import { h, toast } from '../layers/dom.js';
 import { icon } from '../layers/icons.js';
 
-const TOOLS = /** @type {const} */ ([['Heal', 'bandaids'], ['Clone', 'stamp'], ['Remove', 'magic-wand']]);
+const TOOLS = /** @type {const} */ ([['Heal', 'bandaids'], ['Clone', 'stamp'], ['Remove', 'vanish']]);
 /** The chosen spot's size on screen, in px across. */
 function sizeOf(/** @type {number} */ i) {
   const s = spots.list()[i]; if (!s) return view.retouch.size;
@@ -45,7 +45,7 @@ const tool = {
         onInput: (/** @type {number} */ x) => setView({ retouch: { ...view.retouch, level: Math.round(x) } }), onCommit: (/** @type {number} */ x) => setView({ retouch: { ...view.retouch, level: Math.round(x) } }) }); return s.el || s; };
       el.replaceChildren(
         h('div', { class: 'ly-seg', role: 'group', 'aria-label': 'Heal tool' }, ...TOOLS.map(([t, ic]) => h('button', { type: 'button', class: `ly-seg-key${R.tool === t ? ' on' : ''}`, 'aria-pressed': String(R.tool === t),
-          onclick: () => { setView({ retouch: { ...view.retouch, tool: t } }); const j = spots.chosen(); if (j >= 0 && spots.list()[j].tool !== t) spots.patch(j, { tool: t }, `Spot · ${t}`); } }, icon(ic, 16), t))),
+          onclick: () => { setView({ retouch: { ...view.retouch, tool: t } }); const j = spots.chosen(); if (j >= 0 && spots.list()[j].tool !== t) spots.patch(j, { tool: t }, `Spot · ${t}`); } }, icon(ic, 22), t))),
         // Remove's region: brushed (a stroke, the size wide) or lassoed (drawn round, any shape)
         ...(R.tool === 'Remove' ? [h('div', { class: 'ly-seg', role: 'group', 'aria-label': 'Remove region' }, ...(/** @type {const} */ ([['Brush', 'paint-brush', false], ['Lasso', 'pencil-simple', true]])).map(([t, ic, on]) => h('button', { type: 'button', class: `ly-seg-key${!!R.lasso === on ? ' on' : ''}`, 'aria-pressed': String(!!R.lasso === on),
           onclick: () => setView({ retouch: { ...view.retouch, lasso: on } }) }, icon(ic, 16), t)))] : []),

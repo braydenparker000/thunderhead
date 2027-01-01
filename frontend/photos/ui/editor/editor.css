@@ -1,6 +1,7 @@
 /* WP7 the editor screen: top bar, tools, the sheet, info and menu (EDITOR-ARCHITECTURE.md §4.1–4.5, §7.1).
-   Black behind the photo, one flat matte sheet under it, words in sentence case. Fuji red says four things only: the
-   tool that is up, what has been changed, how far a slider has moved, and the one primary key. */
+   Black behind the photo, one flat matte plate under it with a camera's hump at its top edge, words in sentence case.
+   Fuji red is only ever a mark: the index under the tab that is up, the live part of the tool that is up, what has been
+   changed and how far. The one thing to do is paper: Export, cut on a slant into the corner of the screen. */
 
 .t2-ed{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--ed-bg);color:var(--ed-ink);font-family:var(--ed-font);overflow:hidden;
   -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
@@ -14,15 +15,16 @@
 .t2-bar-k:disabled{color:#565b61;cursor:default}
 .t2-bar-k[aria-pressed="true"]{color:var(--ed-red-ink)}
 .t2-bar-k:active:not(:disabled){background:rgba(255,255,255,0.08)}
-.t2-bar-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;padding-left:2px}
-.t2-bar-name{font-size:var(--ed-fs-body);font-weight:var(--ed-w-value);letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2-bar-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;margin-left:-4px}
+.t2-bar-name{font-size:16px;font-weight:var(--ed-w-value);letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .t2-bar-line{font-size:var(--ed-fs-label);color:var(--ed-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-.t2-bar-acts{display:flex;align-items:center;flex:none}
+.t2-bar-acts{display:flex;align-items:center;flex:none;align-self:stretch}
 .t2-bar-slot{display:contents}
-/* Export: 36 px to the eye, 44 and more to the finger */
-.t2-bar-export{height:44px;margin-left:2px;padding:0 15px;border:4px solid transparent;border-left-width:0;border-right-width:0;background:var(--ed-primary)!important;background-clip:padding-box!important;border-radius:22px;color:var(--ed-on-red)!important;font-size:var(--ed-fs-small)!important;font-weight:700!important;position:relative}
-.t2-bar-export::before{content:'';position:absolute;inset:-4px -4px}
-.t2-bar-export:active{filter:brightness(1.12)}
+/* Export: a block of paper in the corner of the screen, its near edge cut on a slant */
+.t2-bar{overflow:hidden}
+.t2-bar-export{position:relative;align-self:stretch;height:100%;min-height:44px;margin:0 -8px 0 10px;padding:0 16px 0 8px;color:var(--ed-on-paper)!important;font-size:var(--ed-fs-body)!important;font-weight:700!important;letter-spacing:-0.01em;isolation:isolate}
+.t2-bar-export::before{content:'';position:absolute;z-index:-1;inset:calc(-1 * env(safe-area-inset-top)) -40px 0 -4px;background:var(--ed-paper);transform:skewX(var(--ed-cut));transform-origin:0 100%}
+.t2-bar-export:active::before{background:#fff}
 /* a phone: the name alone (the shot's settings are in Info, and would only be cut short), and no histogram or compare
    keys (both are in ⋯) */
 .t2-ed.narrow .t2-bar-hist,.t2-ed.narrow .t2-bar-line,.t2-ed.narrow .t2-bar .vw-cmp-key{display:none}
@@ -42,40 +44,51 @@
 .t2-ed.bare .t2-bar,.t2-ed.bare .t2-sheet{display:none}
 .t2-ed.bare[data-layout="docked"] .t2-photo{grid-column:1 / 3;grid-row:1 / 3}
 
-/* ---- the sheet: grabber, Edit's tabs, peek or sections, and the modes at its foot ---- */
-.t2-sheet{--t2-sheet-h:232px;flex:none;height:calc(var(--t2-sheet-h) + env(safe-area-inset-bottom));max-height:calc(100% - var(--ed-bar-h) - 40px);display:flex;flex-direction:column;position:relative;z-index:var(--ed-z-sheet);
-  background:var(--ed-plate);box-shadow:var(--ed-plate-shadow);border-radius:20px 20px 0 0;
+/* ---- the sheet: the hump, Edit's tabs, peek or sections, and the modes at its foot ---- */
+/* (its top 13 px are the hump's, over black: the photo never lies under it) */
+.t2-sheet{--t2-sheet-h:278px;flex:none;height:calc(var(--t2-sheet-h) + env(safe-area-inset-bottom));max-height:calc(100% - var(--ed-bar-h) - 40px);display:flex;flex-direction:column;position:relative;z-index:var(--ed-z-sheet);
+  background:linear-gradient(transparent 13px,var(--ed-plate) 13px);
   transition:height var(--ed-d-sheet) var(--ed-ease-out);padding-bottom:env(safe-area-inset-bottom)}
 .t2-sheet.dragging{transition:none}
-.t2-grab{flex:none;height:18px;display:grid;place-items:center;touch-action:none;cursor:ns-resize;position:relative}
-.t2-grab::before{content:'';position:absolute;left:25%;right:25%;top:-12px;bottom:0}   /* (30 px to the finger: 12 of them over the photo's black) */
-.t2-grab-bar{width:36px;height:4px;border-radius:2px;background:rgba(255,255,255,0.26)}
+.t2-grab{flex:none;height:16px;touch-action:none;cursor:ns-resize;position:relative;outline:none!important}
+.t2-grab::before{content:'';position:absolute;left:25%;right:25%;top:-12px;bottom:-6px}   /* (34 px to the finger: 12 of them over the photo's black) */
+.t2-hump{position:absolute;left:50%;top:0;margin-left:-66px;display:block;pointer-events:none}
+.t2-hump-plate{fill:var(--ed-plate)}
+.t2-hump-knurl{stroke:#7b8188;stroke-width:1.6;stroke-linecap:round;transform-box:fill-box;transform-origin:50% 50%;transition:transform var(--ed-d-fast) var(--ed-ease-out),stroke var(--ed-d-fast)}
+.t2-sheet.dragging .t2-hump-knurl{stroke:var(--ed-ink-on);transform:scaleX(1.5)}
+.t2-grab:focus-visible .t2-hump-knurl{stroke:var(--ed-paper)}
 
 /* the modes: five keys, last on a phone, first in a docked panel */
 .t2-tabs{order:9;flex:none;height:var(--ed-tabs-h);display:flex;align-items:stretch;padding:0 6px;border-top:1px solid var(--ed-line)}
-.t2-mode{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--ed-ink-3);position:relative;border-radius:var(--ed-r-m)}
-.t2-mode:active{background:rgba(255,255,255,0.05)}
+.t2-mode{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#a9afb6;position:relative}
+.t2-mode .gl{transition:transform var(--ed-d-quick) var(--ed-pop)}
+.t2-mode:active .gl{transform:scale(0.9)}
 .t2-tab-i{position:relative;display:block}
-.t2-mode .t2-tab-l{font-size:var(--ed-fs-micro);line-height:1.1;font-weight:600;white-space:nowrap}
-.t2-mode.on{color:var(--ed-ink-on)}
-.t2-mode.on .t2-i{color:var(--ed-red-ink)}
+.t2-mode .t2-tab-l{font-size:12.5px;line-height:1.1;font-weight:500;white-space:nowrap}
+.t2-mode.on{color:#fff}
+.t2-mode.on .t2-tab-l{font-weight:700}
 .t2-tab-dot{position:absolute;width:6px;height:6px;border-radius:50%;background:var(--ed-red);display:none}
-.t2-mode .t2-tab-dot{right:-7px;top:-2px}
+.t2-mode .t2-tab-dot{right:-8px;top:-1px}
 .t2-tab.edited .t2-tab-dot,.t2-mode.edited .t2-tab-dot{display:block}
 
 /* Edit's own tabs, and Auto */
-.t2-subs{flex:none;height:44px;display:flex;align-items:stretch;padding:0 8px 0 6px;gap:4px}
+.t2-subs{flex:none;height:46px;display:flex;align-items:stretch;padding:0 4px 0 6px;gap:4px}
 .t2-subs-list{flex:1;min-width:0;display:flex;overflow-x:auto;scrollbar-width:none}
 .t2-subs-list::-webkit-scrollbar{display:none}
 .t2-sub-tab{flex:1 0 auto;min-width:44px;padding:0 9px;position:relative;display:flex;align-items:center;justify-content:center;color:var(--ed-ink-3)}
-.t2-sub-tab .t2-tab-l{font-size:var(--ed-fs-small);font-weight:600;white-space:nowrap}
-.t2-sub-tab.on{color:var(--ed-ink-on)}
-.t2-sub-tab.on::after{content:'';position:absolute;left:10px;right:10px;bottom:4px;height:2px;border-radius:1px;background:var(--ed-red)}
-.t2-sub-tab .t2-tab-dot{right:3px;top:11px;width:5px;height:5px}
-.t2-auto{flex:none;height:44px;padding:0 12px 0 10px;display:flex;align-items:center;gap:6px;border:4px solid transparent;border-left-width:0;border-right-width:0;border-radius:22px;background:var(--ed-key-fill);background-clip:padding-box;color:var(--ed-ink-on);font-size:var(--ed-fs-small);font-weight:600}
-.t2-auto:active{background-color:var(--ed-key-on)}
+.t2-sub-tab .t2-tab-l{font-size:15px;font-weight:500;white-space:nowrap}
+.t2-sub-tab .t2-tab-l::after{content:attr(data-l);display:block;height:0;overflow:hidden;visibility:hidden;font-weight:700}   /* (as wide as it is when chosen: nothing moves) */
+.t2-sub-tab.on{color:#fff}
+.t2-sub-tab.on .t2-tab-l{font-weight:700}
+/* the index mark of a lens ring, under what is chosen */
+.t2-sub-tab::after,.t2-seg-b::after,.ly-seg-key::after,.ly-chips .ly-chip:not(.ly-guided)::after{content:'';position:absolute;left:50%;bottom:3px;width:10px;height:6px;margin-left:-5px;background:var(--ed-red);clip-path:polygon(50% 0,100% 100%,0 100%);transform:translateY(7px) scaleY(0);transform-origin:50% 100%;opacity:0}
+.t2-sub-tab.on::after,.t2-seg-b[aria-checked="true"]::after,.ly-seg-key.on::after,.ly-chips .ly-chip.on:not(.ly-guided)::after{transform:none;opacity:1;transition:transform var(--ed-d-quick) var(--ed-pop)}
+.t2-sub-tab .t2-tab-dot{right:2px;top:11px;width:5px;height:5px}
+.t2-auto{flex:none;height:46px;padding:0 10px;display:flex;align-items:center;gap:7px;color:var(--ed-ink-on);font-size:15px;font-weight:700}
+.t2-auto .gl{transition:transform 620ms var(--ed-ease-out)}
+.t2-auto:active .gl{transform:rotate(103deg);transition-duration:0ms}
 
-.t2-peek{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:4px 0 6px}
+.t2-peek{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between;gap:0;padding:2px 0 14px}
 .t2-sheet-body{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding:4px 0 20px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,0.18) transparent}
 .t2-ed[data-layout="docked"] .t2-sheet-body{padding-bottom:40px}
 .t2-pane[hidden]{display:none}
@@ -90,7 +103,7 @@
 .t2-sec.bare>.t2-sec-head{display:none}
 .t2-sec-toggle>.t2-i{box-sizing:border-box;position:absolute;right:2px;top:1px;width:46px;height:46px;padding:14px;color:var(--ed-ink-3);transform:rotate(-90deg);transition:transform var(--ed-d-fast) var(--ed-ease-out)}
 .t2-sec.open .t2-sec-toggle>.t2-i{transform:none}
-.t2-sec-title{font-size:var(--ed-fs-small);font-weight:var(--ed-w-value);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2-sec-title{font-size:15px;font-weight:var(--ed-w-value);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .t2-sec-dot{width:6px;height:6px;border-radius:50%;background:var(--ed-red);flex:none;display:none}
 .t2-sec-head.edited .t2-sec-dot{display:block}
 .t2-sec-count{font-size:var(--ed-fs-label);color:var(--ed-ink-3);font-variant-numeric:tabular-nums}
@@ -107,7 +120,7 @@
 .t2-ed[data-layout="docked"]{display:grid;grid-template-columns:minmax(0,1fr) var(--ed-panel-w);grid-template-rows:var(--ed-bar-h) minmax(0,1fr)}
 .t2-ed[data-layout="docked"] .t2-bar{grid-column:1;grid-row:1}
 .t2-ed[data-layout="docked"] .t2-photo{grid-column:1;grid-row:2}
-.t2-ed[data-layout="docked"] .t2-sheet{grid-column:2;grid-row:1 / 3;height:auto;max-height:none;border-radius:0;box-shadow:inset 1px 0 0 var(--ed-line);padding-top:env(safe-area-inset-top)}
+.t2-ed[data-layout="docked"] .t2-sheet{grid-column:2;grid-row:1 / 3;height:auto;max-height:none;background:var(--ed-plate);box-shadow:inset 1px 0 0 var(--ed-line);padding-top:env(safe-area-inset-top)}
 .t2-ed[data-layout="docked"] .t2-tabs{order:0;border-top:0;border-bottom:1px solid var(--ed-line)}
 .t2-ed[data-layout="docked"] .t2-subs{border-bottom:1px solid var(--ed-line)}
 .t2-ed[data-layout="docked"] .t2-grab,.t2-ed[data-layout="docked"] .t2-peek{display:none}
@@ -129,7 +142,7 @@
 .t2-pop-title{margin:0;font-size:var(--ed-fs-title);font-weight:var(--ed-w-value)}
 .t2-pop-body{overflow-y:auto;padding:4px 8px 16px;overscroll-behavior:contain}
 .t2-prow{width:100%;min-height:52px;display:flex;align-items:center;gap:14px;padding:6px 12px;border-radius:var(--ed-r-row);text-align:left;color:var(--ed-ink)}
-.t2-prow .t2-i{color:var(--ed-ink-3)}
+.t2-prow .t2-i{color:var(--ed-ink-key)}
 .t2-prow:active,.t2-prow.on{background:var(--ed-surface-3)}
 .t2-prow.on .t2-prow-l{color:var(--ed-red-ink)}
 .t2-prow.danger .t2-prow-l{color:var(--ed-red-ink)}
@@ -145,7 +158,6 @@
 .t2-plist{display:flex;flex-direction:column}
 .t2-checks{display:flex;flex-direction:column;margin:4px 0 8px}
 .t2-checkrow{display:flex;align-items:center;gap:14px;min-height:48px;padding:0 12px;border-radius:var(--ed-r-row);font-size:var(--ed-fs-body)}
-.t2-check{width:22px;height:22px;accent-color:var(--ed-red);margin:0}
 .t2-facts{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:4px 12px 12px;font-size:var(--ed-fs-small)}
 .t2-facts dt{color:var(--ed-ink-3)}.t2-facts dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 .t2-info-hist{width:calc(100% - 24px);height:120px;margin:4px 12px 8px;border-radius:var(--ed-r-s);background:rgba(0,0,0,0.4)}
@@ -153,5 +165,5 @@
 .t2-keys dd{margin:0;color:var(--ed-ink-3)}
 .t2-keys kbd{font:inherit;font-weight:600;padding:2px 6px;border-radius:6px;background:var(--ed-surface-3)}
 
-@media (prefers-reduced-motion:reduce){.t2-sheet,.t2-sec-toggle>.t2-i{transition:none}.t2-pop{animation:t2-fade 150ms ease both}@keyframes t2-fade{from{opacity:0}to{opacity:1}}}
+@media (prefers-reduced-motion:reduce){.t2-sheet,.t2-sec-toggle>.t2-i,.t2-auto .gl,.t2-mode .gl,.t2-sub-tab::after,.t2-seg-b::after{transition:none!important}.t2-pop{animation:t2-fade 150ms ease both}@keyframes t2-fade{from{opacity:0}to{opacity:1}}}
 .t2-ed [hidden]{display:none!important}

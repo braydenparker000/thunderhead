@@ -2,14 +2,17 @@
    with, named once so new UI (ui/**) uses names, not numbers. Editor-local, so they move with the editor.
    2027-01-01 (the owner: the app should feel professionally designed): the plate went flat and darker, keys lost their
    bevels and labels their engraving, every ink passes 4.5:1 on every surface here, the words grew a size, and one accent
-   is left, Fuji red (the blue primary key and links went). */
+   is left, Fuji red. Later that day ("a little generic ... other icons and shapes ... award winning"): the lens and the
+   contact sheet. Red is only ever a mark (the index of a lens ring, how far a thing has been moved, a mask's film, the
+   grease pencil); the one thing to do on a screen is paper, with ink on it; corners are a film frame's, and the two
+   blocks at a screen's edge are cut on a slant. */
 :root{
   /* type: Satoshi, Photos' own face (§4.13; declared in ui/shell/shell.css). Every screen, the name sheet and the undo line
      read var(--ed-font). */
   --ed-font:Satoshi,system-ui,sans-serif;
   /* the plate */
-  --ed-plate:#131517;
-  --ed-plate-shadow:inset 0 1px 0 rgba(255,255,255,0.09);
+  --ed-plate:#101214;
+  --ed-plate-shadow:0 0 0 transparent;
   --ed-bg:#000;
   /* inks */
   --ed-ink:#eceff4;            /* text over the photo and in headers */
@@ -20,27 +23,32 @@
   --ed-ink-key:#e2e4e7;        /* a key's label */
   --ed-ink-muted:#a3a8ae;      /* captions */
   /* Fuji red */
-  --ed-red:#e8202a;
+  --ed-red:#ef2b33;
   --ed-red-text:#ff6468;       /* red words on a dark surface (6.3:1 on the plate) */
   --ed-red-glow:0 0 0 transparent;
   --ed-overlay:rgba(232,32,42,0.5);
+  /* paper, and the ink on it (16:1) */
+  --ed-paper:#f4f2ed;
+  --ed-on-paper:#101214;
+  --ed-cut:-14deg;             /* the slant of a block at a screen's edge */
   /* the one thing to do on a screen: Export, Import, Done */
-  --ed-primary:#e0202a;
-  --ed-link:#ff6468;
-  --ed-link-hover:#ff8d90;
+  --ed-primary:var(--ed-paper);
+  --ed-on-primary:var(--ed-on-paper);
+  --ed-link:#eceff4;
+  --ed-link-hover:#fff;
   /* materials (as ui/base.css .glass and .key, the value window) */
   --ed-glass-fill:linear-gradient(180deg,rgba(255,255,255,0.17),rgba(255,255,255,0.06));
   --ed-glass-blur:blur(18px) saturate(1.8);
   --ed-glass-rim:1px solid rgba(255,255,255,0.22);
   --ed-glass-shadow:inset 0 1px 0 rgba(255,255,255,0.38),inset 0 -1px 1px rgba(255,255,255,0.06),0 14px 34px rgba(0,0,0,0.55);
   --ed-glass-drafting:rgba(34,36,38,0.92);
-  --ed-key-fill:#232629;
+  --ed-key-fill:#1f2225;
   --ed-key-on:#34383c;          /* a key that is on, or under the finger */
   --ed-key-shadow:0 0 0 transparent;
-  --ed-key-radius:12px;
+  --ed-key-radius:4px;
   --ed-window-fill:#0a0b0c;
   --ed-window-shadow:inset 0 0 0 1px rgba(255,255,255,0.08);
-  --ed-focus:2px solid rgba(232,32,42,0.9);
+  --ed-focus:2px solid var(--ed-paper);
   /* motion */
   --ed-ease-plate:cubic-bezier(0.2,0.85,0.2,1);
   --ed-d-plate:320ms;          /* the photo's room and the plate gliding to a board's place */
@@ -87,12 +95,12 @@
   --ed-s-5:20px;
   --ed-s-6:24px;
   --ed-s-7:32px;
-  /* shape (DESIGN-SYSTEM §4, nested: sheet 26 − 8 = 18 → rows 16) */
-  --ed-r-s:10px;
-  --ed-r-m:12px;
-  --ed-r-row:16px;
-  --ed-r-l:22px;
-  --ed-r-sheet:26px;
+  /* shape: a film frame's corner, never a pill's (round is kept for what is round: a lens, a disc, a knob) */
+  --ed-r-s:3px;
+  --ed-r-m:4px;
+  --ed-r-row:4px;
+  --ed-r-l:6px;
+  --ed-r-sheet:0px;
   --ed-r-full:999px;
   /* elevation (DESIGN-SYSTEM §5, night) */
   --ed-e1:inset 0 1px 0 rgba(255,255,255,0.07);
@@ -100,8 +108,8 @@
   --ed-e3:0 24px 50px -22px #000;
   /* the bands of the new frame (EDITOR-ARCHITECTURE.md §4.1, §4.5) */
   --ed-bar-h:52px;
-  --ed-tabs-h:60px;
-  --ed-peek:176px;
+  --ed-tabs-h:64px;
+  --ed-peek:214px;
   --ed-half:40vh;
   --ed-full:88vh;
   --ed-panel-w:360px;

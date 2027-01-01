@@ -1,6 +1,6 @@
 // @ts-check
 // The editor's top bar (docs/design/EDITOR-ARCHITECTURE.md §4.1, §4.4): back · the photo's name and shot line · undo ·
-// redo · before/after · histogram · ⋯ · Export (the primary, red). Undo and redo say what they took back or put on
+// redo · before/after · histogram · ⋯ · Export (the primary: paper, cut into the corner). Undo and redo say what they took back or put on
 // (the line over the photo); a long press on either opens the History list. Before/after: a tap shows the photo as it
 // was opened until tapped again, holding shows it while held. Under 400 px wide the histogram key moves into ⋯.
 // Slots (`slots.start`, `slots.end`) take other packages' keys (WP10's compare, WP8's done), before ⋯.
@@ -11,10 +11,10 @@ import { icon } from '../controls/icons.js';
 
 /** @param {BarActions} a */
 export function topbar(a) {
-  const k = (/** @type {string} */ label, /** @type {string} */ ic, /** @type {string} */ cls = '') => h('button', { type: 'button', class: `t2-bar-k${cls ? ` ${cls}` : ''}`, 'aria-label': label }, icon(ic, 22));
+  const k = (/** @type {string} */ label, /** @type {string} */ ic, /** @type {string} */ cls = '') => h('button', { type: 'button', class: `t2-bar-k${cls ? ` ${cls}` : ''}`, 'aria-label': label }, icon(ic, 24));
   const back = k('Back to Photos', 'caret-left', 't2-bar-back');
   const name = h('div', { class: 't2-bar-name' }), line = h('div', { class: 't2-bar-line' });
-  const undo = k('Undo the last change (hold for the history)', 'arrow-counter-clockwise'), redo = k('Redo (hold for the history)', 'arrow-clockwise');
+  const undo = k('Undo the last change (hold for the history)', 'undo'), redo = k('Redo (hold for the history)', 'redo');
   const ba = k('Before and after: tap to compare, hold to peek', 'circle-half'), hist = k('Histogram', 'chart-bar', 't2-bar-hist'), more = k('More', 'dots-three');
   const exp = h('button', { type: 'button', class: 't2-bar-export' }, 'Export');
   const start = h('div', { class: 't2-bar-slot' }), end = h('div', { class: 't2-bar-slot' });

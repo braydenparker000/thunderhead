@@ -9,10 +9,9 @@
 import * as deps from './deps.js';
 import * as store from './store.js';
 import * as M from './model.js';
-import { kindIcon } from './list.js';
 import { drawNew } from './onphoto.js';
 import { h, toast } from './dom.js';
-import { icon } from './icons.js';
+import { scene } from './scene.js';
 
 /** The AI kinds (engine/seg/layer.js: a Background is a Subject item inverted, People and their parts Subject items
  * whose raster records which; the document knows subject and sky). The parts are offered once the high quality is
@@ -20,8 +19,6 @@ import { icon } from './icons.js';
 const AI = ['object', 'subject', 'background', 'sky', 'people', ...M.PARTS];
 const AI_NAMES = /** @type {Record<string, string>} */ ({ object: 'Object', background: 'Background', people: 'People', hair: 'Hair', skin: 'Skin', face: 'Face skin', body: 'Body skin', clothes: 'Clothes',
   brows: 'Eyebrows', eyes: 'Eyes', iris: 'Irises', sclera: 'Eye whites', lips: 'Lips', teeth: 'Teeth' });
-const AI_ICONS = /** @type {Record<string, string>} */ ({ object: 'lasso', subject: 'selection-foreground', background: 'selection-inverse', sky: 'cloud-sun', people: 'users-three', hair: 'person', skin: 'drop', face: 'person', body: 'person', clothes: 'square',
-  brows: 'eye', eyes: 'eye', iris: 'eye', sclera: 'eye', lips: 'drop', teeth: 'square' });
 /** Where a new item of `kind` lies on the picture as shown now. @param {string} kind */
 export function startOf(kind) {
   const P = deps.engine.toMask, c = P(0.5, 0.5), e = P(0.75, 0.5), r = Math.hypot(e[0] - c[0], e[1] - c[1]);
@@ -54,7 +51,7 @@ export async function paste() {
   if (!l) { toast('No layer copied yet'); return; }
   store.addCopied(l);
 }
-/** The tiles' words, short enough to read at a glance under an icon. */
+/** The tiles' words, short enough to read at a glance under their pictures (scene.js). */
 const TILE = /** @type {Record<string, string>} */ ({ linear: 'Linear', radial: 'Radial', luma: 'Brightness', color: 'Color', all: 'Whole photo' });
 /** Every way to start a mask, as tiles. `done(kind)` is told once a mask is on its way or there. @param {(kind: string) => void} done @returns {HTMLElement} */
 export function tiles(done) {
@@ -65,7 +62,7 @@ export function tiles(done) {
   const tile = (/** @type {string} */ k) => {
     const words = k === 'paste' ? 'Paste' : TILE[k] || AI_NAMES[k] || M.NAMES[k];
     const b = h('button', { type: 'button', class: 'ly-tile', dataset: { kind: k }, disabled: full || (k === 'brush' && brushes >= c.brushes) },
-      icon(k === 'paste' ? 'clipboard-text' : AI_ICONS[k] || kindIcon(k), 26), h('span', {}, words));
+      h('span', { class: 'ly-tile-pic' }, scene(k)), h('span', {}, words));
     b.addEventListener('click', async () => {
       if (k === 'paste') { await paste(); done(k); return; }
       if (k === 'linear' || k === 'radial') { void addKind(k); done(k); return; }

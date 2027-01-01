@@ -96,5 +96,5 @@ registerTool('optics', {
       labels: { get 'optics.defringe.amount'() { return deps.renders('optics.defringe.greenAmount') ? 'Purple amount' : 'Amount'; } },
       before: (el) => { const w = wip(DEFRINGE.slice(1)); if (w && deps.renders(DEFRINGE[1])) el.append(w); } }),
   ],
-  peek: peekFor('optics', [...LENS, 'optics.defringe.amount']),
+  peek: peekFor('optics', [...LENS, 'optics.defringe.amount'], { 'optics.vignetting': 'Vignetting', 'optics.defringe.amount': 'Defringe' }),
 });

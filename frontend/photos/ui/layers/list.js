@@ -9,6 +9,7 @@ import * as store from './store.js';
 import * as M from './model.js';
 import { h, toast } from './dom.js';
 import { icon } from './icons.js';
+import { scene } from './scene.js';
 import { tiles } from './add.js';
 
 /** The icon of a kind. @param {string} kind */
@@ -70,7 +71,7 @@ export function renderList(el) {
     const more = h('button', { type: 'button', class: 'ly-more', 'aria-label': `${l.name} actions`, 'aria-haspopup': 'menu', onclick: (/** @type {MouseEvent} */ e) => { e.stopPropagation(); menu(l, /** @type {HTMLElement} */ (e.currentTarget)); } }, icon('dots-three', 20));
     const r = h('div', { class: `ly-row${on ? ' chosen' : ''}${l.on ? '' : ' hidden'}${why.length ? ' waiting' : ''}`, role: 'option', 'aria-selected': String(on), tabindex: '0', dataset: { id: l.id },
       onclick: () => store.choose(l.id), onkeydown: (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); store.choose(l.id); } else if (e.key === 'F2') rename(l, name); } },
-    grip, h('span', { class: `ly-kind k-${kind}`, 'aria-hidden': 'true' }, icon(kindIcon(kind), 18)), h('span', { class: 'ly-row-text' }, name, sub), eye, more);
+    grip, h('span', { class: `ly-kind k-${kind}`, 'aria-hidden': 'true' }, scene(kind)), h('span', { class: 'ly-row-text' }, name, sub), eye, more);
     let tapAt = 0;
     name.addEventListener('click', () => { const t = performance.now(); if (t - tapAt < 320 && on) rename(l, name); tapAt = t; });
     grip.addEventListener('pointerdown', (e) => startDrag(e, l, at, r));

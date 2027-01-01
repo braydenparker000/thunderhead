@@ -1,7 +1,8 @@
 // @ts-check
 // Small DOM helpers for the shell and its pages: elements built by function (no inline handlers, no inline styles:
-// the page's CSP and EDITOR-ARCHITECTURE.md §4.12), and Phosphor icons from the shell's sprite (DESIGN-SYSTEM §13:
-// regular weight, currentColor, aria-hidden, the label on the control).
+// the page's CSP and EDITOR-ARCHITECTURE.md §4.12), and Photos' own icons (ui/controls/glyphs.js; the label is on the
+// control).
+import { glyph } from '../controls/glyphs.js';
 
 /** An element: `h('button', { class: 'x', onclick: fn, 'aria-label': 'Close' }, 'text', child)`. An attribute that is
  * false, null or undefined is left off; `on<event>` attaches a listener; `dataset` and `hidden` as properties.
@@ -20,15 +21,8 @@ export function h(tag, attrs = {}, ...kids) {
   return el;
 }
 
-const SVG = 'http://www.w3.org/2000/svg';
-/** A Phosphor icon from /ui/icons.svg (the shell's sprite, kept offline with the shell). @param {string} name @param {number} [size] */
-export function icon(name, size = 22) {
-  const s = document.createElementNS(SVG, 'svg'), u = document.createElementNS(SVG, 'use');
-  s.setAttribute('class', 'ed-i'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('width', String(size)); s.setAttribute('height', String(size));
-  u.setAttribute('href', `/ui/icons.svg#${name}`);
-  s.append(u);
-  return s;
-}
+/** An icon of Photos' own family (ui/controls/glyphs.js). @param {string} name @param {number} [size] */
+export const icon = (name, size = 22) => glyph(name, size, 'ed-i');
 
 /** A short line at the foot of the screen for a moment (COPY.md: ≤ 40 characters), read by a screen reader.
  * @param {string} text @param {number} [ms] */

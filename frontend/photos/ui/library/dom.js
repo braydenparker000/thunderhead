@@ -1,9 +1,10 @@
 // @ts-check
 // The Library's small DOM kit: elements made with their classes and listeners bound here (the page's CSP refuses
-// inline handlers; no innerHTML of anything the owner typed), its icons (Phosphor-style strokes drawn on a 24 grid),
+// inline handlers; no innerHTML of anything the owner typed), its icons (ui/controls/glyphs.js),
 // and the three overlays every part uses: a sheet from the bottom, a confirm that names the thing and the consequence
 // (its safe answer focused, COPY.md §2 rule 4) and a snackbar with one action (Undo). Sheets are rungs of the back
 // ladder when the router is there (deps.js `overlay`); Escape and the scrim close them always.
+import { glyph } from '../controls/glyphs.js';
 import * as deps from './deps.js';
 
 /** An element: `h('button.key.wide', { onclick, 'aria-label': 'x' }, 'text', child)`. Keys starting with `on` bind
@@ -24,23 +25,8 @@ export function h(sel, attrs = null, ...kids) {
   return /** @type {any} */ (el);
 }
 
-const P = /** @type {Record<string, string>} */ ({
-  back: 'M15 5l-7 7 7 7', search: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20', filter: 'M4 6h16M7 12h10M10 18h4', more: 'M5 12h.01M12 12h.01M19 12h.01',
-  check: 'M5 12.5l4.5 4.5L19 7', x: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14', star: 'M12 3.5l2.6 5.6 6 .6-4.5 4.1 1.3 5.9L12 16.8 6.6 19.7l1.3-5.9L3.4 9.7l6-.6z',
-  flag: 'M6 21V4M6 4h11l-2.5 4L17 12H6', reject: 'M6 6l12 12M18 6L6 18', tag: 'M4 4h8l8 8-8 8-8-8zM8.5 8.5h.01', folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
-  copy: 'M8 8h11v11H8zM5 16V5h11', paste: 'M9 4h6v3H9zM7 5H5v15h14V5h-2', sync: 'M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4', style: 'M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1-1.7-.6-1 .1-2.3 1.3-2.3H17a4 4 0 0 0 4-4c0-5-4-10-9-10zM7.5 11h.01M10 7.5h.01M14.5 7.5h.01',
-  export: 'M12 15V3M7 8l5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', stack: 'M4 9l8-4 8 4-8 4zM4 13l8 4 8-4M4 17l8 4 8-4',
-  compare: 'M4 5h7v14H4zM13 5h7v14h-7', info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01', grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
-  sort: 'M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4', import: 'M12 3v12M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4', cull: 'M4 4h16v11H4zM4 19h3M10.5 19h3M17 19h3', caret: 'M7 10l5 5 5-5', circle: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16z',
-  disk: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3', album: 'M5 4h14v16H5zM9 4v6l2-1.5L13 10V4',
-  zoom: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20M8 10.5h5M10.5 8v5', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
-  card: 'M7 3h8l4 4v14H7zM10 7v3M13 7v3M16 9v1', match: 'M3 6h8v12H3zM13 6h8v12h-8zM6 10.5h2M6 13.5h2M16 10.5h2M16 13.5h2', warn: 'M12 3l10 18H2zM12 10v5M12 18h.01', select: 'M5 12a7 7 0 1 0 14 0 7 7 0 0 0-14 0zM9 12l2 2 4-4',
-  gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
-});
-/** An icon, 24 × 24 drawn at `size`. @param {string} name @param {number} [size] */
-export function icon(name, size = 22) {
-  return h('svg.ic', { viewBox: '0 0 24 24', width: size, height: size, 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, h('path', { d: P[name] || '' }));
-}
+/** An icon of Photos' own family (ui/controls/glyphs.js). @param {string} name @param {number} [size] */
+export const icon = (name, size = 22) => glyph(name, size, 'ic');
 
 /** The Library's overlay layer (set by screen.js; sheets, confirms and snackbars go in it). */
 export const layer = { el: /** @type {HTMLElement | null} */ (null) };
