@@ -417,7 +417,7 @@ const budgets = [
   ['worlds menu picture bytes', sum(/^worlds\/menu\/.*\.webp$/), 250_000],
   // (2027-01-01) The look St Paul's (pauls/): the cathedral's own drawing code (church/: main.js 171 KB, shaders.js 91 KB,
   // written for it, no library), its page with the credits, and home's part (home.js, files.js, patience.js); loaded only with that look on.
-  // Its pictures (267 MB) are never in the release: the private bucket. 302,206 measured.
+  // Its pictures (267 MB) are never in the release: the private bucket. 303,532 measured.
   ['pauls bytes', sum(/^pauls\//), 310_000],
 ];
 const over = budgets.filter(([, value, limit]) => value > limit);
