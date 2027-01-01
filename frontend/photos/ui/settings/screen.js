@@ -46,7 +46,7 @@ export function registerSettings() {
         list.replaceChildren(h('div', { class: 'ed-set-card' }, ...GROUPS.map((g) => {
           const n = CATALOGUE.filter((d) => d.group === g.id && changed(d.key)).length;
           const b = h('button', { type: 'button', class: 'ed-set-nav', dataset: { page: g.id } },
-            h('span', { class: 'ed-set-icon' }, icon(g.icon, 27)),
+            h('span', { class: 'ed-set-icon' }, icon(g.icon, 24)),
             h('span', { class: 'ed-set-text' }, h('span', { class: 'ed-set-label' }, g.title), h('span', { class: 'ed-set-help' }, g.line)),
             n ? h('span', { class: 'ed-set-count', 'aria-label': `${n} changed` }, String(n)) : null, icon('caret-right', 18));
           b.addEventListener('click', () => go({ screen: 'settings', page: g.id }));

@@ -62,7 +62,7 @@ export function filterSheet() {
     toggles('More', [{ v: 'burst', name: 'In a burst' }, { v: 'missing', name: 'Original missing' }], () => [...(f.burst ? ['burst'] : []), ...(f.missing ? ['missing'] : [])], (v) => set({ burst: v.includes('burst') || undefined, missing: v.includes('missing') || undefined })));
   show.addEventListener('click', () => { s.close(); setFilter(f); });
   body.append(h('button.lib-row', { onclick: () => saveSmart(f, () => s.close()) }, icon('plus', 20), h('span.lib-row-text', null, h('span.lib-row-name', null, 'Save as smart collection'), h('span.lib-row-note', null, 'Photos that match now and later'))));
-  const s = sheet({ title: 'Filter', body, foot: h('div.cut', null, h('button', { onclick: () => { s.close(); setFilter(f.collection ? { collection: f.collection } : {}); } }, 'Clear all'), show) });
+  const s = sheet({ title: 'Filter', body, foot: h('div.lib-row-end', null, h('button.lib-text-btn', { onclick: () => { s.close(); setFilter(f.collection ? { collection: f.collection } : {}); } }, 'Clear all'), show) });
   s.el.classList.add('tall');
   tally();
 }
@@ -108,7 +108,8 @@ function editCollection(c) {
 
 export function moreSheet() {
   const go = (/** @type {() => void} */ f) => () => { s.close(); f(); };
-  const size = /** @type {HTMLInputElement} */ (h('input.lib-slider', { type: 'range', min: '0', max: '4', step: '1', value: String(4 - S.size), 'aria-label': 'Tile size', oninput: (/** @type {Event} */ e) => resize(4 - +(/** @type {HTMLInputElement} */ (e.target).value) - S.size) }));
+  const size = /** @type {HTMLInputElement} */ (h('input.lib-slider.ed-range', { type: 'range', min: '0', max: '4', step: '1', value: String(4 - S.size), 'aria-label': 'Tile size', oninput: () => { resize(4 - +size.value - S.size); fill(); } })), fill = () => size.style.setProperty('--fill', `${+size.value * 25}%`);
+  fill();
   const s = sheet({ title: 'Library', body: h('div.lib-list', null,
     h('button.lib-row', { onclick: go(() => import('./import.js').then((m) => m.importSheet())) }, icon('import', 20), h('span.lib-row-name', null, 'Import')),
     h('button.lib-row', { onclick: go(() => selectMode(true)) }, icon('select', 20), h('span.lib-row-name', null, 'Select')),

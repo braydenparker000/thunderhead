@@ -42,6 +42,7 @@ export function artOf(path) {
   if (bw) { const b = BAND_HUE[bw[1]] ?? 0; return `linear-gradient(90deg,#1c1c1c,${hsl(b, 55, 46)},#e6e6e6)`; }
   if (/\.h$/.test(path) && path.startsWith('color.grading')) return `linear-gradient(90deg,${[0, 60, 120, 180, 240, 300, 360].map((x) => hsl(x, 70, 50)).join(',')})`;
   if (path === 'presence.saturation' || path === 'presence.vibrance') return 'linear-gradient(90deg,#6c6c6c,#9a8f86 50%,#d9583d 75%,#2f9be0)';
+  if (path === 'light.exposure') return 'linear-gradient(90deg,#0b0b0b,#6d6d6d 50%,#f4f4f4)';
   return undefined;
 }
 
@@ -56,13 +57,13 @@ function marksOf(path) {
 
 /** A slider bound to a document path: it reads the value, its start and its marks; a drag sets the value (one draft
  * frame a display frame) and one op as it lifts; it follows changes made elsewhere (Undo, a reset, a paste).
- * @param {string} path @param {{ tab?: string, label?: string, readOnly?: boolean, control?: any, big?: boolean }} [o] */
+ * @param {string} path @param {{ tab?: string, label?: string, readOnly?: boolean, control?: any }} [o] */
 export function bindSlider(path, o = {}) {
   const c = o.control || deps.controlAt(path);
   if (!c) throw new RangeError(`no control at ${path}`);
   const d = deps.doc();
   const s = slider({
-    control: c, value: Number(d.get(path)), start: Number(d.startOf(path)), marks: marksOf(path), label: o.label, art: artOf(path), readOnly: o.readOnly, big: o.big,
+    control: c, value: Number(d.get(path)), start: Number(d.startOf(path)), marks: marksOf(path), label: o.label, art: artOf(path), readOnly: o.readOnly,
     onInput: (v, how) => deps.doc().input(path, v, how.gesture),
     onCommit: (v, how) => deps.doc().commit(path, v, how.gesture),
     onCompare: (on) => deps.doc().compare([path], on),
@@ -117,8 +118,8 @@ export function controlSection(o) {
   };
 }
 
-/** The peek height of a tab (§4.1): its most-used controls as discs (controls/tone.js: the part of the tone each moves, a
- * red arc for how far), the active one's scale under them with its value, large and said once; a tap on a disc makes it the active one. `labels`: a fuller name where the control's own is
+/** The peek height of a tab (§4.1): its most-used controls as chips (a small disc of the tones it moves, with a red arc for how far: controls/tone.js; its name), the active one's
+ * slider under them with its value, said once; a tap on a chip makes it the active one. `labels`: a fuller name where the control's own is
  * ambiguous out of its section (two Amounts). @param {string} tab @param {string[]} paths @param {Record<string, string>} [labels]
  * @returns {(el: HTMLElement) => () => void} */
 export function peekFor(tab, paths, labels = {}) {
@@ -150,7 +151,7 @@ export function peekFor(tab, paths, labels = {}) {
     const showActive = () => {
       s?.destroy();
       const p = active(tab);
-      s = p ? bindSlider(p, { tab, label: labels[p], big: true }) : null;
+      s = p ? bindSlider(p, { tab, label: labels[p] }) : null;
       if (s) slot.replaceChildren(s.el);
       fill();
       byPath.get(p)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });

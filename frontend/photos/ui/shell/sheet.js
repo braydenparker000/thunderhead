@@ -116,10 +116,10 @@ export function confirmSheet(o) {
       id: o.id, title: o.title, height: 'auto',
       body: (el, api) => {
         if (o.line) el.append(h('p', { class: 'ed-sheet-line' }, o.line));
-        const no = h('button', { type: 'button', class: 'ed-ask-no' }, 'Cancel'), yes = h('button', { type: 'button', class: `ed-ask-yes${o.danger ? ' danger' : ''}` }, o.yes);
+        const no = h('button', { type: 'button', class: 'ed-btn' }, 'Cancel'), yes = h('button', { type: 'button', class: `ed-btn ${o.danger ? 'ed-danger' : 'ed-primary'}` }, o.yes);
         no.addEventListener('click', () => api.close());
         yes.addEventListener('click', () => { said = true; api.close(); });
-        el.append(h('div', { class: 'cut ed-ask' }, no, yes));
+        el.append(h('div', { class: 'ed-btns' }, no, yes));
         requestAnimationFrame(() => no.focus());
       },
       onClose: () => done(said),

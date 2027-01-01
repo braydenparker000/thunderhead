@@ -1,13 +1,12 @@
 // @ts-check
-// Photos' own icons (2027-01-01, docs/design/EDITOR.md "The darkroom and the lens"): one family for the editor, the
-// Library and the masks, in place of three borrowed line sets. Each is drawn on a 28 px square from a few solid shapes,
-// as the marks on a lens and a film box are: no thin outlines, pointed arrowheads (the index mark of a lens ring), and
-// at most one part in a second, quieter tone. Where an icon stands for what is on, that second part turns red
-// (`.gl-b`, each screen's CSS), so the red is always the part the icon is about: the mask in its frame, the film out of
-// its cassette.
+// Photos' own icons (2027-01-01, docs/design/EDITOR.md "Photos' own drawings"): one family for the editor, the Library
+// and the masks, in place of three borrowed line sets. Each is drawn on a 28 px square with round corners and round
+// ends, in at most two tones. The five tools are a white outline round a core; on the tool in hand the core turns red
+// (`.gl-b`, each screen's CSS), so the red is always what the tool is about: the picture in the crop, the mask in its
+// frame, the film out of its cassette. Pick and Reject are a tick and a cross as a pen leaves them.
 //
 // A glyph is a list of shapes, `<kind> <path data>`: F solid, E solid with holes (even-odd), S a line of the width that
-// follows it; the same in small letters for the second tone.
+// follows it, O an outline; the same in small letters for the second tone.
 const SVG = 'http://www.w3.org/2000/svg';
 const n = (/** @type {number} */ x) => String(Math.round(x * 100) / 100);
 /** A point on a circle about the middle; 0 is up, clockwise, in turns. @param {number} r @param {number} t */
@@ -30,7 +29,8 @@ function sunstar(r, cy, k) {
 const hatch = [6.2, 8.8, 11.4, 14, 16.6, 19.2, 21.8]
   .map((y) => `M${n(14 - Math.sqrt(100 - (y - 14) ** 2))} ${y}H12.4`)
   .join('');
-const STAR = sunstar(13.2, 15.2, 5),
+/** A star with points soft enough to sit beside the rest. */
+const STAR = `M${Array.from({ length: 10 }, (_, k) => { const q = k % 2 ? 5.2 : 10.8, t = (k * Math.PI) / 5; return `${n(14 + q * Math.sin(t))} ${n(14.9 - q * Math.cos(t))}`; }).join('L')}z`,
   FRAME = 'M4.5 4h19A1.5 1.5 0 0 1 25 5.5v17a1.5 1.5 0 0 1-1.5 1.5h-19A1.5 1.5 0 0 1 3 22.5v-17A1.5 1.5 0 0 1 4.5 4z';
 const LEFT = 'S2.6 M17 5.5 8.5 14l8.5 8.5',
   RIGHT = 'S2.6 M11 5.5l8.5 8.5-8.5 8.5',
@@ -38,9 +38,7 @@ const LEFT = 'S2.6 M17 5.5 8.5 14l8.5 8.5',
 const UNDO = ['S2.5 M8 10.5h9.5a6 6 0 0 1 0 12H10.5', 'F M11 4.5v12L3.5 10.5z'],
   REDO = ['S2.5 M20 10.5h-9.5a6 6 0 0 0 0 12h7', 'F M17 4.5v12l7.5-6z'];
 const RESET = ['S2.4 M8.1 8.1a8.7 8.7 0 1 1-2.4 8', 'F M4 3.8l8.3 1.3-6.3 6.4z'];
-const MORE = [
-  'F M4.5 11h4a.8.8 0 0 1 .8.8v4.4a.8.8 0 0 1-.8.8h-4a.8.8 0 0 1-.8-.8v-4.4a.8.8 0 0 1 .8-.8zM12 11h4a.8.8 0 0 1 .8.8v4.4a.8.8 0 0 1-.8.8h-4a.8.8 0 0 1-.8-.8v-4.4a.8.8 0 0 1 .8-.8zM19.5 11h4a.8.8 0 0 1 .8.8v4.4a.8.8 0 0 1-.8.8h-4a.8.8 0 0 1-.8-.8v-4.4a.8.8 0 0 1 .8-.8z',
-];
+const MORE = [`F ${ring(1.7, 6)}${ring(1.7)}${ring(1.7, 22)}`];
 const TRAY = 'S2.4 M4 16.5v6A1.5 1.5 0 0 0 5.5 24h17a1.5 1.5 0 0 0 1.5-1.5v-6';
 const SEND = [TRAY, 'S2.6 M14 18.5V10', 'F M14 3l6.2 8H7.8z'],
   TAKE = [TRAY, 'S2.6 M14 3v8', 'F M14 18.5l6.2-8H7.8z'];
@@ -58,32 +56,25 @@ const TRASH = [
   'E M6.8 10.5h14.4l-.9 12.1a1.5 1.5 0 0 1-1.5 1.4H9.2a1.5 1.5 0 0 1-1.5-1.4zM10.7 13l.4 8h1.7l-.3-8zM15.5 13l-.3 8h1.7l.4-8z',
 ];
 const SEARCH = ['S2.4 M12 4.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15z', 'S3.8 M18.3 18.3l5.2 5.2'];
-const FILM = [
-  'E M2.5 5h23v18h-23zM5 7.2v2.3h2.5V7.2zM10.2 7.2v2.3h2.5V7.2zM15.4 7.2v2.3h2.5V7.2zM20.5 7.2v2.3H23V7.2zM5 18.5v2.3h2.5v-2.3zM10.2 18.5v2.3h2.5v-2.3zM15.4 18.5v2.3h2.5v-2.3zM20.5 18.5v2.3H23v-2.3z',
-];
+const FILM = ['E M6 4.4h16a3.2 3.2 0 0 1 3.2 3.2v12.8a3.2 3.2 0 0 1 -3.2 3.2h-16a3.2 3.2 0 0 1 -3.2 -3.2v-12.8a3.2 3.2 0 0 1 3.2 -3.2zM6.8 7h1.4a.6 .6 0 0 1 .6 .6v1a.6 .6 0 0 1 -.6 .6h-1.4a.6 .6 0 0 1 -.6 -.6v-1a.6 .6 0 0 1 .6 -.6zM13.3 7h1.4a.6 .6 0 0 1 .6 .6v1a.6 .6 0 0 1 -.6 .6h-1.4a.6 .6 0 0 1 -.6 -.6v-1a.6 .6 0 0 1 .6 -.6zM19.8 7h1.4a.6 .6 0 0 1 .6 .6v1a.6 .6 0 0 1 -.6 .6h-1.4a.6 .6 0 0 1 -.6 -.6v-1a.6 .6 0 0 1 .6 -.6zM6.8 18.8h1.4a.6 .6 0 0 1 .6 .6v1a.6 .6 0 0 1 -.6 .6h-1.4a.6 .6 0 0 1 -.6 -.6v-1a.6 .6 0 0 1 .6 -.6zM13.3 18.8h1.4a.6 .6 0 0 1 .6 .6v1a.6 .6 0 0 1 -.6 .6h-1.4a.6 .6 0 0 1 -.6 -.6v-1a.6 .6 0 0 1 .6 -.6zM19.8 18.8h1.4a.6 .6 0 0 1 .6 .6v1a.6 .6 0 0 1 -.6 .6h-1.4a.6 .6 0 0 1 -.6 -.6v-1a.6 .6 0 0 1 .6 -.6z'];
 const INFO = [`S2.3 ${ring(10)}`, 'F M12.7 12.5h2.6v7.7h-2.6zM12.5 7.8h3v2.7h-3z'];
-const DIAL = [`S2.2 ${ring(6.8)}`, `S2.3 ${turns(12, (t) => `M${at(9.9, t)}L${at(11.9, t)}`)}`, 'S2.4 M14 14V9.5'];
+const DIAL = [`S2.4 ${ring(6.4)}`, 'S2.4 M14 13.5V7.8', `F ${Array.from({ length: 7 }, (_, k) => { const [x, y] = at(11, (k - 3) * 0.118).split(' '); return ring(1.15, +x, +y); }).join('')}`];
 const IRIS = [`S2.2 ${ring(10.8)}`, `S1.8 ${iris(0.42)}`],
-  HALVES = ['S2 M12.3 5H4.7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h7.6z', 'F M15.7 4h7.6a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2h-7.6z'];
+  HALVES = ['s2.2 M11.5 5H7a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h4.5', 'S2.2 M16.5 5H21a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-4.5z'];
+// the two marks a photo is given, as a pen leaves them: thick where it starts, thin where it lifts
+const TICK = 'F M4.3 13.7c1.8.7 4 2.7 5.7 5.4C13 13 17.6 7.7 23.7 3.9c.9-.5 1.6.4.9 1.1-5.2 5-9 10.9-11.9 17.8-.7 1.7-3.1 1.8-4 .2-1.5-2.8-3.3-5.2-5.3-6.8-1.3-1.1-.6-3.1.9-2.5z',
+  CROSS = 'F M5.8 4.6c6 4.4 11.7 10 17 17 .8 1.1-.7 2.4-1.7 1.5C15.3 17.6 9.9 12.7 4.2 7.1 2.7 5.6 4.2 3.4 5.8 4.6zM23.3 5.7c-5.7 4.6-10.7 10.2-15.6 17.1-1.3 1.8-3.9.1-2.7-1.8C9.7 14 15.3 8.6 22.1 4.3c1.2-.7 2.2.6 1.2 1.4z';
+const CASSETTE = ['S2.4 M6 6.6h6.4a2 2 0 0 1 2 2v11.8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8.6a2 2 0 0 1 2-2zM7.6 3.6h3.2M7.6 25.4h3.2', 'f M18.3 9.3h3.4a2.3 2.3 0 0 1 2.3 2.3v5.8a2.3 2.3 0 0 1-2.3 2.3h-3.4z'];
 const PEN = ['F M18.6 3.9l5.5 5.5L11.3 22.2l-5.5-5.5z', 'f M4.8 18.3l4.9 4.9L3.5 24.5z'];
 
 /** @type {Record<string, string[]>} */
 export const GLYPHS = {
   // the five tools
-  tone: ['F M14.6 4a10 10 0 0 1 0 20z', `s1.5 ${hatch}`],
-  crop: [
-    'S2.4 M3 9V5.5A1.5 1.5 0 0 1 4.5 4H8M20 4h3.5A1.5 1.5 0 0 1 25 5.5V9M25 19v3.5a1.5 1.5 0 0 1-1.5 1.5H20M8 24H4.5A1.5 1.5 0 0 1 3 22.5V19',
-    'f M9 9.5h10a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z',
-  ],
-  mask: [`E ${FRAME}${ring(7.8)}`, `f ${ring(5.4)}`],
-  bandaids: [
-    'F M6.04 16.25l5.71 5.71-2.1 2.1a4.04 4.04 0 0 1-5.71-5.71zM21.96 11.75l-5.71-5.71 2.1-2.1a4.04 4.04 0 0 1 5.71 5.71z',
-    'f M7.4 14.9l7.5-7.5 5.7 5.7-7.5 7.5z',
-  ],
-  cassette: [
-    'F M6.5 3h5v2.3h3v1.2h-11V5.3h3zM3.5 7.7h11v13.6h-11zM3.5 22.5h11v1.2h-3V25h-5v-1.3h-3z',
-    'e M16 9h9.3v12.3H16zM17.5 10.5v2h2v-2zM21.7 10.5v2h2v-2zM17.5 17.8v2h2v-2zM21.7 17.8v2h2v-2z',
-  ],
+  tone: [`S2.4 ${ring(9.8)}`, 'f M15 8.4a5.7 5.7 0 0 1 0 11.2z'],
+  crop: ['S2.4 M4 9.5V8a4 4 0 0 1 4-4h1.5M18.5 4H20a4 4 0 0 1 4 4v1.5M24 18.5V20a4 4 0 0 1-4 4h-1.5M9.5 24H8a4 4 0 0 1-4-4v-1.5', 'f M11.2 9.5h5.6a1.7 1.7 0 0 1 1.7 1.7v5.6a1.7 1.7 0 0 1-1.7 1.7h-5.6a1.7 1.7 0 0 1-1.700-1.7v-5.6a1.7 1.7 0 0 1 1.700-1.7z'],
+  mask: ['S2.4 M9 4h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9a5 5 0 0 1 5-5z', `f ${ring(5.2)}`],
+  bandaids: ['S2.4 M5.3 16.1l10.8-10.8a4.67 4.67 0 0 1 6.6 6.6L11.9 22.7a4.67 4.67 0 0 1-6.6-6.6z', 'f M9.9 13.3l4.8 4.8 3.4-3.4-4.8-4.8z'],
+  cassette: CASSETTE,
   // ways to go
   'caret-left': [LEFT],
   back: [LEFT],
@@ -104,19 +95,13 @@ export const GLYPHS = {
   minus: ['S2.6 M6 14h16'],
   plus: ['S2.6 M14 6v16M6 14h16'],
   x: ['S2.6 M7 7l14 14M21 7 7 21'],
-  reject: ['S3.2 M7 7l14 14M21 7 7 21'],
+  reject: [CROSS],
   prohibit: ['S3.2 M7 7l14 14M21 7 7 21'],
   check: ['S2.9 M5 14.8l6.2 6.2L23 7.5'],
   // what a photo is, and is given
-  'circle-half': [
-    'F M15.3 4h8.2A1.5 1.5 0 0 1 25 5.5v17a1.5 1.5 0 0 1-1.5 1.5h-8.2z',
-    'S1.8 M12.7 5H4.8a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h7.9',
-    's1.4 M5.5 10.5l5.5-4.7M5.5 15.5l7-6M5.5 20.5l7-6M9 22.5l3.5-3',
-  ],
+  'circle-half': ['f M6.6 4.5h3.2a2.6 2.6 0 0 1 2.6 2.6v13.8a2.6 2.6 0 0 1 -2.6 2.6h-3.2a2.6 2.6 0 0 1 -2.6 -2.6v-13.8a2.6 2.6 0 0 1 2.6 -2.6z', 'S2.2 M7.6 4.5h12.8a3.6 3.6 0 0 1 3.6 3.6v11.8a3.6 3.6 0 0 1 -3.6 3.6h-12.8a3.6 3.6 0 0 1 -3.6 -3.6v-11.8a3.6 3.6 0 0 1 3.6 -3.6z', 'S2.2 M14 2.5v23'],
   'chart-bar': ['F M2.5 23.5c4.5 0 4.6-15 8.4-15 3 0 2.8 7 5.4 7 2.8 0 2.3-11 5.2-11 2.7 0 2.5 19 4 19z'],
-  'sliders-horizontal': [
-    'S2.2 M3.5 12V8M8.7 12V9.5M14 12V5M19.3 12V9.5M24.5 12V8M3.5 23v-4M8.7 23v-7M14 23v-3M19.3 23v-3M24.5 23v-4',
-  ],
+  'sliders-horizontal': [`S2.2 M4 9.5h9.5M20.5 9.5H24M4 18.5h3.5M14.5 18.5H24`, `S2.2 ${ring(3, 17, 9.5)}`, `s2.2 ${ring(3, 11, 18.5)}`],
   eyedropper: [
     'F M17.3 5.2a4 4 0 0 1 5.6 5.6l-2.6 2.6-5.7-5.6z',
     'S2.6 M12.6 7l8.4 8.4',
@@ -162,9 +147,9 @@ export const GLYPHS = {
   keyboard: [
     'E M4 7h20a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 24 21H4a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 4 7zM6 10v2h2v-2zM10.5 10v2h2v-2zM15 10v2h2v-2zM19.5 10v2h2v-2zM8 15.5v2h12v-2z',
   ],
-  'squares-four': ['F M4 4h9v9H4zM15 15h9v9h-9zM4 15h9v9H4z', 'f M15 4h9v9h-9z'],
-  grid: ['F M4 4h9v9H4zM15 15h9v9h-9zM4 15h9v9H4z', 'f M15 4h9v9h-9z'],
-  'grid-four': ['S2 M4 4h20v20H4zM14 4v20M4 14h20'],
+  'squares-four': ['F M6.2 4h4.2a2.2 2.2 0 0 1 2.2 2.2v4.2a2.2 2.2 0 0 1 -2.2 2.2h-4.2a2.2 2.2 0 0 1 -2.2 -2.2v-4.2a2.2 2.2 0 0 1 2.2 -2.2zM6.2 15.4h4.2a2.2 2.2 0 0 1 2.2 2.2v4.2a2.2 2.2 0 0 1 -2.2 2.2h-4.2a2.2 2.2 0 0 1 -2.2 -2.2v-4.2a2.2 2.2 0 0 1 2.2 -2.2zM17.6 15.4h4.2a2.2 2.2 0 0 1 2.2 2.2v4.2a2.2 2.2 0 0 1 -2.2 2.2h-4.2a2.2 2.2 0 0 1 -2.2 -2.2v-4.2a2.2 2.2 0 0 1 2.2 -2.2z', 'f M17.6 4h4.2a2.2 2.2 0 0 1 2.2 2.2v4.2a2.2 2.2 0 0 1 -2.2 2.2h-4.2a2.2 2.2 0 0 1 -2.2 -2.2v-4.2a2.2 2.2 0 0 1 2.2 -2.2z'],
+  grid: ['F M6.2 4h4.2a2.2 2.2 0 0 1 2.2 2.2v4.2a2.2 2.2 0 0 1 -2.2 2.2h-4.2a2.2 2.2 0 0 1 -2.2 -2.2v-4.2a2.2 2.2 0 0 1 2.2 -2.2zM6.2 15.4h4.2a2.2 2.2 0 0 1 2.2 2.2v4.2a2.2 2.2 0 0 1 -2.2 2.2h-4.2a2.2 2.2 0 0 1 -2.2 -2.2v-4.2a2.2 2.2 0 0 1 2.2 -2.2zM17.6 15.4h4.2a2.2 2.2 0 0 1 2.2 2.2v4.2a2.2 2.2 0 0 1 -2.2 2.2h-4.2a2.2 2.2 0 0 1 -2.2 -2.2v-4.2a2.2 2.2 0 0 1 2.2 -2.2z', 'f M17.6 4h4.2a2.2 2.2 0 0 1 2.2 2.2v4.2a2.2 2.2 0 0 1 -2.2 2.2h-4.2a2.2 2.2 0 0 1 -2.2 -2.2v-4.2a2.2 2.2 0 0 1 2.2 -2.2z'],
+  'grid-four': ['S2.2 M8.1 4.5h11.8a3.6 3.6 0 0 1 3.6 3.6v11.8a3.6 3.6 0 0 1 -3.6 3.6h-11.8a3.6 3.6 0 0 1 -3.6 -3.6v-11.8a3.6 3.6 0 0 1 3.6 -3.6z', 'S1.8 M14 5v18M5 14h18'],
   sun: [`F ${ring(4.8)}`, `S2.3 ${turns(8, (t) => `M${at(8.3, t)}L${at(11.5, t)}`)}`],
   'sun-dim': [`F ${ring(4.8)}`, `s2.3 ${turns(8, (t) => `M${at(8.3, t)}L${at(10, t)}`)}`],
   palette: [
@@ -192,20 +177,15 @@ export const GLYPHS = {
   match: HALVES,
   filter: ['S2.6 M4 8h20M8 14h12M12 20h4'],
   sort: ['S2.5 M8.5 22V9M19.5 6v13', 'F M8.5 3.5l5 7h-10zM19.5 24.5l5-7h-10z'],
-  select: [
-    'S2.2 M5.5 4h17A1.5 1.5 0 0 1 24 5.5v17a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 4 22.5v-17A1.5 1.5 0 0 1 5.5 4z',
-    'S2.6 M9 14.3l3.6 3.7L19.5 10',
-  ],
-  flag: ['S3 M5 15l6 6L23.5 6.5'],
+  select: ['S2.4 M9.5 4.5h9a5 5 0 0 1 5 5v9a5 5 0 0 1 -5 5h-9a5 5 0 0 1 -5 -5v-9a5 5 0 0 1 5 -5z', 'S2.5 M9.5 14.3l3.3 3.3 5.9-6.7'],
+  flag: [TICK],
+  pick: [TICK],
   circle: [`S2.3 ${ring(9)}`],
   tag: ['F M4 5.5h11.5L25 14l-9.5 8.5H4z'],
   folder: [
     'F M3 7.5A1.5 1.5 0 0 1 4.5 6h6.3l2.7 3h10A1.5 1.5 0 0 1 25 10.5v11a1.5 1.5 0 0 1-1.5 1.5h-19A1.5 1.5 0 0 1 3 21.5z',
   ],
-  style: [
-    'F M6.5 3h5v2.3h3v1.2h-11V5.3h3zM3.5 7.7h11v13.6h-11zM3.5 22.5h11v1.2h-3V25h-5v-1.3h-3z',
-    'e M16 9h9.3v12.3H16zM17.5 10.5v2h2v-2zM21.7 10.5v2h2v-2zM17.5 17.8v2h2v-2zM21.7 17.8v2h2v-2z',
-  ],
+  style: CASSETTE,
   album: ['E M5.5 3.5h17A1.5 1.5 0 0 1 24 5v18a1.5 1.5 0 0 1-1.5 1.5h-17zM9 8v8.5h11V8z', 's2 M9 20.5h11'],
   disk: [
     'E M5 4h18a1.5 1.5 0 0 1 1.5 1.5V13h-21V5.5A1.5 1.5 0 0 1 5 4zM7 7.3v2.5h7V7.3z',
@@ -217,8 +197,8 @@ export const GLYPHS = {
   warn: ['E M14 3.5 26 24H2zM12.7 11v6.5h2.6V11zM12.7 19v2.6h2.6V19z'],
   // the shapes of a mask, a crop and a spot
   'frame-corners': ['S2.4 M4 10V5.5h5.5M18.5 5.5H24V10M24 18v4.5h-5.5M9.5 22.5H4V18'],
-  rectangle: ['S2.2 M4 7h20v14H4z'],
-  square: ['S2.2 M5 5h18v18H5z'],
+  rectangle: ['S2.4 M6.5 7h15a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-15a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3z'],
+  square: ['S2.4 M8.6 5h10.8a3.6 3.6 0 0 1 3.6 3.6v10.8a3.6 3.6 0 0 1 -3.6 3.6h-10.8a3.6 3.6 0 0 1 -3.6 -3.6v-10.8a3.6 3.6 0 0 1 3.6 -3.6z'],
   lasso: [
     'S2.3 M9 17.8c-3.3-1-5.5-3-5.5-5.8 0-4 4.7-7 10.5-7s10.5 3 10.5 7-4.7 7-10.5 7c-1.3 0-2.5-.1-3.7-.4',
     `F ${ring(2.6, 9.5, 18.5)}`,
@@ -252,20 +232,18 @@ export const GLYPHS = {
   'circle-dashed': [`F ${ring(4.5)}`, `S2.2 ${turns(10, (t) => `M${at(10, t)}A10 10 0 0 1 ${at(10, t + 0.055)}`)}`],
   'flip-horizontal': ['F M11.8 5.5v17H2.5z', 'S1.9 M16.5 9v12.5h7z', 's1.6 M14.2 3v3M14.2 8.5v3M14.2 14v3M14.2 19.5v3'],
   'flip-vertical': ['F M5.5 11.8h17V2.5z', 'S1.9 M9 16.5h12.5v7z', 's1.6 M3 14.2h3M8.5 14.2h3M14 14.2h3M19.5 14.2h3'],
-  'arrow-u-up-left': ['F M4 12h11.5v11.5H4z', 'S2.2 M14 6.5h4.5A4.5 4.5 0 0 1 23 11v6.5', 'F M14.5 2v9L8.8 6.5z'],
-  'arrow-u-up-right': ['F M12.5 12H24v11.5H12.5z', 'S2.2 M14 6.5H9.5A4.5 4.5 0 0 0 5 11v6.5', 'F M13.5 2v9l5.7-4.5z'],
-  swap: ['S2 M3.5 11.5h20v12h-20z', 'F M5.5 4h11v17h-11z'],
-  ruler: [
-    'E M2.5 9.5h23v9h-23zM5.5 9.5v4h1.6v-4zM9.3 9.5v2.7h1.6V9.5zM13.2 9.5v4h1.6v-4zM17.1 9.5v2.7h1.6V9.5zM20.9 9.5v4h1.6v-4z',
-  ],
+  'arrow-u-up-left': ['f M15.3 13h5.9a2.8 2.8 0 0 1 2.8 2.8v5.9a2.8 2.8 0 0 1 -2.8 2.8h-5.9a2.8 2.8 0 0 1 -2.8 -2.8v-5.9a2.8 2.8 0 0 1 2.8 -2.8z', 'S2.4 M5 15v-2.5A6.5 6.5 0 0 1 11.5 6H20', 'S2.4 M2 11.5 5 15.2l3.5-3.4'],
+  'arrow-u-up-right': ['f M6.8 13h5.9a2.8 2.8 0 0 1 2.8 2.8v5.9a2.8 2.8 0 0 1 -2.8 2.8h-5.9a2.8 2.8 0 0 1 -2.8 -2.8v-5.9a2.8 2.8 0 0 1 2.8 -2.8z', 'S2.4 M23 15v-2.5A6.5 6.5 0 0 0 16.5 6H8', 'S2.4 M26 11.5 23 15.2l-3.5-3.4'],
+  swap: ['S2.4 M7 4h6a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z', 's2.4 M19 11.5h2a3 3 0 0 1 3 3V21a3 3 0 0 1-3 3h-2'],
+  ruler: ['S2.2 M5.4 9h17.2a2.6 2.6 0 0 1 2.6 2.6v4.8a2.6 2.6 0 0 1 -2.6 2.6h-17.2a2.6 2.6 0 0 1 -2.6 -2.6v-4.8a2.6 2.6 0 0 1 2.6 -2.6z', 'S2 M8.4 9.5v3.6M14 9.5v5M19.6 9.5v3.6'],
   'line-segment': ['S2.4 M7 19.5 21 8.5', `F ${ring(3.2, 5.8, 20.5)}${ring(3.2, 22.2, 7.5)}`],
   perspective: ['S2 M4 8.5 24 4v20L4 19.5z', 's1.7 M14 6.3v15.4M4 14h20'],
   stamp: [
     'F M10.3 3.5h7.4a1 1 0 0 1 1 1.1l-1.4 8.9h4.2A1.5 1.5 0 0 1 23 15v4H5v-4a1.5 1.5 0 0 1 1.5-1.5h4.2L9.3 4.6a1 1 0 0 1 1-1.1z',
     'f M5 21.5h18V24H5z',
   ],
-  'lock-simple': ['F M6 12h16v12H6z', 'S2.4 M9.5 12V8.5a4.5 4.5 0 0 1 9 0V12'],
-  'lock-simple-open': ['F M6 12h16v12H6z', 'S2.4 M9.5 12V8a4.5 4.5 0 0 1 8.8-1.3'],
+  'lock-simple': ['F M8.5 12h11a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-11a3 3 0 0 1 -3 -3v-6a3 3 0 0 1 3 -3z', 'S2.4 M9.5 12V9a4.5 4.5 0 0 1 9 0v3'],
+  'lock-simple-open': ['F M8.5 12h11a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-11a3 3 0 0 1 -3 -3v-6a3 3 0 0 1 3 -3z', 'S2.4 M9.5 12V8.5a4.5 4.5 0 0 1 8.7-1.6'],
   intersect: [
     's2 M10.5 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM17.5 9a7 7 0 1 0 0 14 7 7 0 0 0 0-14z',
     'F M17.3 10.3a7 7 0 0 1-6.6 7.4 7 7 0 0 1 6.6-7.4z',
@@ -280,9 +258,7 @@ export const GLYPHS = {
     `S2.2 ${turns(10, (t) => `M${at(10.5, t)}A10.5 10.5 0 0 1 ${at(10.5, t + 0.055)}`)}`,
     'f M14 9.2l1.2 3.6 3.6 1.2-3.6 1.2-1.2 3.6-1.2-3.6L9.2 14l3.6-1.2z',
   ],
-  'dots-six-vertical': [
-    'F M9.5 5.5h3v3h-3zM15.5 5.5h3v3h-3zM9.5 12.5h3v3h-3zM15.5 12.5h3v3h-3zM9.5 19.5h3v3h-3zM15.5 19.5h3v3h-3z',
-  ],
+  'dots-six-vertical': [`F ${[7.5, 14, 20.5].map((y) => ring(1.4, 10.5, y) + ring(1.4, 17.5, y)).join('')}`],
   // the machine: what runs, and where
   'arrow-up': ['S2.6 M14 24V12', 'F M14 3.5l7 9.5H7z'],
   'arrow-down': ['S2.6 M14 4v12', 'F M14 24.5l7-9.5H7z'],
@@ -301,11 +277,8 @@ export const GLYPHS = {
     'E M8.5 2.5h11A1.5 1.5 0 0 1 21 4v20a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 7 24V4a1.5 1.5 0 0 1 1.5-1.5zM9.3 6v13h9.4V6zM12.5 21.3v1.8h3v-1.8z',
   ],
   'split-v': HALVES,
-  'split-h': [
-    'S2 M5 12.3V4.7a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v7.6z',
-    'F M4 15.7v7.6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-7.6z',
-  ],
-  beside: ['F M3 7h10v14H3z', 'f M15 7h10v14H15z'],
+  'split-h': ['s2.2 M5 11.5V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v4.5', 'S2.2 M5 16.5V21a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3v-4.5z'],
+  beside: ['S2.2 M5.6 7h4.3a2.6 2.6 0 0 1 2.6 2.6v8.8a2.6 2.6 0 0 1 -2.6 2.6h-4.3a2.6 2.6 0 0 1 -2.6 -2.6v-8.8a2.6 2.6 0 0 1 2.6 -2.6z', 's2.2 M18.1 7h4.3a2.6 2.6 0 0 1 2.6 2.6v8.8a2.6 2.6 0 0 1 -2.6 2.6h-4.3a2.6 2.6 0 0 1 -2.6 -2.6v-8.8a2.6 2.6 0 0 1 2.6 -2.6z'],
 };
 /** The glyph as an SVG element (empty for a name the family has not: tests/photos-glyphs.test.mjs holds every name the
  * screens use to it). @param {string} name @param {number} size @param {string} [cls] @returns {SVGElement} */
@@ -331,18 +304,22 @@ export function glyph(name, size, cls = '') {
     if (K !== up) p.setAttribute('class', 'gl-b');
     if (up === 'S' || up === 'O') {
       p.setAttribute('stroke', 'currentColor');
-      p.setAttribute('stroke-width', kind.slice(1) || '1.6');
+      p.setAttribute('stroke-width', String(+(Number(kind.slice(1) || 2.2) * 0.86).toFixed(2)));
       p.setAttribute('stroke-linecap', 'round');
       p.setAttribute('stroke-linejoin', 'round');
     } else {
+      // (a solid shape's corners are rounded by the line round it)
       p.setAttribute('fill', 'currentColor');
+      p.setAttribute('stroke', 'currentColor');
+      p.setAttribute('stroke-width', up === 'E' ? '0.7' : '1.2');
+      p.setAttribute('stroke-linejoin', 'round');
       if (up === 'E') p.setAttribute('fill-rule', 'evenodd');
     }
     s.append(p);
   }
   return s;
 }
-/** A rating as `n` small stars in one picture (the sunstar, filled; rimmed with dark so it reads over any photo).
+/** A rating as `n` small stars in one picture (filled; rimmed with dark so it reads over any photo).
  * @param {number} n @param {number} size px, each @param {string} [cls] */
 export function starRow(n, size, cls = '') {
   const s = document.createElementNS(SVG, 'svg'),

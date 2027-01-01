@@ -12,7 +12,6 @@ import { h, icon, layer, sheet, sheetOpen } from './dom.js';
 import { LABELS, LABEL_INK, shutter } from './model.js';
 import { markKeys } from './marks.js';
 import { filmstrip } from './filmstrip.js';
-import { pencil } from './pencil.js';
 import { ui } from './screen.js';
 
 const LABEL_KEYS = /** @type {Record<string, import('./model.js').Label>} */ ({ 6: 'red', 7: 'yellow', 8: 'green', 9: 'blue' });
@@ -23,7 +22,7 @@ export function cull(at) {
   let i = Math.max(0, ids.indexOf(at || '')), advance = deps.setting('cullAdvance', true), zoomed = false, closeViewer = /** @type {null | (() => void)} */ (null);
   const urls = /** @type {Map<string, string>} */ (new Map());   // the kept views read as object URLs: revoked as they leave the neighbourhood
   const img = /** @type {HTMLImageElement} */ (h('img.lib-cull-img', { alt: '', draggable: 'false', decoding: 'async' }));
-  const over = h('div.lib-cull-mark'), stage = /** @type {HTMLElement} */ (h('div.lib-cull-stage', null, img, over)), name = h('h2.lib-cull-name'), pos = h('span.lib-cull-pos'), shot = h('p.lib-cull-shot');
+  const stage = /** @type {HTMLElement} */ (h('div.lib-cull-stage', null, img)), name = h('h2.lib-cull-name'), pos = h('span.lib-cull-pos'), shot = h('p.lib-cull-shot');
   const keysEl = markKeys({ get: () => rec(), set: (patch) => set(patch) });
   const strip = filmstrip({ ids, photo: (id) => store.photos().find((p) => p.id === id), go: (k) => { if (k !== i) { i = k; show(); } } });
   const el = h('div.lib-cull', { role: 'dialog', 'aria-label': 'Cull', tabindex: '-1' },
@@ -52,17 +51,14 @@ export function cull(at) {
     unzoom();
     name.textContent = p.name.replace(/\.(raf|jpe?g)$/i, ''); pos.textContent = `${(i + 1).toLocaleString('en-US')} of ${ids.length.toLocaleString('en-US')}`;
     const s = p.shot; shot.textContent = [s?.mm ? `${Math.round(s.mm)} mm` : '', s?.f ? `f/${+s.f.toFixed(1)}` : '', shutter(s?.time || 0), s?.iso ? `ISO ${s.iso}` : '', p.meta?.film || ''].filter(Boolean).join(' · ');
-    keysEl.paint(); strip.to(i); pen();
+    marks(); strip.to(i);
     const u = await big(id);
     if (ids[i] === id && u) img.src = u;
     img.classList.toggle('reject', p.flag === 'reject');
     for (const d of [1, -1, 2]) { const n = ids[i + d]; if (n) big(n).then((x) => { if (x) { const pre = new Image(); pre.decoding = 'async'; pre.src = x; } }); }   // the next ones read ahead
     tidy();
   };
-  const marks = () => { keysEl.paint(); strip.mark(i, true); };
-  /** The pencil on the big photo: a reject stays crossed out; a tick is drawn as a photo is picked, and goes with it.
-   * @param {boolean} [drawn] put on now */
-  const pen = (drawn = false) => { const p = rec(), f = p?.flag === 'reject' ? 'cross' : p?.flag === 'pick' && drawn ? 'tick' : ''; over.replaceChildren(...(p && f ? [pencil(f, p.id, drawn)] : [])); };
+  const marks = () => { keysEl.paint(); strip.mark(i); };
   /** What is used less while culling: the colour labels, going on after a mark, 100 %, Info. */
   const more = () => {
     const now = () => rec()?.label || 'none';
@@ -81,8 +77,8 @@ export function cull(at) {
   const set = (patch) => {
     const id = ids[i];
     store.update(id, patch).catch(() => {});   // (the grid hears it: one tile)
-    navigator.vibrate?.(8); marks(); img.classList.toggle('reject', rec()?.flag === 'reject'); if (patch.flag) pen(true);
-    if (advance && i < ids.length - 1) setTimeout(() => { if (ids[i] === id) step(1); }, patch.flag && patch.flag !== 'none' ? 300 : 160);   // (a flag: once the pencil has drawn it)
+    navigator.vibrate?.(8); marks(); img.classList.toggle('reject', rec()?.flag === 'reject');
+    if (advance && i < ids.length - 1) setTimeout(() => { if (ids[i] === id) step(1); }, 160);
   };
   /** @param {number} d */
   const step = (d) => { const n = Math.max(0, Math.min(ids.length - 1, i + d)); if (n === i) { stage.classList.add('edge'); setTimeout(() => stage.classList.remove('edge'), 200); return; } i = n; show(); };

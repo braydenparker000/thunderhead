@@ -4,9 +4,9 @@
 // Styles (the owner's own and those brought in from Lightroom presets: a tap puts the usual groups on, "Apply part…"
 // asks which groups, "Save as style" keeps this edit), LUTs (.cube tables, with their amount), Fuji recipes, and Import.
 // A search field and a favourites filter (a star on a tile, kept on this phone) narrow every list.
+import { icon } from '../controls/icons.js';
 import { h } from '../controls/h.js';
 import { segmented } from '../controls/basic.js';
-import { icon } from '../controls/icons.js';
 import { slider } from '../controls/slider.js';
 import { registerTool } from '../editor/sheet.js';
 import * as deps from '../editor/deps.js';
@@ -104,7 +104,7 @@ function wornLine(r, left) {
 }
 
 registerTool('looks', {
-  title: 'Looks', icon: 'film-strip',
+  title: 'Looks', icon: 'cassette',
   sections: [
     filterSection,
     tileSection('profiles', 'Profiles', (el, s) => {
@@ -182,7 +182,7 @@ registerTool('looks', {
   // either, what a look is and the key that brings one in
   peek: (el) => {
     const s = strip({ label: 'Looks', onScroll: (on) => deps.tilesScrolling(on) });
-    const none = h('div', { class: 't2-none' }, icon('cassette', 52), h('p', {}, h('b', {}, 'No looks yet'), 'Import a preset or a .cube LUT, or save an edit as your own style.'), importKey());
+    const none = h('div', { class: 't2-none' }, icon('cassette', 44), h('p', {}, h('b', {}, 'No looks yet'), 'Import a preset or a .cube LUT, or save an edit as your own style.'), importKey());
     el.append(s.el, none);
     /** @returns {import('../looks/strip.js').Tile[]} */
     const profiles = () => { const on = deps.engine.look(); return deps.engine.looks().map((l) => ({ id: l.id, tileKey: `look:${l.id}`, name: l.label, on: l.id === on, src: () => deps.engine.tile(`look:${l.id}`, { ...deps.engine.state(), profile: l.id }, 168, { amount: 1 }) || deps.engine.jpeg(), pick: () => { deps.engine.pickLook(l.id); draw(); } })); };

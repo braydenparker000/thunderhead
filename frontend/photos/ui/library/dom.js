@@ -26,7 +26,7 @@ export function h(sel, attrs = null, ...kids) {
 }
 
 /** An icon of Photos' own family (ui/controls/glyphs.js). @param {string} name @param {number} [size] */
-export const icon = (name, size = 22) => glyph(name, size, 'ic');
+export const icon = (name, size = 24) => glyph(name, size, 'ic');
 export { starRow };
 
 /** The Library's overlay layer (set by screen.js; sheets, confirms and snackbars go in it). */
@@ -68,7 +68,7 @@ export function confirm(o) {
     let said = false;
     const say = (/** @type {boolean} */ yes) => { said = true; s.close(); res(yes); };
     const keep = h('button.lib-btn', { onclick: () => say(false), autofocus: true }, o.safe || 'Keep');
-    const s = sheet({ title: o.title, label: o.title, body: h('p.lib-confirm-text', null, o.text), foot: h('div.cut', null, keep, h(`button.lib-btn${o.danger ? '.danger' : '.primary'}`, { onclick: () => say(true) }, o.ok)), onClose: () => { if (!said) res(false); } });
+    const s = sheet({ title: o.title, label: o.title, body: h('p.lib-confirm-text', null, o.text), foot: h('div.lib-row-end', null, keep, h(`button.lib-btn${o.danger ? '.danger' : '.primary'}`, { onclick: () => say(true) }, o.ok)), onClose: () => { if (!said) res(false); } });
     s.el.classList.add('confirm');
   });
 }

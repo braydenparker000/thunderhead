@@ -93,16 +93,16 @@ function put(id, bm, px, ver) {
   kept.set(id, { bm, px, bytes, ver }); used += bytes;
   for (const [k, v] of kept) { if (used <= BUDGET || k === id) break; kept.delete(k); used -= v.bytes; retire(v.bm); }
 }
-/** Draws a picture into a tile's canvas, cropped to fill it (square in the grid, 3:2 in the filmstrip). Returns false if the bitmap was
+/** Draws a picture into a tile's canvas, cropped to fill it (the tile is square). Returns false if the bitmap was
  * closed/detached before drawing (so the caller does not cache a blank tile). @param {HTMLCanvasElement} c @param {ImageBitmap} bm */
 export function paint(c, bm) {
   const g = c.getContext('2d');
   if (!g || !bm || closed.has(bm) || !bm.width || !bm.height) return false;
   if (!pin(bm)) return false;
   try {
-    const k = Math.min(bm.width / c.width, bm.height / c.height), w = c.width * k, hh = c.height * k;
+    const s = Math.min(bm.width, bm.height), sx = (bm.width - s) / 2, sy = (bm.height - s) / 2;
     g.imageSmoothingQuality = 'high';
-    g.drawImage(bm, (bm.width - w) / 2, (bm.height - hh) / 2, w, hh, 0, 0, c.width, c.height);
+    g.drawImage(bm, sx, sy, s, s, 0, 0, c.width, c.height);
     return true;
   } catch {
     return false;

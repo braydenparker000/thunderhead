@@ -49,7 +49,7 @@ const inFrame = (/** @type {number} */ x, /** @type {number} */ y) => x > 5.5 &&
 
 /** Each control's drawing: [fill, path]. `c` is the part it moves (bright), `l` the rest. @type {Record<string, [string, string][]>} */
 const DRAWN = {
-  'light.exposure': [['c', ALL]],
+  'light.exposure': [['c', round(5) + Array.from({ length: 8 }, (_, k) => round(1.3, 14 + 9.1 * Math.sin((k * Math.PI) / 4), 14 - 9.1 * Math.cos((k * Math.PI) / 4))).join('')]],
   'light.brightness': [
     ['l', ALL],
     ['c', round(5.5)],
@@ -166,8 +166,8 @@ export function toneDisc(path) {
     arc = document.createElementNS(SVG, 'path');
   for (const [k, v] of Object.entries({
     viewBox: '0 0 28 28',
-    width: '34',
-    height: '34',
+    width: '24',
+    height: '24',
     'aria-hidden': 'true',
     class: 'td',
   }))

@@ -2,8 +2,8 @@
 // The tool sheet (docs/design/EDITOR-ARCHITECTURE.md §4.1, §4.2): under the photo, the tools. Five modes stand in a fixed
 // row at the foot of the screen (Edit, Crop, Mask, Heal, Looks), where a thumb rests and where they never move; Edit's
 // own five tabs (Light, Color, Detail, Effects, Lens) and Auto stand over its controls; between the two rows, the tab's
-// sections. Portrait: three heights, peek (the tab's most-used controls as a row of discs and the active one's scale), half
-// and full, dragged by the hump and remembered per tab; the photo gives way above it, never under it. Landscape and
+// sections. Portrait: three heights, peek (the tab's most-used controls as a row of chips and the active slider), half
+// and full, dragged by the grabber and remembered per tab; the photo gives way above it, never under it. Landscape and
 // wide screens: a panel docked right with the same sections and no heights (§4.5), its modes along the top.
 // A section collapses and expands from its header, which carries its edited dot (and count), its reset and its
 // before/after eye (press and hold). Tabs change by a tap only: nothing here listens for a sideways swipe.
@@ -12,15 +12,6 @@
 // WP8's: crop, layers, retouch). This module only lays them out.
 import { h } from '../controls/h.js';
 import { icon } from '../controls/icons.js';
-
-const SVG = 'http://www.w3.org/2000/svg';
-/** The hump of a camera's top plate, with the milled edge a thumb finds: what the sheet is dragged by. */
-function hump() {
-  const s = document.createElementNS(SVG, 'svg');
-  for (const [k, v] of Object.entries({ viewBox: '0 0 132 16', width: '132', height: '16', class: 't2-hump', 'aria-hidden': 'true' })) s.setAttribute(k, v);
-  for (const [cls, d] of [['t2-hump-plate', 'M0 14C16 14 20 0 38 0H94C112 0 116 14 132 14V16H0z'], ['t2-hump-knurl', 'M58 6.5v4M62 5v7M66 4v9M70 5v7M74 6.5v4']]) { const p = document.createElementNS(SVG, 'path'); p.setAttribute('class', cls); p.setAttribute('d', d); s.append(p); }
-  return s;
-}
 
 /** A part of a tab. `render(el)` fills its body once, the first time it is opened; `edited()` counts the changed controls
  * in it (0: no dot); `reset()` puts them back; `beforeAfter(on)` shows the photo without them while held. Optional:
@@ -74,7 +65,7 @@ const keep = (/** @type {string} */ k, /** @type {any} */ v) => { try { localSto
  * @param {HTMLElement} host @param {{ start?: Height, onHeight?: (h: Height, px: number) => void, onTab?: (tab: string) => void,
  *   docked?: () => boolean, tabsEl: HTMLElement, subsEl?: HTMLElement }} o */
 export function createSheet(host, o) {
-  const grab = h('div', { class: 't2-grab', role: 'separator', 'aria-orientation': 'horizontal', 'aria-label': 'Sheet height', tabindex: '0' }, hump());
+  const grab = h('div', { class: 't2-grab', role: 'separator', 'aria-orientation': 'horizontal', 'aria-label': 'Sheet height', tabindex: '0' }, h('span', { class: 't2-grab-bar' }));
   const body = h('div', { class: 't2-sheet-body' });
   const peekEl = h('div', { class: 't2-peek' });
   host.append(grab, o.tabsEl, ...(o.subsEl ? [o.subsEl] : []), peekEl, body);   // (the modes stand last on a phone by CSS order: the keyboard meets them first either way)
@@ -82,9 +73,9 @@ export function createSheet(host, o) {
   const panes = new Map();
   let tab = '', height = /** @type {Height} */ ('peek'), unpeek = /** @type {(() => void) | void} */ (undefined);
 
-  /** The px of a height on this screen (§4.1: peek 214 over the modes' row, half 40 %, full 88 % of the screen; half was 46 %
+  /** The px of a height on this screen (§4.1: peek 188 over the modes' row, half 40 %, full 88 % of the screen; half was 46 %
    * until the rows went from 56 to 48 px: the same rows show and the photo has 50 px more on a 832 px screen). @param {Height} hh */
-  const px = (hh) => { const H = host.parentElement?.clientHeight || innerHeight; return hh === 'peek' ? 214 + 64 : hh === 'half' ? Math.round(H * 0.40) + 56 : Math.round(H * 0.88); };
+  const px = (hh) => { const H = host.parentElement?.clientHeight || innerHeight; return hh === 'peek' ? 176 + 68 : hh === 'half' ? Math.round(H * 0.40) + 56 : Math.round(H * 0.88); };
   function setHeight(/** @type {Height} */ hh, remember = true) {
     height = hh;
     host.dataset.height = hh;

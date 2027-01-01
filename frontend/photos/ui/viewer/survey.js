@@ -11,7 +11,6 @@
 import * as deps from './deps.js';
 import { h, icon } from '../shell/dom.js';
 import { starRow } from '../controls/glyphs.js';
-import { pencil } from '../library/pencil.js';
 import { markKeys } from '../library/marks.js';
 import { play, reduced } from '../motion/motion.js';
 
@@ -56,7 +55,7 @@ function show(list) {
 function build() {
   const done = h('button', { type: 'button', class: 'vw-sv-done' }, 'Done');
   done.addEventListener('click', leave);
-  const bar = h('header', { class: 'vw-sv-bar' }, h('div', { class: 'vw-sv-title' }), h('span', { class: 'vw-sv-hint' }, 'Pinch or drag any photo: all follow'), done);
+  const bar = h('header', { class: 'vw-sv-bar' }, h('div', { class: 'vw-sv-title' }), h('span', { class: 'vw-sv-hint' }, 'All zoom together'), done);
   const grid = h('div', { class: 'vw-sv-grid', role: 'listbox', 'aria-label': 'Photos in the survey', tabindex: '0' });
   // the foot: the cull view's own marks (stars over Reject and Pick), for the pane chosen
   keys5 = markKeys({ get: () => /** @type {any} */ (deps.record(ids[chosen])), set: mark });
@@ -94,8 +93,7 @@ function marks() {
     const p = panes.get(id), rec = deps.record(id); if (!p) return;
     p.el.setAttribute('aria-selected', String(i === chosen)); p.el.classList.toggle('reject', rec?.flag === 'reject');
     const name = /** @type {HTMLElement} */ (p.el.querySelector('.vw-sv-name'));
-    if (p.el.dataset.flag !== (rec?.flag || 'none')) { p.el.dataset.flag = rec?.flag || 'none'; p.el.querySelector('.pen')?.remove(); if (rec?.flag === 'pick' || rec?.flag === 'reject') p.el.append(pencil(rec.flag === 'pick' ? 'tick' : 'cross', id)); }
-    name.replaceChildren(.../** @type {Node[]} */ ([h('span', {}, (rec?.name || id).replace(/\.(raf|jpe?g)$/i, '')), h('span', { class: 'vw-sv-stars' }, rec?.rating ? starRow(rec.rating, 13) : ''), rec?.label && rec.label !== 'none' ? h('i', { class: 'vw-sv-dot', style: `background:${INK[/** @type {keyof typeof INK} */ (rec.label)]}` }) : null].filter(Boolean)));
+    name.replaceChildren(.../** @type {Node[]} */ ([h('span', {}, (rec?.name || id).replace(/\.(raf|jpe?g)$/i, '')), h('span', { class: 'vw-sv-stars' }, rec?.rating ? starRow(rec.rating, 13) : ''), rec?.flag === 'pick' ? /** @type {Node} */ (icon('pick', 15)) : rec?.flag === 'reject' ? /** @type {Node} */ (icon('reject', 15)) : null, rec?.label && rec.label !== 'none' ? h('i', { class: 'vw-sv-dot', style: `background:${INK[/** @type {keyof typeof INK} */ (rec.label)]}` }) : null].filter(Boolean)));
   });
   keys5?.paint();
   const rec = deps.record(ids[chosen]), labels = /** @type {HTMLElement} */ (el.querySelector('.vw-sv-labels'));

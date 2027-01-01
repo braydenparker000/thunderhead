@@ -20,19 +20,18 @@ function shaped(c, aspect, portrait) {
   return { ...c, aspect, portrait, rect: r ? shares(fit(r, bw, bh), bw, bh) : c.rect };
 }
 const sizeText = () => { const c = geo(), [uw, uh] = deps.engine.uncropped(), [w, hh] = outSize(c, uw, uh, deps.engine.cell()); return `${w.toLocaleString('en-US')} × ${hh.toLocaleString('en-US')} px · ${((w * hh) / 1e6).toFixed(1)} MP`; };
-const key = (/** @type {string} */ words, /** @type {boolean} */ on, /** @type {() => void} */ run, /** @type {string} */ ic = '', /** @type {string} */ label = '') => h('button', { type: 'button', class: `ly-chip${on ? ' on' : ''}`, 'aria-pressed': String(on), 'aria-label': label || null, onclick: run }, ic ? icon(ic, 22) : null, words);
+const key = (/** @type {string} */ words, /** @type {boolean} */ on, /** @type {() => void} */ run, /** @type {string} */ ic = '', /** @type {string} */ label = '') => h('button', { type: 'button', class: `ly-chip${on ? ' on' : ''}`, 'aria-pressed': String(on), 'aria-label': label || null, onclick: run }, ic ? icon(ic, 20) : null, words);
 /** A key with its word under its icon. @param {string} words @param {string} ic @param {string} label @param {() => void} run */
-const act = (words, ic, label, run) => h('button', { type: 'button', class: 'ly-act', 'aria-label': label, 'aria-pressed': null, onclick: run }, icon(ic, 26), h('span', {}, words));
-/** A shape as a frame in its own proportion over its name. @param {string} a @param {() => void} run */
+const act = (words, ic, label, run) => h('button', { type: 'button', class: 'ly-act', 'aria-label': label, 'aria-pressed': null, onclick: run }, icon(ic, 25), h('span', {}, words));
+/** A shape's key: a small frame in its own proportion, and its name. @param {string} a @param {() => void} run */
 function shapeKey(a, run) {
-  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
-  for (const [k, v] of Object.entries({ viewBox: '0 0 34 34', width: '34', height: '34', 'aria-hidden': 'true', class: 'ly-shape-i' })) svg.setAttribute(k, v);
-  if (a === 'Free') p.setAttribute('class', 'free');
-  svg.append(p);
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'rect');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 22 22', width: '22', height: '22', 'aria-hidden': 'true', class: `ly-shape${a === 'Free' ? ' free' : ''}` })) svg.setAttribute(k, v);
+  svg.append(p); p.setAttribute('rx', '2.4');
   let was = 0;
-  return { el: h('button', { type: 'button', class: 'ly-chip ly-shape', 'aria-pressed': 'false', onclick: run }, svg, h('span', {}, a)),
+  return { el: h('button', { type: 'button', class: 'ly-chip', 'aria-pressed': 'false', onclick: run }, svg, a),
     /** @param {number} r its width over its height */
-    shape(r) { if (r === was) return; was = r; const w = r >= 1 ? 27 : 27 * r, hh = r >= 1 ? 27 / r : 27, x = (34 - w) / 2, y = (34 - hh) / 2; p.setAttribute('d', a === 'Free' ? 'M5 11V6h5M24 6h5v5M29 23v5h-5M10 28H5v-5' : `M${x.toFixed(2)} ${y.toFixed(2)}h${w.toFixed(2)}v${hh.toFixed(2)}h${(-w).toFixed(2)}z`); } };
+    shape(r) { if (r === was) return; was = r; const w = r >= 1 ? 18 : 18 * r, hh = r >= 1 ? 18 / r : 18; for (const [k, v] of Object.entries({ x: (22 - w) / 2, y: (22 - hh) / 2, width: w, height: hh })) p.setAttribute(k, v.toFixed(2)); } };
 }
 const setOn = (/** @type {HTMLElement} */ b, /** @type {boolean} */ on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); };
 
@@ -45,7 +44,7 @@ const aspect = {
   id: 'aspect', title: 'Shape', bare: true,
   render(el) {
     const shapes = PRESETS.map((a) => /** @type {const} */ ([a, shapeKey(a, () => setGeo(shaped(geo(), a, a === 'Original' ? !!geo().portrait : false), a))]));
-    el.replaceChildren(h('div', { class: 'ly-chips line ly-shapes', role: 'group', 'aria-label': 'Shape' }, ...shapes.map(([, k]) => k.el)));
+    el.replaceChildren(h('div', { class: 'ly-chips line', role: 'group', 'aria-label': 'Shape' }, ...shapes.map(([, k]) => k.el)));
     const sync = () => {
       const c = geo(), now = c.aspect || 'Original', [uw, uh] = deps.engine.uncropped(), [bw, bh] = boxOf(c, uw, uh);
       for (const [a, k] of shapes) { setOn(k.el, now === a); k.shape((a !== 'Free' && ratioOf(a, a === now || a === 'Original' ? !!c.portrait : false, bw, bh)) || 1); }
@@ -99,17 +98,13 @@ const frame = {
   edited: () => 0, reset: () => {}, beforeAfter: () => {},
 };
 
-/** The straighten ruler: ticks every degree (long every 5°), the angle at the needle; a drag moves it by the finger's
+/** The straighten ruler: ticks every degree (long every 5°), the angle under the red mark; a drag moves it by the finger's
  * travel (0.1° a px; held still first, 0.01°), two taps reset, arrows step a tenth. */
 function ruler() {
   const c = geo(), track = h('div', { class: 'ly-ruler-ticks' }), el = h('div', { class: 'ly-ruler', role: 'slider', tabindex: '0', 'aria-label': 'Straighten', 'aria-valuemin': '-45', 'aria-valuemax': '45', 'aria-valuenow': String(c.angle), 'aria-valuetext': `${c.angle.toFixed(2)}°` },
-    h('div', { class: 'ly-ruler-lens' }, track), h('span', { class: 'ly-ruler-mark', 'aria-hidden': 'true' }));
+    track, h('span', { class: 'ly-ruler-mark', 'aria-hidden': 'true' }));
   for (let d = -45; d <= 45; d++) track.append(h('span', { class: `ly-tick${d % 5 ? '' : ' long'}${d === 0 ? ' zero' : ''}` }, d % 5 ? '' : h('span', { class: 'ly-tick-l' }, `${d}`)));
-  const ticks = [...track.children];
-  let told = NaN;
-  /** The lines between level and the mark turn red: how far it has been turned. @param {number} a */
-  const redden = (a) => { const k = Math.trunc(a) + (a ? Math.sign(a) * 0.5 : 0); if (k === told) return; told = k; ticks.forEach((t, i) => t.classList.toggle('in', !!k && (i - 45) * (i - 45 - k) <= 0)); };
-  const place = (/** @type {number} */ a) => { redden(a); track.style.transform = `translateX(${-(a + 45) * 12}px)`; el.setAttribute('aria-valuenow', String(a)); el.setAttribute('aria-valuetext', `${a.toFixed(2)}°`); };
+  const place = (/** @type {number} */ a) => { track.style.transform = `translateX(${-(a + 45) * 12}px)`; el.setAttribute('aria-valuenow', String(a)); el.setAttribute('aria-valuetext', `${a.toFixed(2)}°`); };
   place(c.angle);
   let g = /** @type {any} */ (null), last = 0;
   el.addEventListener('pointerdown', (e) => { g = { id: e.pointerId, x: e.clientX, a: geo().angle, fine: false, moved: false, gest: `angle:${Date.now()}`, t: setTimeout(() => { if (g && !g.moved) { g.fine = true; el.classList.add('fine'); } }, 350) }; el.setPointerCapture?.(e.pointerId); });

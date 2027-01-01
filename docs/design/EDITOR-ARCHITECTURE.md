@@ -937,9 +937,9 @@ would break when the folder moves); the editor's own paths come from one constan
 |---|---|---|
 | Top bar | 52 | back · title (name + shot line) · undo · redo · before/after · histogram · ⋯ · **Export** (primary, red) |
 | Photo | the rest above the sheet | the viewer; overlays (histogram, badges, grid, crop frame, mask overlay) |
-| Tab row | 64 | five tools, icon over a 12 px label: **Edit · Crop · Mask · Heal · Looks** (2027-01-01; nine small tabs before) |
-| Edit's row | 46 | while Edit is in hand: Light · Color · Detail · Effects · Lens, and **Auto** at its end |
-| Sheet | peek 278 with the tab row / half 46 % of screen / full 88 % | the tab's sections; photo shrinks to fit above it (never under it) |
+| Tab row | 60 | five tools, icon over a 12 px label: **Edit · Crop · Mask · Heal · Looks** (2027-01-01; nine small tabs before) |
+| Edit's row | 44 | while Edit is in hand: Light · Color · Detail · Effects · Lens, and **Auto** at its end |
+| Sheet | peek 244 with the tab row / half 46 % of screen / full 88 % | the tab's sections; photo shrinks to fit above it (never under it) |
 
 At < 400 px width the histogram toggle moves into ⋯. The tab row is part of the sheet (it rises with it).
 
@@ -1028,8 +1028,8 @@ only. Library: grid left, an info/filter column right (≥ 1024).
 - **Import:** Choose files (RAF, JPEG, `.zip` packs go to Looks), from a card (same picker); progress and
   "Recovered" photos as now; on import: apply Settings › Defaults › Style on import.
 - **Culling** (`cull.js`): the photos the grid shows, one at a time; under the photo a filmstrip of the run (a tap goes
-  there, `filmstrip.js`), five stars (the same star again takes them off) and two keys, the halves of the screen's foot,
-  **Reject** and **Pick** (`marks.js`; again takes the flag off; `pencil.js` draws the mark on the photo). It goes on to the next photo after a mark; that switch, the color labels, 100 %
+  there, `filmstrip.js`), five stars (the same star again takes them off) and two wide keys, **Reject** and **Pick**
+  (`marks.js`; again takes the flag off). It goes on to the next photo after a mark; that switch, the color labels, 100 %
   and Info are in ⋯. **Edit** opens the editor. On its side the marks stand beside the photo.
 
 ### 4.7 Compare (a mode of the editor)
@@ -1110,9 +1110,8 @@ attributes move to classes using editor tokens.
 
 ### 4.13 Visual language
 
-Restyled 2027-01-01 (EDITOR.md, "The darkroom and the lens"): a flat dark plate, sentence case, 12 px and up, red `#ef2b33`
-only as a mark (red text `#ff6468`), paper for the one thing to do, icons of Photos' own (`ui/controls/glyphs.js`), motion
-tokens from `ui/tokens.css`. Wave 0
+Restyled 2027-01-01 (EDITOR.md, "Since 2027-01-01" and "Photos' own drawings"): a flat dark plate and keys, sentence case, 12 px and up, glass over the
+photo, one accent, Fuji red `#e8202a` / red text `#ff6468`, icons of Photos' own (`ui/controls/glyphs.js`), motion tokens from `ui/tokens.css`. Wave 0
 writes EDITOR.md's `--ed-*` tokens into `frontend/photos/ui/tokens.css` (editor-local, so they move with it)
 and sets the type in **Satoshi**, Photos' own face (the owner, 2026-12-02: "bold and modern"), fetched at build with
 `scripts/fonts.mjs` beside Switzer, which stays the shell's (`ui/shell/shell.css` declares it); the earlier Inter files are gone.

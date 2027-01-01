@@ -4,7 +4,6 @@
 // name, recipe and size, and its state: waiting, being made, saved, or why it failed), Pause and Cancel; then where
 // the files went, the ones that failed and why, Share (where the phone takes files), Save again (Downloads or a
 // folder), Export again and Done. Drawn from runner.js's state on each change.
-import { pencil } from '../library/pencil.js';
 import { h, icon } from '../shell/dom.js';
 import * as deps from './deps.js';
 import * as runner from './runner.js';
@@ -23,7 +22,7 @@ export function runView(body, foot, bar, o) {
       h('div', { class: 'xp-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct), 'aria-label': 'Export progress' }, h('span', { class: 'xp-bar-in' })),
       deps.setting('export.keepScreenOn') ? h('p', { class: 'xp-sub' }, 'The screen stays on. You can leave this screen; the export carries on.') : h('p', { class: 'xp-sub' }, 'Keep the screen on: a phone that sleeps can stop the export.'))
     : h('div', { class: `xp-big done${bad.length && !saved.length ? ' bad' : ''}` },
-      h('div', { class: 'xp-big-ic' }, saved.length ? pencil('tick', saved[0].job.file, true) : icon('warning-circle', 44)),
+      h('div', { class: 'xp-big-ic' }, icon(saved.length ? 'check' : 'warning-circle', 28)),
       h('div', { class: 'xp-big-n' }, h('b', {}, String(saved.length)), h('span', {}, ` ${saved.length === 1 ? 'file' : 'files'} saved`)),
       h('div', { class: 'xp-big-l' }, [where.length ? `to ${where.join(', ')}` : '', R.ms ? `in ${secs(R.ms)}` : '', R.status === 'cancelled' ? 'cancelled' : ''].filter(Boolean).join(' · ')));
   body.replaceChildren(head,
@@ -32,9 +31,9 @@ export function runView(body, foot, bar, o) {
   // the bar's width: a custom property set through the CSSOM (the page's CSP allows no style attribute)
   /** @type {HTMLElement | null} */ (body.querySelector('.xp-bar-in'))?.style.setProperty('--p', String(f.frac));
   if (live) {
-    foot.replaceChildren(h('div', { class: 'cut' },
+    foot.replaceChildren(
       R.status === 'paused' ? h('button', { type: 'button', class: 'xp-go', onclick: () => resume() }, icon('play', 18), 'Resume') : h('button', { type: 'button', class: 'xp-btn wide', onclick: runner.pause }, icon('pause', 18), 'Pause'),
-      h('button', { type: 'button', class: 'xp-btn wide danger', onclick: runner.cancel }, icon('x', 18), 'Cancel')));
+      h('button', { type: 'button', class: 'xp-btn wide danger', onclick: runner.cancel }, icon('x', 18), 'Cancel'));
     return;
   }
   const made = saved.filter((r) => r.made).map((r) => /** @type {import('./deps.js').Made} */ (r.made)), files = deps.shareable(made);
@@ -44,7 +43,7 @@ export function runView(body, foot, bar, o) {
       files ? h('button', { type: 'button', class: 'xp-btn wide', onclick: () => navigator.share({ files }).catch(() => {}) }, icon('export', 18), 'Share') : null,
       made.length ? h('button', { type: 'button', class: 'xp-btn wide', onclick: async () => say(await runner.saveAgain({ kind: 'downloads' })) }, icon('download-simple', 18), 'Download') : null,
       made.length && o.folderOk ? h('button', { type: 'button', class: 'xp-btn wide', onclick: () => toFolder(say) }, icon('arrow-up', 18), 'To folder') : null),
-    h('div', { class: 'cut' },
+    h('div', { class: 'xp-foot-row' },
       h('button', { type: 'button', class: 'xp-btn wide', onclick: o.again }, icon('arrow-clockwise', 18), 'Export again'),
       h('button', { type: 'button', class: 'xp-go', onclick: o.done }, 'Done')));
 }

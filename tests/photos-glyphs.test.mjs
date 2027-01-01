@@ -1,4 +1,4 @@
-// Photos' own drawings (ui/controls/glyphs.js, ui/controls/tone.js, ui/layers/scene.js, ui/library/pencil.js): a name
+// Photos' own drawings (ui/controls/glyphs.js, ui/controls/tone.js, ui/layers/scene.js): a name
 // nobody drew shows nothing, so every name the screens ask for must be there; each part must say how it is painted.
 //   node --test tests/photos-glyphs.test.mjs
 import assert from 'node:assert/strict';

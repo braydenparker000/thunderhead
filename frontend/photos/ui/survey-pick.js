@@ -6,7 +6,6 @@
 import * as store from '../app/store.js';
 import * as deps from './library/deps.js';
 import { h, icon, sheet, snack, layer, sheetOpen, starRow } from './library/dom.js';
-import { pencil } from './library/pencil.js';
 import * as thumbs from './library/thumbs.js';
 import { markKeys } from './library/marks.js';
 
@@ -57,7 +56,7 @@ export function showSurvey(ids) {
       const p = store.photos().find((x) => x.id === id), img = /** @type {HTMLImageElement} */ (h('img', { alt: p?.name || '', decoding: 'async' }));
       store.jpegUrl(id).then((u) => { if (u) img.src = u; });
       return h(`div.lib-pane${k === cur ? '.on' : ''}${p?.flag === 'reject' ? '.reject' : ''}`, { onclick: () => { cur = k; draw(); } }, img,
-        h('span.lib-pane-marks', null, p?.rating ? starRow(p.rating, 15) : null), p?.flag === 'pick' ? pencil('tick', id) : p?.flag === 'reject' ? pencil('cross', id) : null,
+        h('span.lib-pane-marks', null, p?.rating ? starRow(p.rating, 15) : null, p?.flag === 'pick' ? icon('pick', 18) : p?.flag === 'reject' ? icon('reject', 18) : null),
         h('button.lib-icon-btn.lib-pane-x', { 'aria-label': `Take ${p?.name || 'it'} out`, onclick: (/** @type {Event} */ e) => { e.stopPropagation(); list.splice(k, 1); if (list.length < MIN) { close(); return; } cur = Math.min(cur, list.length - 1); draw(); } }, icon('x', 18)));
     }));
     const p = rec();

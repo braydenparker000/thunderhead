@@ -48,7 +48,7 @@ rating, flag, label, edited, camera and more; a filter can be saved as a smart c
 hand. Long-press a tile to select; then rate, flag, label, add to an album, copy and paste settings, apply a style,
 export, compare, stack or delete. Deleted photos stay for 7 days (Settings › Storage › Keep deleted photos for, 1 to 30) and can be brought back from Storage. Import takes
 RAFs and JPEGs from the phone's files or a card, shows what it found first, and leaves out photos already here.
-Cull steps through the shown photos big: a filmstrip to jump along, five stars to tap, and Reject and Pick across the foot of the screen (a reject is crossed out in red pencil, a pick ticked);
+Cull steps through the shown photos big: a filmstrip to jump along, five stars to tap, and wide Reject and Pick keys;
 colour labels, Go on by itself and Info are behind its ⋯. Storage shows what Photos takes on the phone and
 whether Chrome has promised to keep it. The Home arrow at the top left goes back to Thunderhead.
 

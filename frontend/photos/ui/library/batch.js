@@ -9,7 +9,6 @@ import * as store from '../../app/store.js';
 import * as deps from './deps.js';
 import * as cols from './collections.js';
 import { h, icon, sheet, confirm, snack, count, starRow } from './dom.js';
-import { pencil } from './pencil.js';
 import { LABELS, LABEL_INK } from './model.js';
 import { S, ui, selection, selectMode, selected, redraw } from './screen.js';
 
@@ -42,8 +41,8 @@ function rateSheet() {
     h('button.lib-star', { 'aria-label': n ? `${n} star${n > 1 ? 's' : ''}` : 'No stars', onclick: () => { s.close(); mark({ rating: n }, n ? `${count(S.sel.size, 'photo')} rated ${'★'.repeat(n)}` : 'Stars taken off'); } }, n ? starRow(n, 17) : 'No stars'))) });
 }
 function flagSheet() {
-  const s = sheet({ title: `Flag ${count(S.sel.size, 'photo')}`, body: h('div.lib-list', null, ...(/** @type {const} */ ([['pick', 'Pick', 'tick'], ['reject', 'Reject', 'stop'], ['none', 'No flag', '']])).map(([f, name, g]) =>
-    h('button.lib-row', { onclick: () => { s.close(); mark({ flag: f }, f === 'none' ? 'Flags taken off' : `${count(S.sel.size, 'photo')} ${f === 'pick' ? 'picked' : 'rejected'}`); } }, g ? pencil(g) : h('span.pen'), h('span.lib-row-name', null, name)))) });
+  const s = sheet({ title: `Flag ${count(S.sel.size, 'photo')}`, body: h('div.lib-list', null, ...(/** @type {const} */ ([['pick', 'Pick', 'pick'], ['reject', 'Reject', 'reject'], ['none', 'No flag', 'circle']])).map(([f, name, g]) =>
+    h('button.lib-row', { onclick: () => { s.close(); mark({ flag: f }, f === 'none' ? 'Flags taken off' : `${count(S.sel.size, 'photo')} ${f === 'pick' ? 'picked' : 'rejected'}`); } }, icon(g, 24), h('span.lib-row-name', null, name)))) });
 }
 function labelSheet() {
   const s = sheet({ title: `Label ${count(S.sel.size, 'photo')}`, body: h('div.lib-labels', null, ...[...LABELS, 'none'].map((l) =>
