@@ -7,7 +7,7 @@
 // day roll still waits for a live conversation after an import: imported messages come later by
 // seq with their old times, and the quiet hour is the open daily thread's own.
 import { runInDurableObject } from 'cloudflare:test';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ImportStatus } from '../../../shared/contract/api';
 import { importJob } from '../../src/areas/import/job';
 import { importedId, uuidv7 } from '../../src/lib/ids';
@@ -89,22 +89,34 @@ describe('a killed import resumes', () => {
 
     const b = await exportChats('run-b', 'b');
     expect((await untilDone(p.D, await start('run-b', 'threads'))).state).toBe('done');
-    // The kill goes into the handler itself, since Core's own alarm may run the job first.
-    const real = importJob.step;
+    // The kill goes into the handler itself, since Core's own alarm may run the job first, or beside this test's runner:
+    // then both have loaded the third step, and a kill leaves the cursor as it was, so the other one steps too. So every
+    // step from the third on is killed, and the handler is whole again once no load is still on its way to its step.
+    const { load, step } = importJob;
     let steps = 0;
-    importJob.step = (w, payload, cursor, input) => {
-      const r = real(w, payload, cursor, input);
-      if (++steps === 3) throw new Error('killed');
+    let loading = 0;
+    importJob.load = async (...a) => {
+      loading++;
+      try {
+        return await load(...a);
+      } finally {
+        setTimeout(() => loading--); // (after the step that follows it)
+      }
+    };
+    importJob.step = (...a) => {
+      const r = step(...a);
+      if (++steps >= 3) throw new Error('killed');
       return r;
     };
     let id = '';
     try {
       id = await start('run-b', 'messages');
       for (let i = 0; i < 10 && steps < 3; i++) await runJobsWith(REAL);
+      await vi.waitFor(() => expect(loading).toBe(0));
     } finally {
-      importJob.step = real;
+      Object.assign(importJob, { load, step });
     }
-    expect(steps).toBe(3);
+    expect(steps).toBeGreaterThanOrEqual(3);
     const [job] = await coreSql<{ attempts: number; last_error: string; cursor_json: string; rows_written: number }>(
       'SELECT j.attempts, j.last_error, j.cursor_json, j.rows_written FROM jobs j JOIN imports i ON i.job_id = j.id WHERE i.id = ?',
       id,

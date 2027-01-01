@@ -20,7 +20,8 @@ or a changed scan, named in the church's credits. The rest of the shell is Class
 - The gold button at the foot is the whole app: a tap brings home over the church, which goes dark and still; the button is
   then at the top, and it, or Back, leads into the church again. Held, it is the ring of apps; a swipe from it is the Briefing
   (right) or the menu (left), as on any empty spot of home ([GESTURES](GESTURES.md)). A red seal on it: something waits at home.
-- A conversation opened from the menu, and Now, are read at home. A Settings page or an app lies over the church; nothing is
+- Whatever sends one home (a conversation or a hit in the menu, Now, the Briefing's "Waiting on you", something shared from
+  another app) brings home over the church. A Settings page or an app lies over the church; nothing is
   drawn under any of them.
 - The small line at the top left tells how the phone draws; a tap opens it: a test of about a minute that the phone runs on
   itself (its table can be copied; it sends nothing), and the credits.

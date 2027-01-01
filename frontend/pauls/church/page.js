@@ -13,5 +13,17 @@
     const blob = await lent.file(String(path));
     return blob ? new Response(blob) : new Response(null, { status: 404 });
   };
-  window.TOLD = lent.told;
+  let up = false;
+  window.TOLD = (kind, what) => {
+    if (kind === 'ready') up = true;
+    lent.told(kind, what);
+  };
+  // the church's script did not come, or broke before the church stood: home must hear of it
+  window.addEventListener(
+    'error',
+    (e) => {
+      if (!up && (e.target?.tagName === 'SCRIPT' || e.error)) lent.told('failed', e.error ?? new Error('its script did not come'));
+    },
+    true,
+  );
 })();

@@ -122,7 +122,9 @@ async function start() {
       !inside() ||
       $('#brief')?.inert === false ||
       $('#side')?.inert === false ||
-      Boolean(document.querySelector('#app > .spage, .th-app-shell:not(.parked)'));
+      Boolean(document.querySelector('#app > .spage')) ||
+      // (an app put away is marked on <body> first, and as `parked` only when it has sunk: island.js)
+      (!document.body.dataset.island && Boolean(document.querySelector('.th-app-shell:not(.parked)')));
     church()?.HUSH?.(over);
     // and its small line does not stand under home's date
     church()?.document.documentElement.toggleAttribute('data-under', over);
@@ -145,12 +147,11 @@ async function start() {
     press();
   });
 
-  // A conversation opened from the menu is read at home, and so is today's.
-  const past = new MutationObserver(() => {
-    if (home.classList.contains('pastview') && inside()) enter(false);
+  // Whatever sends one home (a conversation or a hit in the menu, the Briefing's "Waiting on you", search's "ask instead")
+  // means home itself, over the church. The row Now too, which at home only says that this is the conversation one is in.
+  on(document, 'th:go', (/** @type {CustomEvent} */ e) => {
+    if (e.detail === 'home' && inside()) enter(false);
   });
-  past.observe(home, { attributes: true, attributeFilter: ['class'] });
-  offs.push(() => past.disconnect());
   on(
     document,
     'click',
@@ -161,20 +162,39 @@ async function start() {
         home.classList.contains('pastview')
       )
         return;
-      e.stopPropagation(); // (at home the row only says that this is the conversation one is in)
-      enter(false);
+      e.stopPropagation();
       document.dispatchEvent(new CustomEvent('th:go', { detail: 'home' }));
     },
     true,
   );
-  // Something waits at home: the button says so with a red seal.
+  const past = new MutationObserver(() => {
+    if (home.classList.contains('pastview') && inside()) enter(false);
+  });
+  past.observe(home, { attributes: true, attributeFilter: ['class'] });
+  offs.push(() => past.disconnect());
+  // Something shared from another app waits in home's ask bar (apps/home/boot.js `shared`).
+  const q = /** @type {HTMLTextAreaElement | null} */ ($('#q'));
+  const shared = () => Boolean(q?.value.startsWith('Shared: '));
+  if (q)
+    on(q, 'input', () => {
+      if (shared() && inside()) enter(false);
+    });
+  // Something waits at home: the button says so with a red seal. Home's edge is gold while a security notice or a decision
+  // needs the owner (boot.js `glow`).
+  const edge = $('#edge');
   const waits = () =>
     door.classList.toggle(
       'news',
-      inside() && Boolean($('#decision')?.childElementCount || $('#turns > .card.news:not(.gone)')),
+      inside() &&
+        Boolean(
+          edge?.classList.contains('gold') || $('#decision')?.childElementCount || $('#turns > .card.news:not(.gone)'),
+        ),
     );
   on(document, 'th:decisions', waits);
   on(document, 'th:news', waits);
+  const gold = new MutationObserver(waits);
+  if (edge) gold.observe(edge, { attributes: true, attributeFilter: ['class'] });
+  offs.push(() => gold.disconnect());
 
   /** The church stands. */
   function ready() {
@@ -192,27 +212,36 @@ async function start() {
       .then((u) => u.toast('St Paul’s couldn’t be drawn here, so home is plain for now.'))
       .catch(() => {});
   }
-  /** What is further on comes down ahead of one's steps (on Wi-Fi), a file at a time and never while one walks or looks
-   * about; then an older release's files go. */
+  let fetching = false;
+  /** What is further on comes down ahead of one's steps, a file at a time, never on cellular data and never while one walks
+   * or looks about; then an older release's files go. */
   async function ahead() {
-    if (!roomy()) return;
+    if (fetching) return; // (the church may stand up a second time, when the phone took its picture away)
+    fetching = true;
     try {
       for (const f of FILES) {
-        while (alive() && (document.hidden || !church()?.QUIET?.())) await wait(LULL);
+        while (alive() && (document.hidden || !roomy() || !church()?.QUIET?.())) await wait(LULL);
         if (!alive() || !(await assets.prefetch([named(f)], alive))) return;
       }
       await assets.prune();
-    } catch {} // the next visit carries on
+    } catch {
+      // the next visit carries on
+    } finally {
+      fetching = false;
+    }
   }
 
-  enter(true);
+  enter(!shared());
   waits();
 }
 
 // On while the look is chosen; gone the moment another is.
 const follow = () => {
   if (root.dataset.look === 'pauls') void start();
-  else running?.stop();
+  else {
+    running?.stop();
+    delete root.dataset.pauls; // (chosen and left again before this script was here: ui/theme.js had said `soon`)
+  }
 };
 follow();
 new MutationObserver(follow).observe(root, { attributes: true, attributeFilter: ['data-look'] });

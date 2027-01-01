@@ -46,8 +46,8 @@ try {
 `;
 
 /** A phone that chose the look (light by its own theme), signed in or not, with the release in the store or not.
- * @param {{ path?: string, signed?: boolean, pictures?: boolean, look?: string }} [o] */
-async function phone({ path = '/', signed = true, pictures = true, look = 'pauls' } = {}) {
+ * @param {{ path?: string, signed?: boolean, pictures?: boolean, look?: string, script?: boolean, before?: (c: import('playwright').BrowserContext) => Promise<unknown> }} [o] */
+async function phone({ path = '/', signed = true, pictures = true, look = 'pauls', script = true, before } = {}) {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
   await context.addInitScript((l) => {
     try {
@@ -57,6 +57,7 @@ async function phone({ path = '/', signed = true, pictures = true, look = 'pauls
       localStorage.setItem('th-theme', 'light');
     } catch {}
   }, look);
+  await before?.(context);
   const page = await context.newPage();
   /** @type {string[]} */ const errors = [];
   /** @type {string[]} */ const asked = [];
@@ -64,7 +65,7 @@ async function phone({ path = '/', signed = true, pictures = true, look = 'pauls
   page.on('request', (r) => asked.push(new URL(r.url()).pathname));
   const api = await mockApi(page);
   await context.route((u) => !['127.0.0.1', 'api.th.test'].includes(u.hostname) && u.protocol.startsWith('http'), (r) => r.abort());
-  await context.route('**/pauls/church/main.js', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: CHURCH }));
+  await context.route('**/pauls/church/main.js', (r) => (script ? r.fulfill({ status: 200, contentType: 'text/javascript', body: CHURCH }) : r.fulfill({ status: 404, body: '' })));
   /** @type {{ name: string, auth: string | undefined }[]} */ const files = [];
   if (pictures)
     await page.route(`${API}/v1/look/chapel/**`, (r) => {
@@ -218,6 +219,90 @@ test('without its files home stays as it was, said once', opts, async () => {
   await gone();
   await outlast(page, 300);
   assert.doesNotMatch((await page.textContent('#toast').catch(() => '')) ?? '', /St Paul/);
+  await context.close();
+});
+
+test('an app put away, the church draws again at once, though its page is still sinking', opts, async () => {
+  const { context, page, ready, hushed } = await phone();
+  await ready();
+  await hushed(false);
+  // as the island does it (th/island/island.js): in front; then the capsule is named on <body>, and `parked` comes later
+  await page.evaluate(() => {
+    document.body.append(Object.assign(document.createElement('div'), { className: 'th-app-shell' }));
+    document.dispatchEvent(new CustomEvent('th:app-ready', { detail: {} }));
+  });
+  await hushed(true);
+  await page.evaluate(() => {
+    document.body.dataset.island = 'music';
+  });
+  await hushed(false);
+  await context.close();
+});
+
+test('what sends one home shows home: the Briefing’s "Waiting on you", something shared; what waits there puts a seal on the button', opts, async () => {
+  const { context, page, ready, inside } = await phone();
+  await ready();
+  // a security notice, as home puts it there (apps/home/boot.js `notices`)
+  await page.evaluate(() => {
+    document.querySelector('#convo #turns')?.append(Object.assign(document.createElement('div'), { className: 'card notice' }));
+    document.querySelector('#edge')?.classList.add('gold');
+  });
+  await page.waitForSelector('.pauls-door.news');
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('th:go', { detail: 'home' })));
+  await inside(false);
+  await shows(page, '#home');
+  await page.waitForSelector('.pauls-door:not(.news)');
+  await context.close();
+  const other = await phone({ look: 'classic' });
+  await other.page.evaluate(() => localStorage.setItem('th.s.appearance.look', 'pauls'));
+  await other.page.route(`${base}/share/**`, async (r) => r.fulfill({ response: await r.fetch({ url: `${base}/` }) }));
+  await other.page.goto(`${base}/share/?text=a%20song%20to%20learn`);
+  await other.ready();
+  await other.inside(false);
+  await shows(other.page, '#home');
+  assert.equal(await other.page.inputValue('#q'), 'Shared: a song to learn ');
+  await other.context.close();
+});
+
+test('chosen and left again before its script is there, home is not left blank', opts, async () => {
+  const { context, page } = await phone({ look: 'classic' });
+  await page.route('**/pauls/home.js', async (r) => {
+    await new Promise((ok) => setTimeout(ok, 400));
+    return r.continue();
+  });
+  await page.waitForSelector('html[data-signed-in]');
+  const choose = (/** @type {string} */ v) =>
+    page.evaluate((look) => {
+      document.documentElement.dataset.look = look;
+      document.dispatchEvent(new CustomEvent('th:setting', { detail: { key: 'appearance.look', value: look } }));
+    }, v);
+  await choose('pauls');
+  await page.waitForFunction(() => document.documentElement.dataset.pauls === 'soon');
+  await page.waitForTimeout(60);
+  await choose('classic');
+  await page.waitForFunction(() => !('pauls' in document.documentElement.dataset));
+  await shows(page, '#home');
+  await context.close();
+});
+
+test('on cellular data nothing comes ahead; back on Wi-Fi it goes on', opts, async () => {
+  const { context, page, ready, files } = await phone({
+    before: (c) => c.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: Object.assign(new EventTarget(), { type: 'cellular', saveData: false }), configurable: true })),
+  });
+  await ready();
+  await outlast(page, 2_500);
+  const first = files.length;
+  assert.ok(first < 5, `${first} files`);
+  await page.evaluate(() => Object.assign(/** @type {any} */ (navigator).connection, { type: 'wifi' }));
+  await until(() => files.length > first + 5, { message: 'the rest comes once there is Wi-Fi' });
+  await context.close();
+});
+
+test('the church’s own script missing, home is as it was', opts, async () => {
+  const { context, page } = await phone({ script: false });
+  await page.waitForFunction(() => /St Paul’s couldn’t be drawn here/.test(document.querySelector('#toast')?.textContent ?? ''));
+  await page.waitForFunction(() => !document.documentElement.dataset.pauls && !document.querySelector('.pauls'));
+  await shows(page, '#home');
   await context.close();
 });
 
