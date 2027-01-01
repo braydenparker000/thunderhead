@@ -215,18 +215,25 @@ function make(P, editNow, own) {
     baseT = window.setTimeout(again, BACKDROP_MS);
   };
   // a layer read back (?readback, the CPU): laid in the zoom's space, by its L0 rectangle
+  let laid = /** @type {{ rect: { w: number, h: number }, region: { x: number, y: number, w: number, h: number } } | null} */ (null);
+  /** Lays the last layer read back where the photo is fitted now: also when the window changes under it (the sheet rising or
+   * falling), or it would stand at its old size in the corner until the next layer. */
+  const lay = () => {
+    if (!cvs || !view || !laid) return;
+    const v = view(), [pw] = P.size(editNow(), 0), q = v.f.fw / pw, { rect: r, region: g } = laid;   // (the zoom's sensor pixels against the graph's picture pixels)
+    cvs.style.transform = M.placed(v.f, r.w, r.h, g.x * q, g.y * q, g.w * q, g.h * q);
+  };
   const sink = {
     /** @param {{ words: Uint32Array, rect: { w: number, h: number }, region: { x: number, y: number, w: number, h: number } }} l */
     draw(l) {
       if (!cvs || !view) return;
       cvs.width = l.rect.w; cvs.height = l.rect.h;
       /** @type {CanvasRenderingContext2D} */ (cvs.getContext('2d')).putImageData(new ImageData(/** @type {any} */ (new Uint8ClampedArray(l.words.buffer, l.words.byteOffset, l.words.byteLength)), l.rect.w, l.rect.h), 0, 0);
-      const v = view(), [pw] = P.size(editNow(), 0), q = v.f.fw / pw;   // (the zoom's sensor pixels against the graph's picture pixels)
-      cvs.style.transform = M.placed(v.f, l.rect.w, l.rect.h, l.region.x * q, l.region.y * q, l.region.w * q, l.region.h * q);
+      laid = { rect: l.rect, region: l.region }; lay();
       cvs.hidden = false;
     },
   };
-  const follow = () => { if (!wrap || !view) return; const v = view(); Object.assign(wrap.style, { left: `${v.f.ox}px`, top: `${v.f.oy}px`, width: `${v.f.w}px`, height: `${v.f.h}px`, transform: `translate(${v.tx}px, ${v.ty}px) scale(${v.z})` }); };
+  const follow = () => { if (!wrap || !view) return; const v = view(); Object.assign(wrap.style, { left: `${v.f.ox}px`, top: `${v.f.oy}px`, width: `${v.f.w}px`, height: `${v.f.h}px`, transform: `translate(${v.tx}px, ${v.ty}px) scale(${v.z})` }); lay(); };
   let errBar = /** @type {HTMLElement | null} */ (null), retryT = 0, retried = false;
   const clearErr = () => { clearTimeout(retryT); retryT = 0; retried = false; if (errBar) { errBar.hidden = true; } };
   const showErr = (/** @type {string} */ msg) => {
@@ -318,7 +325,7 @@ function make(P, editNow, own) {
       const offLift = D.onLift(() => { dragOver(); settled = false; clearTimeout(stillT); stillT = 0; if (!paused) vp?.draft(false); });
       if (typeof offLift === 'function') offs.push(offLift);
       if (!paused) d.moved(true);
-      return () => { clearTimeout(dog); dog = 0; clearTimeout(stillT); stillT = 0; clearTimeout(warmT); warmT = 0; clearTimeout(baseT); baseT = 0; baseOf = null; clearErr(); if (own && S?.hooks) { S.hooks.busy = null; S.hooks.pixels = null; } for (const f of offs.splice(0)) f(); vp?.dispose(); vp = null; box?.remove(); box = wrap = cvs = baseCvs = errBar = null; view = null; paused = false; if (made?.d === d) made = null; };
+      return () => { clearTimeout(dog); dog = 0; clearTimeout(stillT); stillT = 0; clearTimeout(warmT); warmT = 0; clearTimeout(baseT); baseT = 0; baseOf = null; clearErr(); if (own && S?.hooks) { S.hooks.busy = null; S.hooks.pixels = null; } for (const f of offs.splice(0)) f(); vp?.dispose(); vp = null; box?.remove(); box = wrap = cvs = baseCvs = errBar = null; view = null; laid = null; paused = false; if (made?.d === d) made = null; };
     },
     moved(resting) {
       if (paused || !vp || !view) return;

@@ -41,6 +41,26 @@ async function stageIs(page, want, ms = 90_000) {
 }
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 
+test('the sheet rising and falling: the picture last drawn goes with the photo, never left at its old size in a corner', opts, async () => {
+  const { context, page, errors } = await viewer();
+  try {
+    await waitUntil(() => page.evaluate(() => !document.querySelector('.vw-graph-canvas')?.hidden), { message: 'a layer up', timeout: 60_000 });
+    for (const h of ['full', 'half', 'peek', 'full', 'peek']) {
+      // from the moment the sheet stands at its new height, not only once another layer has been drawn for it
+      const off = await page.evaluate(async (h) => {
+        const frame = () => new Promise((r) => requestAnimationFrame(r)), q = (c) => document.querySelector(c).getBoundingClientRect();
+        (await import('/photos/ui/editor/screen.js')).editorNow().setHeight(h);
+        let was = -1, worst = 0;
+        for (let still = 0, k = 0; still < 5 && k < 300; k++) { await frame(); const w = q('.vw-graph-wrap').width; still = w === was ? still + 1 : 0; was = w; }
+        for (let k = 0; k < 10; k++) { await frame(); const a = q('.vw-graph-wrap'), b = q('.vw-graph-canvas'); worst = Math.max(worst, Math.abs(a.width - b.width), Math.abs(a.left - b.left), Math.abs(a.top - b.top)); }
+        return worst;
+      }, h);
+      assert.ok(off < 2, `at ${h} the picture is ${off} px off the photo's frame`);
+    }
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
 test('transform and toPicture are exact under zoom; stops; the badge climbs to Full and the layer swaps whole', opts, async () => {
   const { context, page, errors } = await viewer();
   try {
