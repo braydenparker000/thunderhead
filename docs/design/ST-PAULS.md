@@ -50,7 +50,7 @@ four, nine, thirty at most (`church/pace.js`, which holds every such number).
 
 Where one stands still, the picture is drawn anew at all the screen's dots, several laid over each other, in strips. The
 floor's mirror of the church is drawn once for each of them, not for each strip; what is handed to the card unseen does not
-begin it anew; and the sharp sides in view come in together. What no picture saw is plain stone in the shade, walking and
+begin it anew; and the sharp sides in view come in together. What no picture saw is plain stone in the shade (dark oak within the choir's stalls), walking and
 standing alike: nothing is searched for round about, which smeared.
 
 It needs WebGL2 and ASTC textures, which every phone like the owner's has. Without them, without the files, or after the
@@ -65,7 +65,7 @@ stands comes first (about 30 MB); on Wi-Fi the rest follows a file at a time whi
 walks to. They are kept in Cache Storage (`th-worlds-pauls`) and can be cleared in Settings › On this phone; signing out wipes
 them. The code itself (about 300 KB) is kept with the app's, so the church opens without a signal once its files are there.
 
-A file that does not come is left alone for two seconds, then four, eight … five minutes at most; after four failures in a row
+A file that does not come is left alone for two seconds, then four, eight … five minutes at most; after four failures in a row, of three files or more,
 nothing at all is asked for meanwhile, and one line says so (`frontend/pauls/patience.js`). The church asks at every picture it
 draws, so without that it would take the Worker's requests of the day, which the chat needs.
 
