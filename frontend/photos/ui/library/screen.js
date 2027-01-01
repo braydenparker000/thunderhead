@@ -81,17 +81,17 @@ function top() {
     oninput: (/** @type {Event} */ e) => { const t = /** @type {HTMLInputElement} */ (e.target).value; S.filter = { ...S.filter, text: t }; if (!t) delete S.filter.text; redraw(); persist(); } });
   els.findRow = h('div.lib-find-row', { hidden: true }, icon('search', 18), els.find);
   els.quick = h('nav.lib-quick', { 'aria-label': 'Show' }); els.chips = h('div.lib-chips', { role: 'toolbar', 'aria-label': 'Filters' });
-  els.filter = h('button.lib-icon-btn', { onclick: () => filterSheet() }, icon('filter', 20), h('b.lib-chip-n'));
-  els.sort = h('button.lib-icon-btn', { onclick: () => sortSheet() }, icon('sort', 20));
-  els.selBtn = h('button.lib-icon-btn', { 'aria-label': 'Select', 'aria-pressed': 'false', onclick: () => selectMode(!S.selecting) }, icon('select'));
-  els.titleBtn = h('button.lib-title-btn', { 'aria-haspopup': 'dialog', onclick: () => collectionSheet() }, els.title, icon('caret', 18));
+  els.filter = h('button.lib-icon-btn', { onclick: () => filterSheet() }, icon('filter', 24), h('b.lib-chip-n'));
+  els.sort = h('button.lib-icon-btn', { onclick: () => sortSheet() }, icon('sort', 24));
+  els.selBtn = h('button.lib-icon-btn', { 'aria-label': 'Select', 'aria-pressed': 'false', onclick: () => selectMode(!S.selecting) }, icon('select', 25));
+  els.titleBtn = h('button.lib-title-btn', { 'aria-haspopup': 'dialog', onclick: () => collectionSheet() }, els.title, icon('caret', 20));
   return h('header.lib-top', null,
     h('div.lib-top-row', null,
-      h('button.lib-home.lib-icon-btn', { 'aria-label': 'Home', onclick: () => { persist(); deps.home(); } }, icon('back')),
+      h('button.lib-home.lib-icon-btn', { 'aria-label': 'Home', onclick: () => { persist(); deps.home(); } }, icon('back', 26)),
       h('div.lib-heading', null, h('h1.lib-title', null, els.titleBtn), els.sub),
-      h('button.lib-icon-btn', { 'aria-label': 'Find', 'aria-expanded': 'false', onclick: (/** @type {Event} */ e) => search(/** @type {HTMLElement} */ (e.currentTarget)) }, icon('search')),
+      h('button.lib-icon-btn', { 'aria-label': 'Find', 'aria-expanded': 'false', onclick: (/** @type {Event} */ e) => search(/** @type {HTMLElement} */ (e.currentTarget)) }, icon('search', 25)),
       els.selBtn,
-      h('button.lib-icon-btn', { 'aria-label': 'Menu', onclick: () => moreSheet() }, icon('more'))),
+      h('button.lib-icon-btn', { 'aria-label': 'Menu', onclick: () => moreSheet() }, icon('more', 25))),
     els.findRow, h('div.lib-show', null, h('div.lib-show-row', null, els.quick, els.chips), els.filter, els.sort));
 }
 /** @param {HTMLElement} btn */
@@ -103,8 +103,8 @@ const QUICK = /** @type {[string, Filter][]} */ ([['All', {}], ['Picks', { flag:
 const quickOf = (/** @type {Filter} */ f) => { const g = { ...f }; delete g.flag; delete g.rating; delete g.edited; return g; };
 function plate() {
   els.keys = h('div.lib-keys', null,
-    h('button.lib-key', { onclick: () => import('./cull.js').then((m) => m.cull(ui.view.rows[0]?.id)) }, icon('cull', 20), 'Cull'),
-    h('button.lib-key.primary', { onclick: () => import('./import.js').then((m) => m.importSheet()) }, icon('import', 20), 'Import'));
+    h('button.lib-key', { onclick: () => import('./cull.js').then((m) => m.cull(ui.view.rows[0]?.id)) }, icon('cull', 26), h('span', null, 'Cull')),
+    h('button.lib-key.primary', { onclick: () => import('./import.js').then((m) => m.importSheet()) }, icon('import', 26), h('span', null, 'Import')));
   els.batch = h('div.lib-batch', { hidden: true });
   return h('footer.lib-plate', null, els.keys, els.batch);
 }
@@ -175,6 +175,12 @@ export function bars() {
   if (S.selecting) batchKeys(els.batch);
   empty();
 }
+/** Three frames of film with nothing on them yet: what an empty Library shows. */
+function blankFilm() {
+  const svg = h('svg', { viewBox: '0 0 212 76', width: '212', height: '76', 'aria-hidden': 'true', class: 'lib-blank' }), hole = (/** @type {number} */ y) => Array.from({ length: 17 }, (_, k) => `M${6 + k * 12} ${y}h5v6h-5z`).join('');
+  svg.append(h('path', { class: 'lib-blank-film', d: `M0 0h212v76H0z${hole(5)}${hole(65)}`, 'fill-rule': 'evenodd' }), h('path', { class: 'lib-blank-frame', d: 'M6 16h62v44H6zM75 16h62v44H75zM144 16h62v44h-62z' }));
+  return svg;
+}
 function empty() {
   const v = ui.view, none = !v.total, nothing = !none && !v.rows.length;
   els.empty.hidden = !(none || nothing) || !!els.blocked && !els.blocked.hidden;
@@ -182,7 +188,7 @@ function empty() {
   const key = `${none ? 1 : 0}|${S.filter.text || ''}|${S.filter.collection || ''}`;
   if (key === emptySig) return;
   emptySig = key;
-  els.empty.replaceChildren(
+  els.empty.replaceChildren(...(none ? [blankFilm()] : []),
     h('p.lib-empty-title', { role: 'status' }, none ? 'No photos yet' : 'No photos match'),
     h('p.lib-empty-note', null, none ? 'Import brings RAFs and JPEGs from the phone’s files or a card. They stay on this phone.' : S.filter.text ? `Nothing for “${S.filter.text}” with these filters.` : 'Nothing with these filters.'),
     none ? h('button.lib-btn.primary', { onclick: () => import('./import.js').then((m) => m.importSheet()) }, 'Import photos') : h('button.lib-btn', { onclick: () => { /** @type {HTMLInputElement} */ (els.find).value = ''; setFilter(S.filter.collection ? { collection: S.filter.collection } : {}); } }, 'Clear filters'));

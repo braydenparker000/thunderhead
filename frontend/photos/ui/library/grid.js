@@ -6,7 +6,8 @@
 // layout thrash. A change to one photo repaints its tile alone (`refresh`). Sections keep their header pinned at the top
 // (one pinned copy, pushed up by the next). Touch: a tap opens (or toggles in select mode); a hold selects and a drag
 // after it paints a run (§4.6 "drag across selects a run"); two fingers pinch the tile size; the right edge scrubs.
-import { h, icon } from './dom.js';
+import { h, icon, starRow } from './dom.js';
+import { pencil } from './pencil.js';
 import * as thumbs from './thumbs.js';
 import { LABEL_INK } from './model.js';
 
@@ -125,8 +126,8 @@ export class Grid {
     if (/** @type {any} */ (el)._sig !== sig) {
       /** @type {any} */ (el)._sig = sig;
       const [, stars, flag, kind, cnt, dots, , miss] = /** @type {HTMLElement[]} */ ([...el.children]);
-      stars.textContent = r.rating ? '★'.repeat(r.rating) : '';
-      flag.replaceChildren(...(r.flag === 'pick' ? [icon('flag', 16)] : r.flag === 'reject' ? [icon('x', 16)] : [])); flag.className = `lib-b-flag ${r.flag}`;
+      stars.replaceChildren(...(r.rating ? [starRow(r.rating, 13)] : []));
+      flag.replaceChildren(...(r.flag === 'pick' ? [pencil('tick', r.id)] : r.flag === 'reject' ? [pencil('cross', r.id)] : [])); flag.className = `lib-b-flag ${r.flag}`;
       kind.textContent = r.kind === 'jpeg' && this.mixed ? 'JPG' : r.kind === 'stack' ? 'Merged' : '';
       cnt.textContent = r.count > 1 ? String(r.count) : '';
       cnt.dataset.stack = r.count > 1 ? r.stack : '';

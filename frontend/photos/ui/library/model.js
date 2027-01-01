@@ -98,7 +98,7 @@ const DAY_TITLE = (/** @type {number} */ t, /** @type {number} */ now) => {
   const d = new Date(t), same = (/** @type {Date} */ x) => x.toDateString() === d.toDateString(), today = new Date(now), y = new Date(now - 864e5);
   if (same(today)) return 'Today';
   if (same(y)) return 'Yesterday';
-  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(today.getFullYear() === d.getFullYear() ? {} : { year: 'numeric' }) });
+  return d.toLocaleDateString('en-US', now - t < 3e10 ? { weekday: 'long', month: 'long', day: 'numeric' } : { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' });
 };
 /** The view's sections: days by capture time, imports by import time, star counts by rating, one for names.
  * @param {Row[]} rows sorted @param {Sort} sort @param {'day' | 'import'} by @param {number} [now] @returns {Section[]} */

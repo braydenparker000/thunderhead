@@ -4,7 +4,7 @@
 // and the three overlays every part uses: a sheet from the bottom, a confirm that names the thing and the consequence
 // (its safe answer focused, COPY.md §2 rule 4) and a snackbar with one action (Undo). Sheets are rungs of the back
 // ladder when the router is there (deps.js `overlay`); Escape and the scrim close them always.
-import { glyph } from '../controls/glyphs.js';
+import { glyph, starRow } from '../controls/glyphs.js';
 import * as deps from './deps.js';
 
 /** An element: `h('button.key.wide', { onclick, 'aria-label': 'x' }, 'text', child)`. Keys starting with `on` bind
@@ -27,6 +27,7 @@ export function h(sel, attrs = null, ...kids) {
 
 /** An icon of Photos' own family (ui/controls/glyphs.js). @param {string} name @param {number} [size] */
 export const icon = (name, size = 22) => glyph(name, size, 'ic');
+export { starRow };
 
 /** The Library's overlay layer (set by screen.js; sheets, confirms and snackbars go in it). */
 export const layer = { el: /** @type {HTMLElement | null} */ (null) };

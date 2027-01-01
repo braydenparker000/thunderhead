@@ -111,3 +111,12 @@ export function glyph(name, size, cls = '') {
   }
   return s;
 }
+/** A rating as `n` small stars in one picture (the sunstar, filled; rimmed with dark so it reads over any photo).
+ * @param {number} n @param {number} size px, each @param {string} [cls] */
+export function starRow(n, size, cls = '') {
+  const s = document.createElementNS(SVG, 'svg'), p = document.createElementNS(SVG, 'path');
+  for (const [k, v] of Object.entries({ viewBox: `0 0 ${28 * n} 28`, width: String(size * n), height: String(size), 'aria-hidden': 'true', class: `gl gl-stars${cls ? ` ${cls}` : ''}`, fill: 'currentColor' })) s.setAttribute(k, v);
+  p.setAttribute('d', Array.from({ length: n }, (_, k) => STAR.replace(/(-?[\d.]+) (-?[\d.]+)/g, (_m, x, y) => `${(+x + 28 * k).toFixed(2)} ${y}`)).join(''));
+  s.append(p);
+  return s;
+}

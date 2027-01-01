@@ -7,7 +7,8 @@ import * as store from '../../app/store.js';
 import * as deps from './deps.js';
 import * as cols from './collections.js';
 import * as thumbs from './thumbs.js';
-import { h, sheet, snack, bytes, icon } from './dom.js';
+import { h, sheet, snack, bytes, icon, starRow } from './dom.js';
+import { pencil } from './pencil.js';
 import { LABEL_INK, dayOf, shutter } from './model.js';
 import { index } from './screen.js';
 
@@ -39,7 +40,7 @@ export async function infoSheet(id) {
   const body = h('div.lib-info', null,
     missing ? h('div.lib-missing', { role: 'alert' }, icon('warn', 20), h('p', null, 'Its original is not on this phone any more. The tile and edit are kept, but it cannot be opened or exported.'),
       h('button.lib-btn.danger', { onclick: () => { sh.close(); import('./batch.js').then((b) => b.del([id])); } }, 'Remove from the Library')) : null,
-    h('div.lib-info-top', null, hist, h('div.lib-info-marks', null, h('span.lib-info-stars', null, p.rating ? '★'.repeat(p.rating) : 'No stars'), h('span', null, p.flag === 'pick' ? '⚑ Pick' : p.flag === 'reject' ? '✕ Reject' : 'Unflagged'),
+    h('div.lib-info-top', null, hist, h('div.lib-info-marks', null, h('span.lib-info-stars', null, p.rating ? starRow(p.rating, 17) : 'No stars'), h('span.lib-info-flag', null, ...(p.flag === 'pick' ? [pencil('tick', p.id), 'Pick'] : p.flag === 'reject' ? [pencil('stop'), 'Reject'] : ['No flag'])),
       p.label && p.label !== 'none' ? h('span.lib-info-label', null, h('i', { style: { background: LABEL_INK[p.label] } }), p.label) : null)),
     h('h3.lib-fsec-title', null, 'Shot'),
     h('dl.lib-kvs', null, kv('Taken', when(p.taken)), kv('Camera', s?.camera), kv('Lens', s?.lens), kv('Focal length', s?.mm ? `${Math.round(s.mm)} mm` : ''), kv('Aperture', s?.f ? `f/${+s.f.toFixed(1)}` : ''),

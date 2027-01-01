@@ -8,14 +8,15 @@
 import * as store from '../../app/store.js';
 import * as deps from './deps.js';
 import * as cols from './collections.js';
-import { h, icon, sheet, confirm, snack, count } from './dom.js';
+import { h, icon, sheet, confirm, snack, count, starRow } from './dom.js';
+import { pencil } from './pencil.js';
 import { LABELS, LABEL_INK } from './model.js';
 import { S, ui, selection, selectMode, selected, redraw } from './screen.js';
 
 /** The batch keys in the plate (made once; the count line kept current). @param {HTMLElement} el */
 export function batchKeys(el) {
   if (!el.firstChild) {
-    const key = (/** @type {string} */ ic, /** @type {string} */ name, /** @type {() => void} */ run) => h('button.lib-bkey', { 'aria-label': name, onclick: () => { if (S.sel.size) run(); else snack('Select photos first'); } }, icon(ic, 20), h('span', null, name));
+    const key = (/** @type {string} */ ic, /** @type {string} */ name, /** @type {() => void} */ run) => h('button.lib-bkey', { 'aria-label': name, onclick: () => { if (S.sel.size) run(); else snack('Select photos first'); } }, icon(ic, 25), h('span', null, name));
     el.append(
       h('div.lib-batch-top', null, h('span.lib-batch-n', { 'aria-live': 'polite' }),
         h('button.lib-text-btn', { onclick: () => { for (const r of ui.view.rows) S.sel.add(r.id); selected(); } }, 'All'),
@@ -38,11 +39,11 @@ const DEF = /** @type {Record<string, unknown>} */ ({ rating: 0, flag: 'none', l
 
 function rateSheet() {
   const s = sheet({ title: `Rate ${count(S.sel.size, 'photo')}`, body: h('div.lib-stars', { role: 'group', 'aria-label': 'Stars' }, ...[0, 1, 2, 3, 4, 5].map((n) =>
-    h('button.lib-star', { 'aria-label': n ? `${n} star${n > 1 ? 's' : ''}` : 'No stars', onclick: () => { s.close(); mark({ rating: n }, n ? `${count(S.sel.size, 'photo')} rated ${'★'.repeat(n)}` : 'Stars taken off'); } }, n ? '★'.repeat(n) : '✕'))) });
+    h('button.lib-star', { 'aria-label': n ? `${n} star${n > 1 ? 's' : ''}` : 'No stars', onclick: () => { s.close(); mark({ rating: n }, n ? `${count(S.sel.size, 'photo')} rated ${'★'.repeat(n)}` : 'Stars taken off'); } }, n ? starRow(n, 17) : 'No stars'))) });
 }
 function flagSheet() {
-  const s = sheet({ title: `Flag ${count(S.sel.size, 'photo')}`, body: h('div.lib-list', null, ...(/** @type {const} */ ([['pick', 'Pick', 'flag'], ['none', 'Unflag', 'circle'], ['reject', 'Reject', 'x']])).map(([f, name, g]) =>
-    h('button.lib-row', { onclick: () => { s.close(); mark({ flag: f }, f === 'none' ? 'Flags taken off' : `${count(S.sel.size, 'photo')} ${f === 'pick' ? 'picked' : 'rejected'}`); } }, icon(g, 20), h('span.lib-row-name', null, name)))) });
+  const s = sheet({ title: `Flag ${count(S.sel.size, 'photo')}`, body: h('div.lib-list', null, ...(/** @type {const} */ ([['pick', 'Pick', 'tick'], ['reject', 'Reject', 'stop'], ['none', 'No flag', '']])).map(([f, name, g]) =>
+    h('button.lib-row', { onclick: () => { s.close(); mark({ flag: f }, f === 'none' ? 'Flags taken off' : `${count(S.sel.size, 'photo')} ${f === 'pick' ? 'picked' : 'rejected'}`); } }, g ? pencil(g) : h('span.pen'), h('span.lib-row-name', null, name)))) });
 }
 function labelSheet() {
   const s = sheet({ title: `Label ${count(S.sel.size, 'photo')}`, body: h('div.lib-labels', null, ...[...LABELS, 'none'].map((l) =>

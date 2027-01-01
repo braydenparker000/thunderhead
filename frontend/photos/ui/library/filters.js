@@ -7,18 +7,18 @@ import * as deps from './deps.js';
 import * as cols from './collections.js';
 import { FILMS } from './meta.js';
 import { LABELS, LABEL_INK, SORTS, compile, isEmpty } from './model.js';
-import { h, icon, sheet, snack, count, confirm } from './dom.js';
+import { h, icon, sheet, snack, count, confirm, starRow } from './dom.js';
 import { S, index, setFilter, redraw, bars, selectMode, resize, ui } from './screen.js';
 
 /** @typedef {import('./model.js').Filter} Filter */
-/** A row of toggles; `multi` many at once, else one (tapped again: none). @param {string} label @param {{ v: any, name: string, ink?: string }[]} opts
+/** A row of toggles; `multi` many at once, else one (tapped again: none). @param {string} label @param {{ v: any, name: string, ink?: string, stars?: number }[]} opts
  * @param {() => any[]} get @param {(v: any[]) => void} set @param {boolean} [multi] */
 function toggles(label, opts, get, set, multi = true) {
   const row = h('div.lib-tog-row', { role: 'group', 'aria-label': label });
   const paint = () => row.replaceChildren(...opts.map((o) => {
     const on = get().some((x) => JSON.stringify(x) === JSON.stringify(o.v));
-    return h(`button.lib-tog${on ? '.on' : ''}`, { 'aria-pressed': String(on), onclick: () => { const now = get(), has = now.some((x) => JSON.stringify(x) === JSON.stringify(o.v)); set(multi ? (has ? now.filter((x) => JSON.stringify(x) !== JSON.stringify(o.v)) : [...now, o.v]) : has ? [] : [o.v]); paint(); } },
-      o.ink ? h('i.lib-tog-dot', { style: { background: o.ink } }) : null, o.name);
+    return h(`button.lib-tog${on ? '.on' : ''}`, { 'aria-pressed': String(on), 'aria-label': o.stars ? `${o.stars} star${o.stars > 1 ? 's' : ''}${o.stars < 5 ? ' or more' : ''}` : null, onclick: () => { const now = get(), has = now.some((x) => JSON.stringify(x) === JSON.stringify(o.v)); set(multi ? (has ? now.filter((x) => JSON.stringify(x) !== JSON.stringify(o.v)) : [...now, o.v]) : has ? [] : [o.v]); paint(); } },
+      o.ink ? h('i.lib-tog-dot', { style: { background: o.ink } }) : null, o.stars ? starRow(o.stars, 15) : null, o.stars ? (o.stars < 5 ? '+' : null) : o.name);
   }));
   paint();
   return h('section.lib-fsec', null, h('h3.lib-fsec-title', null, label), row);
@@ -46,7 +46,7 @@ export function filterSheet() {
   const listOf = (/** @type {{ name: string, n: number }[]} */ l) => l.map((x) => ({ v: x.name, name: `${x.name} · ${x.n}` }));
   const body = h('div.lib-filters', null,
     toggles('Flag', [{ v: 'pick', name: 'Picks' }, { v: 'none', name: 'Unflagged' }, { v: 'reject', name: 'Rejects' }], () => f.flag || [], (v) => set({ flag: v })),
-    toggles('Rating', [{ v: -1, name: 'No stars' }, ...[1, 2, 3, 4, 5].map((n) => ({ v: n, name: `${'★'.repeat(n)}${n < 5 ? '+' : ''}` }))], () => (f.rating ? [f.rating] : []), (v) => set({ rating: v[0] }), false),
+    toggles('Rating', [{ v: -1, name: 'No stars' }, ...[1, 2, 3, 4, 5].map((n) => ({ v: n, name: '', stars: n }))], () => (f.rating ? [f.rating] : []), (v) => set({ rating: v[0] }), false),
     toggles('Color label', LABELS.map((l) => ({ v: l, name: l[0].toUpperCase() + l.slice(1), ink: LABEL_INK[l] })), () => f.labels || [], (v) => set({ labels: v })),
     toggles('Edited', [{ v: true, name: 'Edited' }, { v: false, name: 'Not edited' }], () => (f.edited == null ? [] : [f.edited]), (v) => set({ edited: v[0] }), false),
     toggles('Exported', [{ v: true, name: 'Exported' }, { v: false, name: 'Not exported' }], () => (f.exported == null ? [] : [f.exported]), (v) => set({ exported: v[0] }), false),
