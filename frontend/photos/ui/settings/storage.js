@@ -12,8 +12,8 @@ import { action, readout, toggle, segmented } from './rows.js';
 /** What each folder holds, in the owner's words. */
 const FOLDERS = /** @type {[string, string][]} */ ([['raw', 'Originals'], ['jpg', 'Camera JPEGs'], ['grid', 'Thumbnails'], ['thumb', 'Edited thumbnails'], ['view', 'Kept views'], ['copy', 'Full-size copies'], ['export', 'Unfinished exports']]);
 
-/** The storage readouts and actions, filled in as they are measured. @returns {HTMLElement} */
-export function storagePart() {
+/** The storage readouts and actions, filled in as they are measured. @param {HTMLElement[]} rows the page's settings @returns {HTMLElement} */
+export function storagePart(rows) {
   const meter = h('div', { class: 'ed-meter', role: 'img', 'aria-label': 'Storage used' }, h('div', { class: 'ed-meter-fill' }));
   const used = h('div', { class: 'ed-meter-line' }, 'Measuring…'), much = h('b', {}, '');
   const folders = h('div', { class: 'ed-set-card' });
@@ -57,13 +57,13 @@ export function storagePart() {
       try { await m.remove(); toast('AI masks removed'); } catch { toast('Not removed'); }
       void showMasks(); void measure();
     } })] : [readout('AI masks', 'Not downloaded')]), ...(m?.tierCard ? [h('div', { class: 'ed-set-sub' }, 'AI mask quality'), m.tierCard(() => { void showMasks(); void measure(); })] : []),
-      ...(m?.modelsCard ? [h('div', { class: 'ed-set-sub' }, 'AI models'), m.modelsCard(() => void measure())] : []));   // (each network: size, licence, what it enables, Download or Delete)   // (engine/seg/sheet.js: Standard or High, with what each costs)
+      ...(m?.modelsCard ? [h('div', { class: 'ed-set-sub' }, 'AI models'), m.modelsCard(() => void measure())] : []));   // (engine/seg/sheet.js: Standard or High; then each network, what it is for, its size and licence, Download or Delete)
   };
   void measure();
   void showMasks();
   return h('div', {},
     h('div', { class: 'ed-meter-card' }, used, meter), folders,
-    h('div', { class: 'ed-set-card' }, safe, persist, clear, bin),
+    h('div', { class: 'ed-set-card' }, safe, persist, ...rows, clear, bin),
     masks,
     h('h3', { class: 'ed-set-sub' }, 'Backup'),
     h('div', { class: 'ed-set-card' }, backupRows()));

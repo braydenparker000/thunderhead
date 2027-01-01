@@ -50,13 +50,13 @@ export function sheet(o) {
     o.onClose?.();
   };
   const me = { close };
-  const panel = h(`div.lib-sheet${o.wide ? '.wide' : ''}`, { role: 'dialog', 'aria-modal': 'true', 'aria-label': o.label || o.title },
+  const panel = h(`div.lib-sheet${o.wide ? '.wide' : ''}`, { role: 'dialog', 'aria-modal': 'true', 'aria-label': o.label || o.title, tabindex: '-1' },
     h('div.lib-sheet-head', null, h('h2.lib-sheet-title', null, o.title), h('button.lib-icon-btn', { 'aria-label': 'Close', onclick: close }, icon('x'))),
     h('div.lib-sheet-body', null, o.body), o.foot ? h('div.lib-sheet-foot', null, o.foot) : null);
   const wrap = h('div.lib-sheet-wrap', null, h('div.lib-scrim', { onclick: close }), panel);
   host.append(wrap); open.push(me);
   deps.overlay('sheet', `library-${o.title}`, () => { closeRoute = null; close(); }).then((c) => { if (typeof c === 'function') { if (closed) c(); else closeRoute = c; } }, () => {});
-  const first = () => (/** @type {HTMLElement | null} */ (panel.querySelector('[autofocus]') || panel.querySelector('.lib-sheet-body button, .lib-sheet-body input') || panel.querySelector('button')))?.focus({ preventScroll: true });
+  const first = () => /** @type {HTMLElement} */ (panel.querySelector('[autofocus]') || panel).focus({ preventScroll: true });   // (the sheet itself, unless it names a key: a ring round the first field asked for typing)
   first(); requestAnimationFrame(first);   // (at once, and again once drawn: a tap's own focus lands between)
   return { el: panel, body: /** @type {HTMLElement} */ (panel.querySelector('.lib-sheet-body')), close };
 }

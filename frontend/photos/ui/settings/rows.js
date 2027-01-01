@@ -58,8 +58,8 @@ export function row(d, o = {}) {
       b.setAttribute('aria-describedby', `${id}-help`); el.replaceChildren(head, b); return;
     }
     if (d.kind === 'choice') {
-      const short = opts.length <= 3 && opts.every(([, t]) => t.length <= 12);
-      if (short) { const seg = segmented(d.label, opts, v, (x) => put(d.key, x)); seg.id = id; el.replaceChildren(head, seg); el.classList.add('stack'); return; }
+      const short = !d.open && opts.length <= 3 && opts.every(([, t]) => t.length <= 12);
+      if (short) { const seg = segmented(d.label, opts, v, (x) => put(d.key, x)); seg.id = id; el.replaceChildren(head, seg); if (opts.length > 2) el.classList.add('stack'); return; }
       const b = h('button', { type: 'button', class: 'ed-set-value', id, 'aria-haspopup': 'dialog', 'aria-describedby': `${id}-help` }, h('span', {}, label({ ...d, options: opts }, v)), icon('caret-right', 18));
       b.addEventListener('click', () => picker(d.label, opts, v, (x) => put(d.key, x)));
       el.replaceChildren(head, b); return;

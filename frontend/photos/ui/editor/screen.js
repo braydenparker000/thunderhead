@@ -40,7 +40,7 @@ export async function mountEditor(el, o = {}) {
     history: openHistory,
     compare: (on) => { const v = deps.viewer(); if (v?.holdBefore) v.holdBefore(on); else deps.doc().compare('*', on); root.classList.toggle('comparing', on); },   // (the viewer's before pane when it is there)
     histogram: (on) => setHist(on),
-    menu: () => openMenu({ histogram: () => setHist(!histOn), narrow: root.clientWidth < 420 }),
+    menu: () => openMenu({ histogram: () => { if (!histOn && sheet.height() === 'full') sheet.setHeight('peek'); setHist(!histOn); }, narrow: root.clientWidth < 420 }),
     exportIt: () => deps.openExport(),
   });
   const tabs = tabRow({ onPick: (id) => show(id), onAgain: () => sheet.toggle(), auto: () => { deps.engine.auto(); deps.tick('end'); } });

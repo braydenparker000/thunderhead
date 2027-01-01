@@ -9,7 +9,7 @@ import { making, onMaking } from '../../lab/engine/work.js';
  * @param {HTMLElement} badge @param {() => void} shown @returns {HTMLElement} the per cent's own element */
 export function badgeLines(badge, shown) {
   const pct = document.createElement('span'), note = document.createElement('span');
-  note.style.cssText = 'display: none; margin-top: 2px; font-size: 10px; font-weight: 500; opacity: 0.85; white-space: nowrap';
+  note.style.cssText = 'display: none; margin-top: 2px; font-weight: 400; color: var(--ed-ink-2); white-space: nowrap';
   badge.append(pct, note);
   onMaking(() => { const m = making(); pct.classList.toggle('busy', !!m); note.textContent = m; note.style.display = m ? 'block' : 'none'; shown(); });
   return pct;

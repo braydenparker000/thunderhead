@@ -121,7 +121,7 @@ export async function objectStart() {
   const [idx, ob] = await Promise.all([maybe('/lab/engine/seg/index.js'), maybe('/lab/engine/seg/object.js')]);
   if (!idx || !ob || !engine.open()) return null;
   const sam = idx.BEST.find((/** @type {any} */ n) => n.id === 'sam2.1-small');
-  if (!(await idx.hasNet(sam)) && (!(await idx.prepare({ nets: [sam], why: 'Object (tap to select) needs SAM 2.1' })) || !(await idx.hasNet(sam)))) return null;
+  if (!(await idx.hasNet(sam)) && (!(await idx.prepare({ nets: [sam] })) || !(await idx.hasNet(sam)))) return null;
   const pic = await aiPicture();
   if (!pic) return null;
   const photo = engine.id();

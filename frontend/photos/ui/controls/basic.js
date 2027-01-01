@@ -35,15 +35,17 @@ export function segmented(o) {
 }
 
 /** A row that opens a menu of options (a list under it, in the sheet: no layer over the photo). Each option can carry a
- * line on its right (a preset's kelvin). @param {{ label: string, options: [string, string][], value: string, onChange: (v: string) => void, side?: (v: string) => string }} o */
+ * line on its right (a preset's kelvin). @param {{ label: string, options: [string, string][], value: string, onChange: (v: string) => void, side?: (v: string) => string, bare?: boolean }} o `bare`: the header over it has said the label */
 export function select(o) {
   let value = o.value, open = false;
   const now = h('span', { class: 't2-sel-v' });
-  const row = h('button', { type: 'button', class: 't2-sel', 'aria-haspopup': 'listbox', 'aria-expanded': 'false' }, h('span', { class: 't2-sel-l' }, o.label), now, icon('caret-down', 16));
+  const row = h('button', { type: 'button', class: 't2-sel', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-label': o.bare ? o.label : null }, o.bare ? null : h('span', { class: 't2-sel-l' }, o.label), now, icon('caret-down', 16));
+  if (o.bare) row.classList.add('bare');
   const list = h('div', { class: 't2-sel-list', role: 'listbox', 'aria-label': o.label, hidden: true });
   const el = h('div', { class: 't2-sel-wrap' }, row, list);
   const draw = () => {
     now.textContent = o.options.find(([v]) => v === value)?.[1] || value;
+    if (o.bare) row.setAttribute('aria-label', `${o.label}: ${now.textContent}`);
     list.replaceChildren(...o.options.map(([v, text]) => {
       const b = h('button', { type: 'button', role: 'option', class: 't2-sel-o', 'aria-selected': String(v === value) }, h('span', {}, text), h('span', { class: 't2-sel-side' }, o.side?.(v) || ''));
       b.addEventListener('click', () => { value = v; show(false); draw(); o.onChange(v); row.focus(); });

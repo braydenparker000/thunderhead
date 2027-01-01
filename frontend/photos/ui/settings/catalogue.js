@@ -83,12 +83,11 @@ export function normRecipe(r, i = 0) {
   }
   return out;
 }
-/** A recipe in a line: "JPEG 95 · full size · sRGB". @param {Recipe} r */
+/** A recipe in a line: "JPEG 95, full size". @param {Recipe} r */
 export function recipeLine(r) {
-  const size = r.size.mode === 'full' ? 'full size' : r.size.mode === 'mp' ? `${r.size.value} MP` : `${r.size.value} px ${r.size.mode === 'long' ? 'long' : 'short'} edge`;
-  const sharp = r.sharpen.for === 'none' ? '' : ` · sharpened for ${r.sharpen.for === 'screen' ? 'screen' : 'print'}`;
+  const size = r.size.mode === 'full' ? 'full size' : r.size.mode === 'mp' ? `${r.size.value} MP` : r.size.mode === 'pct' ? `${r.size.value} %` : r.size.mode === 'fit' ? `${r.size.w} × ${r.size.h}` : `${r.size.value} px ${r.size.mode === 'long' ? 'long' : 'short'} edge`;
   const bits = r.format === 'tiff' ? 16 : r.format === 'png' && r.depth === 16 ? 16 : 8;
-  return `${r.format.toUpperCase()}${r.format === 'jpeg' ? ` ${r.quality}` : ` ${bits}-bit`}${r.format === 'jpeg' && r.hdr ? ' HDR' : ''} · ${size} · ${r.space === 'srgb' ? 'sRGB' : 'Display P3'}${sharp}`;
+  return `${r.format.toUpperCase()}${r.format === 'jpeg' ? ` ${r.quality}` : ` ${bits}-bit`}${r.format === 'jpeg' && r.hdr ? ' HDR' : ''}, ${size}${r.space === 'srgb' ? '' : ', Display P3'}`;
 }
 
 /** Every key (§5.2), in the order each page shows them.
@@ -101,22 +100,22 @@ export const CATALOGUE = [
   { key: 'defaults.look', group: 'defaults', kind: 'choice', def: 'adobe-color', open: true, options: [['adobe-color', 'Adobe Color'], ['shot', 'The camera’s film simulation']],
     label: 'New photos open in', help: 'The look a photo has the first time it opens.', quiet: true, reads: 'WP5 (doc start look.profile)', wired: 'th.s.photos.new_profile (session.js)' },
   { key: 'defaults.noiseByIso', group: 'defaults', kind: 'bool', def: true,
-    label: 'Noise reduction by ISO', help: 'Each new photo starts with what its ISO needs.', reads: 'WP5', wired: 'th.s.photos.new_noise (session.js)' },
+    label: 'Noise reduction by ISO', help: 'Each new photo starts with what its ISO needs.', quiet: true, reads: 'WP5', wired: 'th.s.photos.new_noise (session.js)' },
   { key: 'defaults.autoTone', group: 'defaults', kind: 'bool', def: false,
-    label: 'Auto tone on new photos', help: 'Auto sets Light once, as a photo first opens.', reads: 'WP5', wired: 'th.s.photos.new_auto (session.js)' },
+    label: 'Auto tone on new photos', help: 'Auto sets Light once, as a photo first opens.', quiet: true, reads: 'WP5', wired: 'th.s.photos.new_auto (session.js)' },
   { key: 'defaults.lensProfile', group: 'defaults', kind: 'bool', def: true,
-    label: 'Correct the lens', help: 'Straight lines and even corners, from the lens profile in the RAW file.', reads: 'WP5/WP3 (optics.profile)' },
+    label: 'Lens correction', help: 'Straight lines and even corners, from the lens profile in the RAW file.', quiet: true, reads: 'WP5/WP3 (optics.profile)' },
   { key: 'defaults.ca', group: 'defaults', kind: 'bool', def: true,
-    label: 'Remove color fringes', help: 'The red and blue edges some lenses leave near the corners.', reads: 'WP5/WP3 (optics.ca)' },
+    label: 'Remove color fringes', help: 'The red and blue edges some lenses leave near the corners.', quiet: true, reads: 'WP5/WP3 (optics.ca)' },
   { key: 'defaults.styleOnImport', group: 'defaults', kind: 'choice', def: 'none', open: true, more: 'styles', options: [['none', 'None']],
     label: 'Style on import', help: 'Put on each photo as it comes in.', quiet: true, reads: 'WP9 (import) with WP5 applyStyle' },
   { key: 'defaults.cameraStarts', group: 'defaults', kind: 'bool', def: true,
-    label: 'Camera and lens starting points', help: 'New photos start from the default you saved for their camera and lens.', reads: 'WP5 (starts.js)' },
+    label: 'Your camera defaults', help: 'New photos start from the default you saved for their camera and lens.', reads: 'WP5 (starts.js)' },
   // Interface
-  { key: 'ui.input', group: 'interface', kind: 'choice', def: 'sliders', options: [['sliders', 'Sliders'], ['dial', 'The dial']],
-    label: 'Adjust with', help: 'The dial moves the slider you tapped last.', reads: 'WP7 (sheet input mode)' },
+  { key: 'ui.input', group: 'interface', kind: 'choice', def: 'sliders', options: [['sliders', 'Sliders'], ['dial', 'Dial']],
+    label: 'Adjust with', help: 'The dial moves the slider you tapped last.', quiet: true, reads: 'WP7 (sheet input mode)' },
   { key: 'ui.haptics', group: 'interface', kind: 'bool', def: true,
-    label: 'Haptics', help: 'A small tick at the start, at each end and when an export is done.', reads: 'all UI (app/haptic.js)', wired: 'th.s.photos.haptics (haptic.js)' },
+    label: 'Haptics', help: 'A small tick at the start, at each end and when an export is done.', quiet: true, reads: 'all UI (app/haptic.js)', wired: 'th.s.photos.haptics (haptic.js)' },
   { key: 'ui.histogram', group: 'interface', kind: 'choice', def: 'rgb', options: [['rgb', 'RGB'], ['luma', 'Luma'], ['waveform', 'Waveform'], ['parade', 'Parade']],
     label: 'Histogram', help: 'What the histogram over the photo shows.', quiet: true, reads: 'WP10 (scopes)' },
   { key: 'ui.clipping', group: 'interface', kind: 'choice', def: 'off', options: [['off', 'Off'], ['on', 'On']],
@@ -130,7 +129,7 @@ export const CATALOGUE = [
   { key: 'ui.sliderSensitivity', group: 'interface', kind: 'number', def: 1, min: 0.5, max: 2, step: 0.1, unit: '×',
     label: 'Slider speed', help: 'How far a value moves for the same drag.', quiet: true, reads: 'WP7 (ui/controls/slider.js)' },
   { key: 'ui.doubleTap', group: 'interface', kind: 'choice', def: '100', options: [['100', '100 %'], ['200', '200 %'], ['fit-toggle', 'Fit and back']],
-    label: 'Double-tap the photo', help: 'At 100 % one pixel of the photo is one of the screen.', reads: 'WP10 (viewer)', wired: '100/200 → th.s.photos.double_tap (zoom.js)' },
+    label: 'Double-tap the photo', help: 'At 100 % one pixel of the photo is one of the screen.', quiet: true, reads: 'WP10 (viewer)', wired: '100/200 → th.s.photos.double_tap (zoom.js)' },
   { key: 'ui.twoFingerUndo', group: 'interface', kind: 'bool', def: true,
     label: 'Two-finger tap to undo', help: 'Three fingers redo.', reads: 'WP10 (app/taps.js)', wired: 'app/taps.js hear()' },
   { key: 'ui.sheetStart', group: 'interface', kind: 'choice', def: 'peek', options: [['peek', 'Low'], ['half', 'Half']],

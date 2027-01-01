@@ -15,7 +15,7 @@
 .t2-bar-k[aria-pressed="true"]{color:var(--ed-red-ink)}
 .t2-bar-k:active:not(:disabled){background:rgba(255,255,255,0.08)}
 .t2-bar-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;padding-left:2px}
-.t2-bar-name{font-size:var(--ed-fs-body);font-weight:var(--ed-w-value);letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2-bar-name{font-size:var(--ed-fs-body);font-weight:var(--ed-w-title);letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .t2-bar-line{font-size:var(--ed-fs-label);color:var(--ed-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .t2-bar-acts{display:flex;align-items:center;flex:none}
 .t2-bar-slot{display:contents}
@@ -124,22 +124,23 @@
 /* ---- sheets over the editor (the ⋯ menu and its pages) ---- */
 .t2-pop-layer{position:absolute;inset:0;z-index:var(--ed-z-ghost);display:flex;align-items:flex-end;justify-content:center}
 .t2-pop-dim{position:absolute;inset:0;background:var(--ed-scrim)}
-.t2-pop{position:relative;width:100%;max-width:520px;max-height:82%;display:flex;flex-direction:column;background:var(--ed-surface-2);border-radius:var(--ed-r-sheet) var(--ed-r-sheet) 0 0;box-shadow:var(--ed-e3);
+.t2-pop{position:relative;width:100%;max-width:520px;max-height:82%;display:flex;flex-direction:column;background:var(--ed-plate);border-radius:var(--ed-r-sheet) var(--ed-r-sheet) 0 0;box-shadow:var(--ed-plate-shadow);
   padding-bottom:env(safe-area-inset-bottom);animation:t2-rise var(--ed-d-sheet) var(--ed-settle) both}
 .t2-ed[data-layout="docked"] .t2-pop-layer{justify-content:flex-end;align-items:stretch}
 .t2-ed[data-layout="docked"] .t2-pop{max-width:var(--ed-panel-w);max-height:none;border-radius:0}
 @keyframes t2-rise{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
-.t2-pop-head{display:flex;align-items:center;justify-content:space-between;padding:6px 10px 0 20px;min-height:52px}
-.t2-pop-title{margin:0;font-size:var(--ed-fs-title);font-weight:var(--ed-w-value)}
-.t2-pop-body{overflow-y:auto;padding:4px 8px 16px;overscroll-behavior:contain}
-.t2-prow{width:100%;min-height:52px;display:flex;align-items:center;gap:14px;padding:6px 12px;border-radius:var(--ed-r-row);text-align:left;color:var(--ed-ink)}
-.t2-prow .t2-i{color:var(--ed-ink-3)}
+.t2-pop-head{flex:none;display:flex;align-items:center;justify-content:space-between;height:60px;padding:4px 8px 0 20px;box-sizing:border-box}
+.t2-pop-title{margin:0;min-width:0;font-size:var(--ed-fs-title);font-weight:var(--ed-w-title);letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2-pop-x{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:var(--ed-r-full);color:var(--ed-ink-2)}
+.t2-pop-x:active{background:var(--ed-surface-3)}
+.t2-pop-body{overflow-y:auto;padding:0 8px 16px;overscroll-behavior:contain}
+.t2-prow{width:100%;min-height:52px;display:flex;align-items:center;gap:16px;padding:6px 12px;border-radius:var(--ed-r-row);text-align:left;color:var(--ed-ink)}
+.t2-prow .t2-i{flex:none;color:var(--ed-ink-2)}
 .t2-prow:active,.t2-prow.on{background:var(--ed-surface-3)}
-.t2-prow.on .t2-prow-l{color:var(--ed-red-ink)}
-.t2-prow.danger .t2-prow-l{color:var(--ed-red-ink)}
-.t2-prow-pad{width:20px;flex:none}
-.t2-prow-l{display:flex;flex-direction:column;gap:2px;font-size:var(--ed-fs-body);min-width:0}
-.t2-prow-l small{font-size:var(--ed-fs-label);color:var(--ed-ink-3)}
+.t2-prow.on .t2-prow-l{color:var(--ed-ink-on);font-weight:500}
+.t2-prow.danger :is(.t2-prow-l,.t2-i){color:var(--ed-red-ink)}
+.t2-prow-l{flex:1;display:flex;align-items:baseline;justify-content:space-between;gap:16px;font-size:var(--ed-fs-body);min-width:0}
+.t2-prow-l small{flex:0 1 auto;min-width:0;font-size:var(--ed-fs-small);font-weight:400;color:var(--ed-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .t2-prow-wrap{display:flex;align-items:center;gap:2px}
 .t2-prow-wrap>.t2-prow{flex:1;min-width:0;width:auto}
 .t2-prow-act{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:var(--ed-r-full);color:var(--ed-ink-3)}

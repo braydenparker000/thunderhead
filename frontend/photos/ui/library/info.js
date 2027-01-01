@@ -41,7 +41,7 @@ export async function infoSheet(id) {
   const marks = [p.flag === 'pick' ? h('span', null, icon('pick', 20), 'Pick') : p.flag === 'reject' ? h('span', null, icon('reject', 20), 'Reject') : null, p.rating ? h('span', { role: 'img', 'aria-label': `${p.rating} star${p.rating > 1 ? 's' : ''}` }, starRow(p.rating, 18)) : null,
     p.label && p.label !== 'none' ? h('span.lib-info-label', null, h('i', { style: { background: LABEL_INK[p.label] } }), p.label) : null].filter(Boolean);
   const body = h('div.lib-info', null,
-    missing ? h('div.lib-missing', { role: 'alert' }, icon('warn', 20), h('p', null, 'Its original is not on this phone any more. The tile and edit are kept, but it cannot be opened or exported.'),
+    missing ? h('div.lib-missing', { role: 'alert' }, icon('warn', 20), h('p', null, 'Its original is not on this phone any more, so it cannot be opened or exported.'),
       h('button.lib-btn.danger', { onclick: () => { sh.close(); import('./batch.js').then((b) => b.del([id])); } }, 'Remove from the Library')) : null,
     h('div.lib-shot', null,
       h('p.lib-shot-when', null, when(p.taken)),
@@ -50,15 +50,15 @@ export async function infoSheet(id) {
       s?.camera || m?.film ? h('p.lib-shot-with', null, h('b', null, s?.camera || '', s?.lens ? h('small', null, s.lens) : null), m?.film ? h('span', null, m.film) : null) : null),
     marks.length ? h('div.lib-info-marks', null, ...marks) : null,
     h('h3.lib-fsec-title', null, 'File'),
-    h('dl.lib-kvs', null, kv('Name', p.name), kv('Kind', `${kind}, ${bytes(p.size)}`), kv('Pixels', m?.w && m?.h ? `${m.w} × ${m.h} (${((m.w * m.h) / 1e6).toFixed(1)} MP)` : ''), kv('Frame', m?.seq || ''), kv('Burst', row?.burst ? 'Yes, shot in a run' : ''),
-      kv('Imported', when(p.added)), kv('From', p.source || ''), kv('Exported', p.exported ? when(p.exported) : ''), kv('Kept', missing ? 'Original missing' : 'Only on this phone')),
+    h('dl.lib-kvs', null, kv('Name', p.name), kv('Kind', `${kind}, ${bytes(p.size)}`), kv('Pixels', m?.w && m?.h ? `${m.w} × ${m.h} (${((m.w * m.h) / 1e6).toFixed(1)} MP)` : ''), kv('Frame', m?.seq || ''), kv('Burst', row?.burst ? 'Yes' : ''),
+      kv('Imported', when(p.added)), kv('From', p.source || ''), kv('Exported', p.exported ? when(p.exported) : '')),
     h('h3.lib-fsec-title', null, 'Title and caption'), title, caption,
     h('h3.lib-fsec-title', null, 'Keywords'), kws,
     h('h3.lib-fsec-title', null, 'Edit'), edit,
     inCols.length ? h('h3.lib-fsec-title', null, 'In albums') : null, inCols.length ? colRows : null);
-  const sh = sheet({ title: p.name.replace(/\.(raf|jpe?g)$/i, ''), label: `Info for ${p.name}`, body, foot: h('div.lib-row-end', null, h('button.lib-btn', { onclick: () => { sh.close(); deps.openPhoto(id); } }, 'Edit'), h('button.lib-btn.primary', { onclick: () => { save(); sh.close(); } }, 'Done')) });
+  const sh = sheet({ title: p.name.replace(/\.(raf|jpe?g)$/i, ''), label: `Info for ${p.name}`, body, foot: h('div.lib-row-end', null, h('button.lib-btn', { onclick: () => { sh.close(); deps.openPhoto(id); } }, 'Edit')), onClose: () => { if (title.value.trim() !== (p.title || '') || caption.value.trim() !== (p.caption || '')) save(); } });
   sh.el.classList.add('tall');
-  if (p.edited) deps.editSummary(id).then((r) => { edit.textContent = r.lines.length ? `${r.lines.join(' · ')}${r.steps ? ` · ${r.steps} step${r.steps === 1 ? '' : 's'} of history` : ''}` : 'Edited'; }, () => { edit.textContent = 'Edited'; });
+  if (p.edited) deps.editSummary(id).then((r) => { edit.textContent = r.lines.length ? `${r.lines.join(', ')}` : 'Edited'; }, () => { edit.textContent = 'Edited'; });
   histogram(hist, id, thumbs.verOf(p));
 }
 /** The tile's histogram: luminance filled, red, green and blue as lines. @param {HTMLCanvasElement} c @param {string} id @param {string} ver */
@@ -72,7 +72,7 @@ async function histogram(c, id, ver) {
   for (let i = 0; i < d.length; i += 4) { bins[0][d[i] >> 2]++; bins[1][d[i + 1] >> 2]++; bins[2][d[i + 2] >> 2]++; bins[3][(d[i] * 54 + d[i + 1] * 183 + d[i + 2] * 19) >> 10]++; }
   const top = Math.max(...bins.map((b) => Math.max(...b.subarray(1, 63)))) || 1, W = c.width, H = c.height;
   g.clearRect(0, 0, W, H);
-  g.fillStyle = 'rgba(242,239,232,0.22)'; g.beginPath(); g.moveTo(0, H);
+  g.fillStyle = 'rgba(242,242,242,0.22)'; g.beginPath(); g.moveTo(0, H);
   bins[3].forEach((v, i) => g.lineTo((i / 63) * W, H - Math.min(1, v / top) * (H - 2)));
   g.lineTo(W, H); g.fill();
   ['rgba(255,90,95,0.9)', 'rgba(90,210,120,0.9)', 'rgba(110,160,255,0.9)'].forEach((ink, k) => { g.strokeStyle = ink; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath(); bins[k].forEach((v, i) => { const x = (i / 63) * W, y = H - Math.min(1, v / top) * (H - 2); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); });

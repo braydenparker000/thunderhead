@@ -24,7 +24,7 @@ export function batchKeys(el) {
       h('div.lib-batch-keys', null, key('star', 'Rate', rateSheet), key('flag', 'Flag', flagSheet), key('tag', 'Label', labelSheet), key('album', 'Add to', addSheet),
         key('edit', 'Edit', editSheet), key('export', 'Export', exportSel), key('more', 'More', moreBatch)));
   }
-  /** @type {HTMLElement} */ (el.querySelector('.lib-batch-n')).textContent = `${count(S.sel.size, 'photo')} selected`;
+  /** @type {HTMLElement} */ (el.querySelector('.lib-batch-n')).textContent = `${S.sel.size.toLocaleString('en-US')} selected`;
 }
 
 /** The same change on every selected photo, one transaction, with Undo. @param {Partial<store.Photo>} patch @param {string} said */
@@ -82,9 +82,9 @@ async function groupsSheet(title, go, then) {
 }
 async function editSheet() {
   const ids = selection(), first = store.photos().find((p) => p.id === ids[0]), held = await deps.held(), list = await deps.styles(), stem = (/** @type {string} */ n) => n.replace(/\.(raf|jpe?g)$/i, '');
-  const row = (/** @type {string} */ ic, /** @type {string} */ name, /** @type {string} */ note, /** @type {() => void} */ run, ok = true) => h('button.lib-row', { disabled: !ok, onclick: () => { s.close(); run(); } }, icon(ic, 20), h('span.lib-row-text', null, h('span.lib-row-name', null, name), h('span.lib-row-note', null, note)));
+  const row = (/** @type {string} */ ic, /** @type {string} */ name, /** @type {string} */ note, /** @type {() => void} */ run, ok = true) => h('button.lib-row', { disabled: !ok, onclick: () => { s.close(); run(); } }, icon(ic, 20), h('span.lib-row-text', null, h('span.lib-row-name', null, name), note ? h('span.lib-row-note', null, note) : null));
   const s = sheet({ title: 'Edit', body: h('div.lib-list', null,
-    row('copy', 'Copy edit', first ? `From ${stem(first.name)} · choose what` : '', () => groupsSheet(`Copy from ${stem(first?.name || '')}`, 'Copy', async (g) => { const c = await deps.copyEdit(ids[0], g); snack(c ? 'Edit copied' : 'Not copied: it did not open'); }), !!first),
+    row('copy', 'Copy edit', first ? `From ${stem(first.name)}` : '', () => groupsSheet(`Copy from ${stem(first?.name || '')}`, 'Copy', async (g) => { const c = await deps.copyEdit(ids[0], g); snack(c ? 'Edit copied' : 'Not copied: it did not open'); }), !!first),
     row('paste', 'Paste edit', held ? `${stem(held.name)}’s edit on ${count(ids.length, 'photo')}` : 'Copy an edit first', () => groupsSheet(`Paste on ${count(ids.length, 'photo')}`, 'Paste', (g) => work('Pasting', async (step) => { const r = await deps.pasteEdit(ids, g, step); return `Pasted on ${count(r.done, 'photo')}${r.bad ? ` · ${r.bad} could not be opened` : ''}`; })), !!held),
     row('sync', 'Sync from the first', ids.length > 1 && first ? `${stem(first.name)}’s edit on the other ${ids.length - 1}` : 'Select two or more', () => groupsSheet(`Sync from ${stem(first?.name || '')}`, 'Sync', (g) => work('Syncing', async (step) => { const r = await deps.syncEdit(ids[0], ids, g, step); return `Synced ${count(r.done, 'photo')}${r.bad ? ` · ${r.bad} could not be opened` : ''}`; })), ids.length > 1),
     row('match', 'Match to the first', ids.length > 1 && first ? `${stem(first.name)}’s white balance, and its exposure by how each was shot` : 'Select two or more', () => work(`Matching to ${stem(first?.name || '')}`, async (step) => { const r = await deps.matchTo(ids[0], ids, step); return `Matched ${count(r.done + r.plain, 'photo')}${r.plain ? ` · ${r.plain} white balance only (no shooting data)` : ''}${r.bad ? ` · ${r.bad} left as they were` : ''}`; }), ids.length > 1),
@@ -99,17 +99,17 @@ function moreBatch() {
   const ids = selection(), ps = ids.map((id) => store.photos().find((p) => p.id === id)).filter((p) => !!p), raws = ps.filter((p) => !p.kind);
   const sids = /** @type {string[]} */ ([...new Set(ps.map((p) => p.stack).filter(Boolean))]), stacked = sids.length > 0, allOpen = stacked && sids.every((id) => S.open.has(id));
   const bursts = new Map(); for (const r of ui.view.rows) if (S.sel.has(r.id) && r.burst) bursts.set(r.burst, [...(bursts.get(r.burst) || []), r.id]);
-  const row = (/** @type {string} */ ic, /** @type {string} */ name, /** @type {string} */ note, /** @type {() => void} */ run, ok = true, cls = '') => h(`button.lib-row${cls}`, { disabled: !ok, onclick: () => { s.close(); run(); } }, icon(ic, 20), h('span.lib-row-text', null, h('span.lib-row-name', null, name), h('span.lib-row-note', null, note)));
+  const row = (/** @type {string} */ ic, /** @type {string} */ name, /** @type {string} */ note, /** @type {() => void} */ run, ok = true, cls = '') => h(`button.lib-row${cls}`, { disabled: !ok, onclick: () => { s.close(); run(); } }, icon(ic, 20), h('span.lib-row-text', null, h('span.lib-row-name', null, name), note ? h('span.lib-row-note', null, note) : null));
   const s = sheet({ title: count(ids.length, 'photo'), body: h('div.lib-list', null, ...[
-    row('compare', 'Compare', ids.length >= 2 ? 'Side by side, two to eight' : 'Select two or more', () => import('../survey-pick.js').then((m) => m.surveyFrom(ids)), ids.length >= 2),
-    row('stack', 'Stack', 'One tile for these, the first on top', () => stack(ids), ids.length >= 2 && !stacked),
-    ...(stacked ? [row('stack', allOpen ? 'Collapse stack' : 'Expand stack', allOpen ? 'Show the top frame only' : 'Show every frame in the stack', () => { for (const id of sids) if (allOpen) S.open.delete(id); else S.open.add(id); redraw(); })] : []),
-    row('stack', 'Unstack', 'Each photo in the stack its own tile again', () => unstack(sids), stacked),
-    row('stack', 'Stack each burst', bursts.size ? `${count(bursts.size, 'burst')} among these` : 'No bursts among these', () => stackBursts(bursts), bursts.size > 0),
-    row('copy', 'Merge frames', raws.length >= 2 && raws.length <= 64 ? 'A new photo from a tripod series: less noise, or a bracket’s range' : 'Two to 64 RAFs', () => merge(raws.map((p) => p.id)), raws.length >= 2 && raws.length <= 64),
-    row('stack', 'Fuse burst (handheld)', raws.length >= 2 && raws.length <= 8 ? 'Aligns 2–8 handheld RAFs into one clean, low-noise RAW' : 'Two to 8 RAFs', () => fuseBurst(raws.map((p) => p.id)), raws.length >= 2 && raws.length <= 8),
-    row('info', 'Info', ids.length === 1 ? 'Everything known of it' : 'Select one photo', () => import('./info.js').then((m) => m.infoSheet(ids[0])), ids.length === 1),
-    row('trash', 'Delete', 'From this phone, with a week to bring back', () => del(ids), true, '.danger')].filter((b) => !/** @type {HTMLButtonElement} */ (b).disabled)) });   // (what these photos cannot do is left out)
+    row('compare', 'Compare', '', () => import('../survey-pick.js').then((m) => m.surveyFrom(ids)), ids.length >= 2),
+    row('stack', 'Stack', '', () => stack(ids), ids.length >= 2 && !stacked),
+    ...(stacked ? [row('stack', allOpen ? 'Collapse stack' : 'Expand stack', '', () => { for (const id of sids) if (allOpen) S.open.delete(id); else S.open.add(id); redraw(); })] : []),
+    row('stack', 'Unstack', '', () => unstack(sids), stacked),
+    row('stack', 'Stack each burst', bursts.size ? count(bursts.size, 'burst') : '', () => stackBursts(bursts), bursts.size > 0),
+    row('copy', 'Merge frames', raws.length >= 2 && raws.length <= 64 ? 'From a tripod: less noise, or a bracket’s range' : '', () => merge(raws.map((p) => p.id)), raws.length >= 2 && raws.length <= 64),
+    row('stack', 'Fuse a handheld burst', raws.length >= 2 && raws.length <= 8 ? 'One RAW with less noise' : '', () => fuseBurst(raws.map((p) => p.id)), raws.length >= 2 && raws.length <= 8),
+    row('info', 'Info', '', () => import('./info.js').then((m) => m.infoSheet(ids[0])), ids.length === 1),
+    row('trash', 'Delete', '', () => del(ids), true, '.danger')].filter((b) => !/** @type {HTMLButtonElement} */ (b).disabled)) });   // (what these photos cannot do is left out)
 }
 /** @param {string[]} ids */
 async function stack(ids) { const sid = `s${Date.now().toString(36)}`; await store.updateMany(ids.map((id, i) => [id, { stack: sid, top: i === 0 }])).catch(() => {}); snack(`${count(ids.length, 'photo')} stacked`, { action: 'Undo', run: () => store.updateMany(ids.map((id) => [id, { stack: '', top: false }])) }); }

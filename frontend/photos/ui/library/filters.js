@@ -77,7 +77,7 @@ export function filterSheet() {
     facets.keywords.length ? toggles('Keyword', listOf(facets.keywords), () => f.keyword || [], (v) => set({ keyword: v })) : null,
     toggles('More', [{ v: 'burst', name: 'In a burst' }, { v: 'missing', name: 'Original missing' }], () => [...(f.burst ? ['burst'] : []), ...(f.missing ? ['missing'] : [])], (v) => set({ burst: v.includes('burst') || undefined, missing: v.includes('missing') || undefined }), { look: 'even' }));
   show.addEventListener('click', () => { s.close(); setFilter(f); });
-  body.append(h('button.lib-row', { onclick: () => saveSmart(f, () => s.close()) }, icon('plus', 20), h('span.lib-row-text', null, h('span.lib-row-name', null, 'Save as smart collection'), h('span.lib-row-note', null, 'Photos that match now and later'))));
+  body.append(h('button.lib-row', { onclick: () => saveSmart(f, () => s.close()) }, icon('plus', 20), h('span.lib-row-name', null, 'Save as smart collection')));
   const s = sheet({ title: 'Filter', body, foot: h('div.lib-row-end', null, h('button.lib-text-btn', { onclick: () => { s.close(); setFilter(f.collection ? { collection: f.collection } : {}); } }, 'Clear all'), show) });
   s.el.classList.add('tall');
   tally();
@@ -111,7 +111,7 @@ export function collectionSheet() {
   const s = sheet({ title: 'Collections', body: h('div.lib-list', null, row(null),
     manual.length ? h('p.lib-list-head', null, 'Albums') : null, ...manual.map(row),
     smart.length ? h('p.lib-list-head', null, 'Smart collections') : null, ...smart.map(row),
-    h('form.lib-new', { onsubmit: async (/** @type {Event} */ e) => { e.preventDefault(); if (!name.value.trim()) { name.focus(); return; } const c = await cols.create(name.value); pick(c.id); snack('Album made · add photos in Select'); } }, name, h('button.lib-btn', { type: 'submit' }, 'New album')),
+    h('form.lib-new', { onsubmit: async (/** @type {Event} */ e) => { e.preventDefault(); if (!name.value.trim()) { name.focus(); return; } const c = await cols.create(name.value); pick(c.id); snack('Album made'); } }, name, h('button.lib-btn', { type: 'submit' }, 'New album')),
     isEmpty({ ...S.filter, collection: undefined }) ? null : h('button.lib-row', { onclick: () => { s.close(); saveSmart(S.filter); } }, icon('plus', 20), h('span.lib-row-name', null, 'Save this filter as a smart collection'))) });
 }
 /** @param {cols.Collection} c */
@@ -124,10 +124,10 @@ function editCollection(c) {
 
 export function moreSheet() {
   const go = (/** @type {() => void} */ f) => () => { s.close(); f(); };
-  const size = /** @type {HTMLInputElement} */ (h('input.lib-slider.ed-range', { type: 'range', min: '0', max: '4', step: '1', value: String(4 - S.size), 'aria-label': 'Tile size', oninput: () => { resize(4 - +size.value - S.size); fill(); } })), fill = () => size.style.setProperty('--fill', `${+size.value * 25}%`);
+  const size = /** @type {HTMLInputElement} */ (h('input.lib-slider.ed-range', { type: 'range', min: '0', max: '4', step: '1', value: String(4 - S.size), 'aria-label': 'Photo size', oninput: () => { resize(4 - +size.value - S.size); fill(); } })), fill = () => size.style.setProperty('--fill', `${+size.value * 25}%`);
   fill();
   const s = sheet({ title: 'Library', body: h('div.lib-list', null,
     h('button.lib-row', { onclick: go(() => import('./storage.js').then((m) => m.storageSheet())) }, icon('disk', 20), h('span.lib-row-name', null, 'Storage')),
     h('button.lib-row', { onclick: go(() => void deps.openSettings()) }, icon('gear', 20), h('span.lib-row-name', null, 'Settings')),
-    h('p.lib-list-head', null, 'Tile size'), h('div.lib-slider-row', null, h('span', null, 'Small'), size, h('span', null, 'Big'))) });
+    h('p.lib-list-head', null, 'Photo size'), h('div.lib-slider-row', null, h('span', null, 'Small'), size, h('span', null, 'Big'))) });
 }

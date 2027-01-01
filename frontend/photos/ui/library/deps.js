@@ -112,8 +112,8 @@ export async function home() {
   location.assign(SHELL);
 }
 /** An overlay as a rung of the back ladder (§3.2: `router.overlay(kind, id) → close()`), or null without the router;
- * `onBack` closes it when the router took it away (Back, or a change of place). @param {'sheet' | 'sub'} kind @param {string} id @param {() => void} [onBack] */
-export async function overlay(kind, id, onBack = () => {}) { const r = await router(); return r && typeof r.overlay === 'function' ? r.overlay(kind, id, { onClose: (/** @type {string} */ why) => { if (why !== 'closed') onBack(); } }) : null; }
+ * `onBack` closes it when the router took it away (`why`: 'back', or 'navigate' for a change of place). @param {'sheet' | 'sub'} kind @param {string} id @param {(why: string) => void} [onBack] */
+export async function overlay(kind, id, onBack = () => {}) { const r = await router(); return r && typeof r.overlay === 'function' ? r.overlay(kind, id, { onClose: (/** @type {string} */ why) => { if (why !== 'closed') onBack(why); } }) : null; }
 /** Hears the router's Back for an overlay this file opened (its entry popped): `fn` closes it. @param {(route: any) => void} fn */
 export async function onRoute(fn) { const r = await router(); if (r && typeof r.on === 'function') return r.on('route', fn); return () => {}; }
 /** The tile the photo flies from (§3.5), for whoever asks (WP6's motion, through `index.js` `sharedElement`). */

@@ -42,13 +42,13 @@ function levelsHistogram(el) {
     if (hg) {
       let top = 1; const lum = new Float64Array(256);
       for (let i = 0; i < 256; i++) { lum[i] = (hg.r[i] + hg.g[i] + hg.b[i]) / 3; if (i > 2 && i < 253) top = Math.max(top, lum[i]); }
-      g.fillStyle = 'rgba(236,239,244,0.28)'; g.beginPath(); g.moveTo(0, 96);
+      g.fillStyle = 'rgba(242,242,242,0.28)'; g.beginPath(); g.moveTo(0, 96);
       for (let i = 0; i < 256; i++) g.lineTo(i * 2, 96 - Math.min(1, lum[i] / top) * 90);
       g.lineTo(512, 96); g.fill();
     }
     const d = deps.doc(), b = Number(d.get('levels.black')), w = Number(d.get('levels.white')), gm = Number(d.get('levels.gamma'));
     const mid = b + (w - b) * Math.pow(0.5, 1 / gm);
-    for (const [x, col] of /** @type {[number, string][]} */ ([[b, '#0b0b0b'], [mid, '#8a8e93'], [w, '#f2efe8']])) { g.fillStyle = col; g.strokeStyle = '#e8202a'; g.lineWidth = 2; g.beginPath(); g.moveTo(x * 2, 96); g.lineTo(x * 2 - 7, 84); g.lineTo(x * 2 + 7, 84); g.closePath(); g.fill(); g.stroke(); }
+    for (const [x, col] of /** @type {[number, string][]} */ ([[b, '#0b0b0b'], [mid, '#8e8e8e'], [w, '#f2f2f2']])) { g.fillStyle = col; g.strokeStyle = '#e8202a'; g.lineWidth = 2; g.beginPath(); g.moveTo(x * 2, 96); g.lineTo(x * 2 - 7, 84); g.lineTo(x * 2 + 7, 84); g.closePath(); g.fill(); g.stroke(); }
   };
   void paint();
   onRefresh(() => { if (visible() && !deps.drafting()) void paint(); });

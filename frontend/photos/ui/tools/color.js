@@ -36,7 +36,7 @@ function wbKeys() {
 function wbRow(el) {
   const mode = () => String(deps.doc().get('wb.mode') || 'shot');
   const opts = () => /** @type {[string, string][]} */ ((mode() === 'custom' ? ['custom', ...MODES] : MODES).map((m) => [m, deps.WB_NAMES[m]]));
-  const menu = select({ label: 'White balance', options: opts(), value: mode(), side: (m) => { const k = m === 'custom' ? 0 : deps.engine.wbKelvin(m); return k ? `${k.toLocaleString('en-US')} K` : ''; },
+  const menu = select({ label: 'White balance', bare: true, options: opts(), value: mode(), side: (m) => { const k = m === 'custom' ? 0 : deps.engine.wbKelvin(m); return k ? `${k.toLocaleString('en-US')} K` : ''; },
     onChange: (m) => { if (m === 'auto') deps.engine.autoWb(); else deps.engine.setWb(m); } });
   el.append(menu.el);
   onRefresh(() => { if (el.isConnected) menu.set(mode()); });

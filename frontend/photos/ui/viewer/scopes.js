@@ -58,7 +58,7 @@ async function read() {
 }
 
 // ---- drawing ---------------------------------------------------------------------------------------------------------
-const INK = { r: 'rgba(232,48,48,0.85)', g: 'rgba(63,190,90,0.85)', b: 'rgba(61,123,224,0.9)', l: 'rgba(236,239,244,0.85)' };
+const INK = { r: 'rgba(232,48,48,0.85)', g: 'rgba(63,190,90,0.85)', b: 'rgba(61,123,224,0.9)', l: 'rgba(242,242,242,0.85)' };
 /** Draws a scope of `im` on `c` (its own pixel size). @param {HTMLCanvasElement} c @param {ImageData} im @param {Kind} kind @param {boolean} [log] */
 export function draw(c, im, kind, log = false) {
   const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d')), W = c.width, H = c.height, step = Math.max(1, Math.floor(Math.sqrt((im.width * im.height) / 160000)));

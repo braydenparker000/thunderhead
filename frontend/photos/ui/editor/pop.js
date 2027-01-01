@@ -22,7 +22,7 @@ let savedInert = /** @type {HTMLElement[] | null} */ (null);
 export function pop(o) {
   const was = /** @type {HTMLElement | null} */ (document.activeElement);
   const body = h('div', { class: 't2-pop-body' });
-  const x = h('button', { type: 'button', class: 't2-key t2-pop-x', 'aria-label': 'Close' }, icon('x', 20));
+  const x = h('button', { type: 'button', class: 't2-pop-x', 'aria-label': 'Close' }, icon('x', 22));
   const box = h('section', { class: `t2-pop${o.wide ? ' wide' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': o.title, tabindex: '-1' },
     h('header', { class: 't2-pop-head' }, h('h2', { class: 't2-pop-title' }, o.title), x), body);
   const dim = h('div', { class: 't2-pop-dim' });
@@ -52,10 +52,10 @@ export function pop(o) {
   return close;
 }
 
-/** A list row in a sheet: a label, a line, an icon; `on` marks the current one. @param {{ label: string, line?: string, icon?: string, on?: boolean, danger?: boolean, run: () => void }} o */
+/** A list row in a sheet: an icon, a label, a few words at its right (`line`); `on` marks the current one. @param {{ label: string, line?: string, icon?: string, on?: boolean, danger?: boolean, run: () => void }} o */
 export function row(o) {
   const b = h('button', { type: 'button', class: `t2-prow${o.on ? ' on' : ''}${o.danger ? ' danger' : ''}`, 'aria-current': o.on ? 'true' : null },
-    o.icon ? icon(o.icon, 20) : h('span', { class: 't2-prow-pad' }), h('span', { class: 't2-prow-l' }, o.label, o.line ? h('small', {}, o.line) : null));
+    o.icon ? icon(o.icon, 22) : null, h('span', { class: 't2-prow-l' }, o.label, o.line ? h('small', {}, o.line) : null));
   b.addEventListener('click', o.run);
   return b;
 }

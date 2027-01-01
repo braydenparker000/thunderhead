@@ -82,9 +82,9 @@ export function registerSettings() {
     const basic = defs.filter((d) => !d.adv), adv = defs.filter((d) => d.adv);
     const parts = /** @type {(HTMLElement | null)[]} */ ([]);
     if (id === 'export') parts.push(recipeList(), h('h3', { class: 'ed-set-sub' }, 'Every export'));
-    if (id === 'storage') parts.push(storagePart());
     if (id === 'diagnostics') parts.push(diagPart());
-    if (basic.length) parts.push(h('div', { class: 'ed-set-card' }, ...basic.map(rowOf)));
+    if (id === 'storage') parts.push(storagePart(basic.map(rowOf)));
+    else if (basic.length) parts.push(h('div', { class: 'ed-set-card' }, ...basic.map(rowOf)));
     if (adv.length || id === 'diagnostics') {
       const body = h('div', { class: 'ed-set-card', hidden: true, id: `adv-${id}` }, ...adv.map(rowOf), ...(id === 'diagnostics' ? [verifyRow(), benchRow()] : []));
       const fold = h('button', { type: 'button', class: 'ed-fold', 'aria-expanded': 'false', 'aria-controls': `adv-${id}` }, h('span', {}, 'Advanced'), icon('caret-right', 18));
@@ -92,7 +92,7 @@ export function registerSettings() {
       parts.push(fold, body);
     }
     const keys = CATALOGUE.filter((d) => d.group === id && d.kind !== 'action').map((d) => d.key);
-    const resetKey = h('button', { type: 'button', class: 'ed-btn ed-danger-text' }, 'Reset this page');
+    const resetKey = h('button', { type: 'button', class: 'ed-btn ed-btn-plain' }, 'Reset this page');
     resetKey.addEventListener('click', async () => {
       if (await confirmSheet({ id: 'reset-page', title: `Reset ${g.title}?`, line: 'Every setting on this page goes back to how it started.', yes: 'Reset', danger: true })) {
         await reset(keys);

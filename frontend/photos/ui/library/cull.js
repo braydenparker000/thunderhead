@@ -28,7 +28,7 @@ export function cull(at) {
   const el = h('div.lib-cull', { role: 'dialog', 'aria-label': 'Cull', tabindex: '-1' },
     h('header.lib-cull-top', null, h('button.lib-icon-btn', { 'aria-label': 'Back to the grid', onclick: () => close() }, icon('back')), h('div.lib-heading', null, name, shot), pos,
       h('button.lib-icon-btn', { 'aria-label': 'More', onclick: () => more() }, icon('more')),
-      h('button.lib-pill', { onclick: () => { const id = ids[i]; close(); const t = ui.grid?.tile(id); deps.openPhoto(id, t); } }, 'Edit')),
+      h('button.lib-pill.quiet', { onclick: () => { const id = ids[i]; close(); const t = ui.grid?.tile(id); deps.openPhoto(id, t); } }, 'Edit')),
     stage, strip.el, h('footer.lib-cull-plate', null, keysEl.el));
   (layer.el || document.body).append(el);
   el.focus({ preventScroll: true });
@@ -68,9 +68,9 @@ export function cull(at) {
     paint();
     const go = (/** @type {() => void} */ f) => () => { s.close(); f(); };
     const adv = h('button.lib-row', { role: 'switch', 'aria-checked': String(advance), onclick: () => { advance = !advance; deps.setSetting('cullAdvance', advance); adv.setAttribute('aria-checked', String(advance)); } },
-      icon('right', 20), h('span.lib-row-text', null, h('span.lib-row-name', null, 'Go on by itself'), h('span.lib-row-note', null, 'The next photo after each star or flag')), h('i.lib-switch'));
+      icon('right', 20), h('span.lib-row-name', null, 'Next photo after each mark'), h('i.lib-switch'));
     const s = sheet({ title: rec()?.name.replace(/\.(raf|jpe?g)$/i, '') || 'Photo', body: h('div.lib-list', null, h('p.lib-list-head', null, 'Color label'), labels, adv,
-      h('button.lib-row', { onclick: go(() => void zoom()) }, icon('zoom', 20), h('span.lib-row-text', null, h('span.lib-row-name', null, 'Every pixel'), h('span.lib-row-note', null, 'Or tap the photo twice'))),
+      h('button.lib-row', { onclick: go(() => void zoom()) }, icon('zoom', 20), h('span.lib-row-name', null, 'View at 100 %')),
       h('button.lib-row', { onclick: go(() => void import('./info.js').then((m) => m.infoSheet(ids[i]))) }, icon('info', 20), h('span.lib-row-name', null, 'Info'))) });
   };
   /** A mark on the photo on screen (and the next one, with auto-advance). @param {Partial<store.Photo>} patch */

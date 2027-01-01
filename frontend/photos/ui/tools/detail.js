@@ -48,12 +48,13 @@ function choiceRow(el, path, label, options) {
   el.append(h('div', { class: 't2-field' }, h('span', { class: 't2-field-l' }, label), s.el));
   onRefresh(() => { if (s.el.isConnected) s.set(shown(path)); });
 }
-/** A switch row bound to a document path. @param {HTMLElement} el @param {string} path @param {string} label @param {string} [hint] */
-function switchRow(el, path, label, hint) {
+/** A switch row bound to a document path. @param {HTMLElement} el @param {string} path @param {string} label */
+function switchRow(el, path, label) {
   if (!deps.renders(path)) return;
-  const t = toggle({ label, hint, on: !!deps.doc().get(path), onChange: (on) => deps.doc().commit(path, on, '', `${label} ${on ? 'on' : 'off'}`) });
-  el.append(t.el);
-  onRefresh(() => { if (t.el.isConnected) t.set(!!deps.doc().get(path)); });
+  const t = toggle({ label, on: !!deps.doc().get(path), onChange: (on) => deps.doc().commit(path, on, '', `${label} ${on ? 'on' : 'off'}`) });
+  const kind = () => { t.el.hidden = deps.photo()?.kind === 'jpeg'; };   // (a JPEG's lens was corrected in the camera: there is nothing for it to switch)
+  kind(); el.append(t.el);
+  onRefresh(() => { if (t.el.isConnected) { t.set(!!deps.doc().get(path)); kind(); } });
 }
 
 const wipOn = () => typeof location !== 'undefined' && new URLSearchParams(location.search).get('wip') === '1';
@@ -62,7 +63,7 @@ registerTool('detail', {
   title: 'Detail', icon: 'magnifying-glass-plus',
   sections: [
     controlSection({ id: 'sharpen', title: 'Sharpening', tab: 'detail', paths: SHARPEN_MAIN, open: true,
-      labels: { 'detail.sharpen.amount': 'Sharpening' }, keys: () => [loupe()],
+      keys: () => [loupe()],
       after: (el) => { if (!el.dataset.closeUp) { el.dataset.closeUp = '1'; closeUp(el); } } }),
     controlSection({ id: 'noise', title: 'Noise', tab: 'detail', paths: NOISE_MAIN, open: true,
       after: (el) => { if (!el.dataset.closeUp) { el.dataset.closeUp = '1'; closeUp(el); } } }),
@@ -91,7 +92,7 @@ registerTool('optics', {
   title: 'Lens', icon: 'aperture',
   sections: [
     controlSection({ id: 'lens', title: 'Lens corrections', tab: 'optics', paths: LENS, also: ['optics.profile', 'optics.ca'], open: true,
-      before: (el) => { switchRow(el, 'optics.profile', 'Lens profile', 'From the RAF'); switchRow(el, 'optics.ca', 'Chromatic aberration', 'Automatic'); } }),
+      before: (el) => { switchRow(el, 'optics.profile', 'Lens profile'); switchRow(el, 'optics.ca', 'Chromatic aberration'); } }),
     controlSection({ id: 'defringe', title: 'Defringe', tab: 'optics', paths: DEFRINGE, open: true,
       labels: { get 'optics.defringe.amount'() { return deps.renders('optics.defringe.greenAmount') ? 'Purple amount' : 'Amount'; } },
       before: (el) => { const w = wip(DEFRINGE.slice(1)); if (w && deps.renders(DEFRINGE[1])) el.append(w); } }),

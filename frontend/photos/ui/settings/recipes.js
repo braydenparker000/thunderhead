@@ -1,8 +1,8 @@
 // @ts-check
-// Export recipes (docs/design/EDITOR-ARCHITECTURE.md §5.2): the list (turn several on at once; edit, duplicate, delete,
-// move up or down) and one recipe's page. Each change is one `set('export.recipes', list)`, checked whole by
+// Export recipes (docs/design/EDITOR-ARCHITECTURE.md §5.2): the list (turn several on at once, tap one to edit it) and
+// one recipe's page, which also duplicates it, moves it up or down the list and deletes it. Each change is one `set('export.recipes', list)`, checked whole by
 // app/settings.js (catalogue.js `normRecipe`), so a recipe is never kept half made.
-import { h, icon } from '../shell/dom.js';
+import { h, icon, toast } from '../shell/dom.js';
 import { confirmSheet } from '../shell/sheet.js';
 import { go } from '../../app/router.js';
 import { setting, set, watch } from '../../app/settings.js';
@@ -18,17 +18,12 @@ export function recipeList() {
   const el = h('div', { class: 'ed-recipes' });
   const draw = () => {
     const l = list();
-    el.replaceChildren(...l.map((r, i) => {
+    el.replaceChildren(...l.map((r) => {
       const name = h('div', { class: 'ed-recipe-name' }, r.name), line = h('div', { class: 'ed-recipe-line' }, recipeLine(r));
       const sw = toggle(`recipe-on-${r.id}`, r.on, (on) => save(l.map((x) => (x.id === r.id ? { ...x, on } : x))), `Export with ${r.name}`);
       const edit = h('button', { type: 'button', class: 'ed-recipe-main', 'aria-label': `Edit ${r.name}` }, name, line, icon('caret-right', 18));
       edit.addEventListener('click', () => go({ screen: 'settings', page: `recipe:${r.id}` }));
-      const keys = h('div', { class: 'ed-recipe-keys' },
-        mini('Move up', 'arrow-up', i === 0, () => save(swap(l, i, i - 1))),
-        mini('Move down', 'arrow-down', i === l.length - 1, () => save(swap(l, i, i + 1))),
-        mini('Duplicate', 'copy', l.length >= 24, () => save([...l.slice(0, i + 1), normRecipe({ ...r, id: `${r.id.slice(0, 30)}-${Date.now().toString(36).slice(-4)}`, name: `${r.name} copy`.slice(0, 40), on: false }, i + 1), ...l.slice(i + 1)])),
-        mini('Delete', 'trash', false, async () => { if (await confirmSheet({ id: 'delete-recipe', title: `Delete ${r.name}?`, line: 'The recipe goes. Photos already exported stay.', yes: 'Delete', danger: true })) save(l.filter((x) => x.id !== r.id)); }));
-      return h('div', { class: 'ed-recipe', dataset: { id: r.id } }, h('div', { class: 'ed-recipe-top' }, edit, sw), keys);
+      return h('div', { class: 'ed-recipe', dataset: { id: r.id } }, edit, sw);
     }));
     const add = h('button', { type: 'button', class: 'ed-link-btn', disabled: l.length >= 24 }, icon('plus', 18), h('span', {}, 'Add a recipe'));
     add.addEventListener('click', async () => {
@@ -45,15 +40,9 @@ export function recipeList() {
 }
 /** @param {Recipe[]} l @param {number} a @param {number} b */
 const swap = (l, a, b) => { const c = l.slice(); [c[a], c[b]] = [c[b], c[a]]; return c; };
-/** @param {string} label @param {string} ic @param {boolean} off @param {() => void} run */
-function mini(label, ic, off, run) {
-  const b = h('button', { type: 'button', class: 'ed-key ed-key-icon', 'aria-label': label, disabled: off }, icon(ic, 18));
-  b.addEventListener('click', run);
-  return b;
-}
-
-/** One recipe's page: every field of the schema, but the rows whose key is in `o.omit` ('size', 'file', 'xmp'). A recipe
- * gone (deleted elsewhere) says so. @param {string} id @param {{ omit?: string[] }} [o] */
+/** One recipe's page: every field of the schema, and at its foot its place in the list, Duplicate and Delete. The rows
+ * whose key is in `o.omit` ('on', 'size', 'file') are left out; `o.size` and `o.file` stand in their place. A recipe gone
+ * (deleted elsewhere) says so. @param {string} id @param {{ omit?: string[], size?: Node[], file?: Node[] }} [o] */
 export function recipePage(id, o = {}) {
   const shows = (/** @type {string} */ k) => !o.omit?.includes(k);
   const el = h('div', { class: 'ed-set-group' });
@@ -77,19 +66,22 @@ export function recipePage(id, o = {}) {
     const sizeIn = h('input', { type: 'number', inputmode: 'numeric', class: 'ed-num', value: r.size.value, min: r.size.mode === 'mp' ? 1 : 64, max: r.size.mode === 'mp' ? 40 : 7725, 'aria-label': r.size.mode === 'mp' ? 'Megapixels' : 'Pixels' });
     sizeIn.addEventListener('change', () => put({ size: { mode: r.size.mode, value: Number(sizeIn.value) } }));
     const wm = r.watermark || { text: '', pos: 'br', opacity: 60, scale: 3 };
-    const wmText = h('input', { type: 'text', class: 'ed-text', value: wm.text || '', maxlength: 80, placeholder: 'None (e.g. © Name)', 'aria-label': 'Watermark text', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
+    const wmText = h('input', { type: 'text', class: 'ed-text', value: wm.text || '', maxlength: 80, placeholder: '© Your name', 'aria-label': 'Watermark text', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
     wmText.addEventListener('change', () => { const t = wmText.value.trim(); put({ watermark: t ? { ...wm, text: t } : undefined }); });
     const wmOp = h('input', { type: 'range', class: 'ed-range', min: 10, max: 100, step: 5, value: wm.opacity ?? 60, 'aria-label': 'Watermark opacity' }), wmOpOut = h('output', { class: 'ed-set-out' }, `${wm.opacity ?? 60}%`);
     wmOp.style.setProperty('--fill', `${((wm.opacity ?? 60) - 10) / 0.9}%`);
     wmOp.addEventListener('input', () => { wmOpOut.textContent = `${wmOp.value}%`; wmOp.style.setProperty('--fill', `${(Number(wmOp.value) - 10) / 0.9}%`); });
     wmOp.addEventListener('change', () => { if (wm.text) put({ watermark: { ...wm, opacity: Number(wmOp.value) } }); });
     const hdrVal = r.hdr === true ? 'on' : r.hdr === false ? 'off' : 'default';
-    const del = h('button', { type: 'button', class: 'ed-btn ed-danger-text' }, 'Delete this recipe');
+    const del = h('button', { type: 'button', class: 'ed-btn ed-danger-text' }, 'Delete');
     del.addEventListener('click', async () => { if (await confirmSheet({ id: 'delete-recipe', title: `Delete ${r.name}?`, line: 'The recipe goes. Photos already exported stay.', yes: 'Delete', danger: true })) { await save(l.filter((x) => x.id !== id)); history.back(); } });
+    const at = l.findIndex((x) => x.id === id), word = (/** @type {string} */ text, /** @type {() => void} */ run, off = false) => { const b = h('button', { type: 'button', class: 'ed-btn ed-btn-plain', disabled: off }, text); b.addEventListener('click', run); return b; };
+    const copy = () => save([...l.slice(0, at + 1), normRecipe({ ...r, id: `${r.id.slice(0, 30)}-${Date.now().toString(36).slice(-4)}`, name: `${r.name} copy`.slice(0, 40), on: false }, at + 1), ...l.slice(at + 1)]).then(() => toast('Duplicated'));
     el.replaceChildren(
       h('div', { class: 'ed-set-card' },
         field('Name', nameIn),
-        h('div', { class: 'ed-set-row' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'Export with this recipe'), null), toggle(`r-on-${id}`, r.on, (on) => put({ on }), 'Export with this recipe'))),
+        !shows('on') ? null : h('div', { class: 'ed-set-row' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'Export with this recipe'), null), toggle(`r-on-${id}`, r.on, (on) => put({ on }), 'Export with this recipe'))),
+      ...(o.size || []),
       h('h3', { class: 'ed-set-sub' }, 'File'),
       h('div', { class: 'ed-set-card' },
         choose('Format', RECIPE.format, r.format, (v) => put({ format: v })),
@@ -112,9 +104,12 @@ export function recipePage(id, o = {}) {
         field('Watermark', wmText),
         wm.text ? choose('Position', RECIPE.watermarkPos, wm.pos || 'br', (v) => put({ watermark: { ...wm, pos: v } })) : null,
         wm.text ? h('div', { class: 'ed-set-row stack' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'Opacity', wmOpOut)), wmOp) : null),
-      h('div', { class: 'ed-set-foot' }, del));
+      ...(o.file || []),
+      h('div', { class: 'ed-set-foot' }, word('Duplicate', copy, l.length >= 24),
+        at > 0 ? word('Move up', () => void save(swap(l, at, at - 1))) : null, at < l.length - 1 ? word('Move down', () => void save(swap(l, at, at + 1))) : null, del));
   };
   draw();
-  const stop = watch('export.recipes', () => { if (!el.isConnected) stop(); else if (!el.contains(document.activeElement) || document.activeElement?.getAttribute('role') === 'switch' || document.activeElement?.getAttribute('role') === 'radio') draw(); });
+  // (drawn again at each change, but never under a field being typed in or dragged)
+  const stop = watch('export.recipes', () => { if (!el.isConnected) { stop(); return; } const a = document.activeElement; if (!(a instanceof HTMLInputElement && el.contains(a))) draw(); });
   return el;
 }

@@ -22,8 +22,8 @@ export function openEditor(id, host, photo) {
   const sample = photo || { id: 'x', name: 'DSCF0412.RAF', w: 7725, h: 5151, rating: 4, taken: '2026-11-09' };
   const bar = deps.topbar({ back: { label: 'Back to export', run: () => close() }, title: 'Recipe' });
   const preview = h('div', { class: 'xp-prev', 'aria-live': 'polite' }), sizeCard = h('div', { class: 'xp-part' }), nameCard = h('div', { class: 'xp-part' });
-  const page = deps.recipePage(id, { omit: ['size', 'file'] }), scroll = h('div', { class: 'xp-edit-body' },
-    preview, h('h3', { class: 'ed-set-sub' }, 'Size'), sizeCard, page, h('h3', { class: 'ed-set-sub' }, 'File name'), nameCard);
+  const page = deps.recipePage(id, { omit: ['on', 'size', 'file'], size: [h('h3', { class: 'ed-set-sub' }, 'Size'), sizeCard], file: [h('h3', { class: 'ed-set-sub' }, 'File name'), nameCard] });
+  const scroll = h('div', { class: 'xp-edit-body' }, preview, page);
   const panel = h('div', { class: 'xp-edit', role: 'dialog', 'aria-label': 'Edit recipe' }, bar.el, scroll);
   host.append(panel);
   let gone = false;
@@ -83,7 +83,7 @@ export function openEditor(id, host, photo) {
     nameCard.replaceChildren(
       h('label', { class: 'xp-field wide' }, tpl), live, err,
       h('div', { class: 'xp-tokens', role: 'group', 'aria-label': 'Tokens' }, ...chips),
-      h('div', { class: 'xp-fields' }, text('Suffix', x.suffix, 'none', (v) => put({ suffix: v })), text('Subfolder', x.folder, 'none', (v) => put({ folder: v }))),
+      h('div', { class: 'xp-fields' }, text('Suffix', x.suffix, '', (v) => put({ suffix: v })), text('Subfolder', x.folder, '', (v) => put({ folder: v }))),
       h('p', { class: 'xp-sub' }, deps.canPickFolder() ? 'Subfolders are made when you save to a folder, not in Downloads.' : 'This browser saves to Downloads, which has no subfolders.'));
     show();
   };

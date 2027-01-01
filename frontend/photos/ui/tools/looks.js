@@ -4,7 +4,6 @@
 // Styles (the owner's own and those brought in from Lightroom presets: a tap puts the usual groups on, "Apply part…"
 // asks which groups, "Save as style" keeps this edit), LUTs (.cube tables, with their amount), Fuji recipes, and Import.
 // A search field and a favourites filter (a star on a tile, kept on this phone) narrow every list.
-import { icon } from '../controls/icons.js';
 import { h } from '../controls/h.js';
 import { segmented } from '../controls/basic.js';
 import { slider } from '../controls/slider.js';
@@ -82,6 +81,13 @@ function tileSection(id, title, fill, o = {}) {
 
 /** Brings looks in and says what happened. */
 const bringIn = async () => { const line = await importLooks(); if (line) { deps.say(line); await deps.engine.keptReady(); lists.forEach((l) => l()); } };
+const saveKey = () => key('Save this edit as a style', async () => {
+  const name = await deps.askName('Name this style', `My style ${styleList.length + 1}`);
+  if (!name?.trim()) return;
+  const saved = await deps.styles.saveCurrent(name.trim());
+  if (!saved) await deps.engine.addMine(name.trim(), deps.engine.state());
+  deps.say(`Saved ${name.trim()}`); lists.forEach((l) => l());
+}, { icon: 'plus', text: 'Save as style' });
 const importKey = () => key('Import looks: .cube, .xmp, a .zip pack, or a .zip of camera profiles', bringIn, { icon: 'upload-simple', text: 'Import' });
 
 const filterSection = /** @type {import('../editor/sheet.js').Section} */ ({
@@ -90,7 +96,12 @@ const filterSection = /** @type {import('../editor/sheet.js').Section} */ ({
     const field = h('input', { type: 'search', class: 't2-search', placeholder: 'Search looks', 'aria-label': 'Search looks', enterkeyhint: 'search' });
     field.addEventListener('input', () => { query = field.value; lists.forEach((l) => l()); });
     const seg = segmented({ label: 'Show', options: [['all', 'All'], ['film', 'Film'], ['bw', 'B&W'], ['fav', 'Favorites']], value: kind, small: true, onChange: (v) => { kind = v; lists.forEach((l) => l()); } });
-    el.append(h('div', { class: 't2-row' }, field, importKey()), seg.el);
+    // with nothing to look through (a JPEG, no style, no LUT) there is nothing to search or sort: only what brings one in
+    const draw = () => { field.hidden = seg.el.hidden = !(deps.engine.looks().length || styleList.length || deps.engine.kept('cube').length); };
+    el.append(h('div', { class: 't2-row t2-find' }, field, importKey()), seg.el);
+    draw(); lists.add(draw);
+    void deps.styles.list().then((all) => { styleList = all; draw(); }, () => {});
+    onRefresh(() => { if (el.isConnected) draw(); else lists.delete(draw); });
   },
   edited: () => 0, reset: () => {}, beforeAfter: () => {},
 });
@@ -108,22 +119,15 @@ registerTool('looks', {
   sections: [
     filterSection,
     tileSection('profiles', 'Profiles', (el, s) => {
-      const amount = h('div', {}), jpegNote = note('A JPEG has no camera profiles: its colors are already the camera’s own.');
-      jpegNote.hidden = true;
-      el.append(jpegNote, amount); sliders(amount, ['look.amount'], { tab: 'looks' });
+      const amount = h('div', {}); el.append(amount); sliders(amount, ['look.amount'], { tab: 'looks' });
       return () => {
         amount.hidden = !deps.engine.looks().length;   // (a JPEG has no profile table for Amount to scale)
         const on = deps.engine.look(), st = deps.engine.state();
         const all = deps.engine.looks().filter((l) => (kind === 'film' ? !/^Adobe/.test(l.label) : kind === 'bw' ? l.mono : true) && match(l.label, l.id));
-        const isJpegEmpty = !all.length && deps.photo()?.kind === 'jpeg';
-        jpegNote.hidden = !isJpegEmpty;
-        s.el.hidden = isJpegEmpty;
-        if (!isJpegEmpty) {
-          s.set(all.map((l) => ({ id: l.id, tileKey: `look:${l.id}`, name: l.label, tag: l.asShot ? 'As shot' : '', on: l.id === on, fav: favs().has(l.id), star: () => star(l.id),
+        s.set(all.map((l) => ({ id: l.id, tileKey: `look:${l.id}`, name: l.label, tag: l.asShot ? 'As shot' : '', on: l.id === on, fav: favs().has(l.id), star: () => star(l.id),
             src: () => deps.engine.tile(`look:${l.id}`, st ? { ...deps.engine.state(), profile: l.id } : null, 168, { amount: 1 }) || deps.engine.jpeg(), pick: () => { deps.engine.pickLook(l.id); lists.forEach((x) => x()); } })));
-        }
       };
-    }, { open: true, paths: ['look.profile', 'look.amount'] }),
+    }, { open: true, paths: ['look.profile', 'look.amount'], hidden: () => deps.photo()?.kind === 'jpeg' }),   // (a JPEG's colours are already the camera's: it has no profiles)
     tileSection('styles', 'Styles', (el, s) => {
       const findStyle = (/** @type {string} */ id) => styleList.find((x) => x.id === id) || deps.engine.keptGet(id);
       let amtGest = '';
@@ -139,13 +143,7 @@ registerTool('looks', {
         const got = await pickGroups({ title: `Apply ${look.name}`, groups: deps.GROUPS, chosen: look.groups?.length ? look.groups : STYLE_GROUPS, action: 'Apply' });
         if (got?.length) applyStyle(look, got, styleAmount);
       }, { text: 'Apply part…' });
-      const save = key('Save this edit as a style', async () => {
-        const name = await deps.askName('Name this style', `My style ${styleList.length + 1}`);
-        if (!name?.trim()) return;
-        const saved = await deps.styles.saveCurrent(name.trim());
-        if (!saved) await deps.engine.addMine(name.trim(), deps.engine.state());
-        deps.say(`Saved ${name.trim()}`); lists.forEach((l) => l());
-      }, { icon: 'plus', text: 'Save as style' });
+      const save = saveKey();
       const del = key('Delete the last style tapped', async () => { if (!lastStyle) return; await deps.styles.deleteStyle(lastStyle); lastStyle = ''; styleBase = null; lists.forEach((l) => l()); }, { icon: 'trash' });
       el.prepend(h('div', { class: 't2-row' }, save, part, del));
       el.append(strength.el);
@@ -158,12 +156,12 @@ registerTool('looks', {
           pick: () => { syncStylePhoto(); lastStyle = l.id; styleAmount = 100; strength.set(100); applyStyle(l, l.groups?.length ? l.groups : STYLE_GROUPS, 100); paint(); } })));
       };
       return () => { void deps.styles.list().then((all) => { styleList = all; paint(); }); };
-    }, { empty: 'Get an edit you like, then Save as style: one tap puts it on any photo.' }),
+    }, { empty: 'Save an edit as a style to put it on any photo in one tap.' }),
     tileSection('luts', 'LUTs', (el, s) => {
       const amount = h('div', {}); el.append(amount); sliders(amount, ['look.lut.amount'], { tab: 'looks', labels: { 'look.lut.amount': 'Amount' } });
       return () => { const on = deps.engine.cubeOn(); amount.hidden = !on; s.set(deps.engine.kept('cube').filter((l) => match(l.name, l.id) && kind !== 'bw').map((l) => ({ id: l.id, tileKey: `cube:${l.id}`, name: l.name, tag: l.pack || '', on: l.id === on, fav: favs().has(l.id), star: () => star(l.id),
         src: () => deps.engine.tile(`cube:${l.id}`, { ...deps.engine.state(), cube: l.id }, 168, { cube: 1 }) || deps.engine.jpeg(), pick: () => { deps.engine.pickCube(l.id); lists.forEach((x) => x()); } }))); };
-    }, { paths: ['look.lut.id', 'look.lut.amount'], empty: 'Import a .cube file and it shows here on your photo.' }),
+    }, { paths: ['look.lut.id', 'look.lut.amount'], empty: 'Import a .cube file to see it on your photo.' }),
     tileSection('recipes', 'Fuji recipes', (el, s) => {
       /** @type {any} */ let R = null, group = '';
       const groupsRow = h('div', { class: 't2-chips' }); el.prepend(groupsRow);
@@ -179,10 +177,10 @@ registerTool('looks', {
     }, { grid: true, hidden: () => deps.photo()?.kind === 'jpeg' }),
   ],
   // the camera's profiles where the photo has them (a RAF); a JPEG shows the owner's own styles and LUTs, and with none of
-  // either, what a look is and the key that brings one in
+  // either, the two keys that make or bring in the first one
   peek: (el) => {
     const s = strip({ label: 'Looks', onScroll: (on) => deps.tilesScrolling(on) });
-    const none = h('div', { class: 't2-none' }, icon('cassette', 44), h('p', {}, h('b', {}, 'No looks yet'), 'Import a preset or a .cube LUT, or save an edit as your own style.'), importKey());
+    const none = h('div', { class: 't2-none' }, h('p', {}, 'Keep this edit as a style, or bring in presets and LUTs.'), saveKey(), importKey());
     el.append(s.el, none);
     /** @returns {import('../looks/strip.js').Tile[]} */
     const profiles = () => { const on = deps.engine.look(); return deps.engine.looks().map((l) => ({ id: l.id, tileKey: `look:${l.id}`, name: l.label, on: l.id === on, src: () => deps.engine.tile(`look:${l.id}`, { ...deps.engine.state(), profile: l.id }, 168, { amount: 1 }) || deps.engine.jpeg(), pick: () => { deps.engine.pickLook(l.id); draw(); } })); };

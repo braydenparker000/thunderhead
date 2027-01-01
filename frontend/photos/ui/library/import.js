@@ -17,12 +17,12 @@ const OURS = /\.(raf|jpe?g)$/i;
 
 export function importSheet() {
   const dirOk = typeof /** @type {any} */ (window).showDirectoryPicker === 'function';
-  const row = (/** @type {string} */ ic, /** @type {string} */ name, /** @type {string} */ note, /** @type {() => void} */ run) => h('button.lib-row', { onclick: () => { s.close(); run(); } }, icon(ic, 20), h('span.lib-row-text', null, h('span.lib-row-name', null, name), h('span.lib-row-note', null, note)));
+  const row = (/** @type {string} */ ic, /** @type {string} */ name, /** @type {string} */ note, /** @type {() => void} */ run) => h('button.lib-row', { onclick: () => { s.close(); run(); } }, icon(ic, 20), h('span.lib-row-text', null, h('span.lib-row-name', null, name), note ? h('span.lib-row-note', null, note) : null));
   const s = sheet({ title: 'Import', body: h('div.lib-list', null,
-    row('import', 'Choose photos', 'RAFs and JPEGs from this phone’s files', () => pick()),
-    row('card', 'From a card or the camera', dirOk ? 'Plug in the reader or the camera by USB-C, then choose its DCIM folder' : 'Plug in the reader or the camera by USB-C, then choose the photos in its DCIM folder', () => (dirOk ? folder() : pick())),
+    row('import', 'Choose photos', '', () => pick()),
+    row('card', 'From a card or the camera', dirOk ? 'Plug it in by USB-C, then choose its DCIM folder' : 'Plug it in by USB-C, then choose the photos in DCIM', () => (dirOk ? folder() : pick())),
     matchMedia('(pointer: fine)').matches ? h('p.lib-list-note', null, 'Or drop photos anywhere on the Library.') : null,
-    h('p.lib-list-note', null, 'They are copied onto this phone and stay here. The originals on the card are not touched.')) });
+    h('p.lib-list-note', null, 'Photos are copied. Nothing on the card changes.')) });
 }
 /** The phone's file picker. */
 function pick() {

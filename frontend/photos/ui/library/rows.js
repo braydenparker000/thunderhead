@@ -1,7 +1,8 @@
 // @ts-check
 // How the Library's photos lie (ui/library/grid.js): each whole, in its own proportion, in rows that fill the width.
 // A row takes photos until they would stand about as tall as the tile size asks, then is stretched or shrunk to end at
-// the edge; the last row of a day is left as long as its photos are. Tall photos ask for a taller row than wide ones, so
+// the edge; the last row of a day fills it too where its photos would not stand much taller for it, and is else left as
+// long as they are. Tall photos ask for a taller row than wide ones, so
 // a portrait is not a sliver beside them. Pure arithmetic over the proportions, once for a view: no page, no reading
 // (tests/photos-rows.test.mjs runs it in node).
 
@@ -48,7 +49,7 @@ export function lay(rows, sections, width, cols) {
         off = o;
         if (o <= 0) break;
       }
-      const full = i + k < end || off < 0.14; // (the last row of a day: full when it nearly is, else as tall as a row of these should be)
+      const full = i + k < end || (off < 0.5 && tall < H * 2); // (the last row of a day: full unless its photos would stand 1.65 times as tall as they should)
       const hh = Math.round(full ? tall : H * Math.sqrt((1.5 * k) / sum)),
         per = full ? tall : hh;
       let left = 0;

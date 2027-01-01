@@ -242,12 +242,12 @@ function make(P, editNow, own) {
       errBar = document.createElement('div');
       errBar.className = 'vw-graph-err';
       errBar.setAttribute('role', 'alert');
-      errBar.style.cssText = 'position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;background:rgba(18,18,22,0.92);color:#f2efe8;font-size:13px;border:1px solid rgba(255,255,255,0.16);pointer-events:auto';
+      errBar.style.cssText = 'position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:8px;padding:4px 4px 4px 16px;border-radius:999px;background:var(--ed-surface-3);color:var(--ed-ink);font-size:14px;pointer-events:auto';
       const txt = document.createElement('span');
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = 'Retry';
-      btn.style.cssText = 'padding:4px 10px;border-radius:6px;border:none;background:#e8202a;color:#fff;font-weight:600;cursor:pointer';
+      btn.style.cssText = 'min-height:44px;padding:0 16px;border-radius:999px;border:none;background:none;color:var(--ed-ink-on);font:700 14px var(--ed-font);cursor:pointer';
       btn.addEventListener('click', () => { clearErr(); d.moved(true); });
       errBar.append(txt, btn);
       box.append(errBar);
@@ -286,7 +286,7 @@ function make(P, editNow, own) {
         onError: (/** @type {any} */ e) => {
           if (!seen) { fail(codeOf(e), e); return; }
           if (own) D.fault?.('draw', e, { step: `draw-${info.making || 'none'}`.slice(0, 24), level: info.level, seen: 1 });
-          const whyMsg = e?.name === 'NoRoom' ? 'Low GPU memory — couldn’t update the picture.' : e?.name === 'DeviceLost' ? 'Graphics reset — couldn’t update the picture.' : 'Couldn’t update the picture.';
+          const whyMsg = e?.name === 'NoRoom' ? 'Low GPU memory: the picture was not updated.' : e?.name === 'DeviceLost' ? 'Graphics reset: the picture was not updated.' : 'The picture was not updated.';
           info = { ...info, making: null, progress: 1, why: whyMsg };
           tell();
           if (!retried) {
@@ -318,8 +318,8 @@ function make(P, editNow, own) {
       docEvents?.addEventListener('change', changed); offs.push(() => docEvents?.removeEventListener('change', changed));
       S?.events?.addEventListener('draw', changed); offs.push(() => S?.events?.removeEventListener('draw', changed));   // (the session's own: the Crop board's uncropped picture, "as shot" held)
       // (the viewport hears the reset itself and asks again in its own time: present.js AGAIN_MS; nothing is asked from here)
-      const onLost = () => { clearErr(); if (!info.why) info = { ...info, why: 'Graphics reset — redrawing…' }; tell(); };
-      const onOom = () => { if (seen) showErr('Low GPU memory — couldn’t update the picture.'); };
+      const onLost = () => { clearErr(); if (!info.why) info = { ...info, why: 'Graphics reset. Redrawing…' }; tell(); };
+      const onOom = () => { if (seen) showErr('Low GPU memory: the picture was not updated.'); };
       addEventListener('th-graph-lost', onLost); offs.push(() => removeEventListener('th-graph-lost', onLost));
       addEventListener('th-gpu-oom', onOom); offs.push(() => removeEventListener('th-gpu-oom', onOom));
       const offLift = D.onLift(() => { dragOver(); settled = false; clearTimeout(stillT); stillT = 0; if (!paused) vp?.draft(false); });

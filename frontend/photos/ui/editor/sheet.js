@@ -71,21 +71,35 @@ export function createSheet(host, o) {
   host.append(grab, o.tabsEl, ...(o.subsEl ? [o.subsEl] : []), peekEl, body);   // (the modes stand last on a phone by CSS order: the keyboard meets them first either way)
   /** @type {Map<string, { el: HTMLElement, built: Set<string>, heads: Map<string, HTMLElement> }>} */
   const panes = new Map();
+  /** @type {null | { y: number, h0: number, id: number, moved: boolean }} */
+  let g = null;   // (a drag of the grabber)
   let tab = '', height = /** @type {Height} */ ('peek'), unpeek = /** @type {(() => void) | void} */ (undefined);
 
-  /** The px of a height on this screen (§4.1: peek 194 over the modes' row, half 40 %, full 74 % of the screen: at 88 % the photo was a stamp nobody could judge a change by; half was 46 %
-   * until the rows went from 56 to 48 px: the same rows show and the photo has 50 px more on a 832 px screen). @param {Height} hh */
-  const px = (hh) => { const H = host.parentElement?.clientHeight || innerHeight; return hh === 'peek' ? 194 + 68 : hh === 'half' ? Math.round(H * 0.40) + 56 : Math.round(H * 0.74); };
+  /** The px of a height on this screen (§4.1: peek 194 over the modes' row, half 40 %, full as tall as the tab's tools
+   * are, up to 74 % of the screen: at 88 % the photo was a stamp nobody could judge a change by). @param {Height} hh */
+  const px = (hh) => {
+    const H = host.parentElement?.clientHeight || innerHeight, half = Math.round(H * 0.40) + 56;
+    return hh === 'peek' ? 194 + 68 : hh === 'half' ? half : Math.max(half, Math.min(Math.round(H * 0.74), tools()));
+  };
+  /** What the open tab's tools and what stands round them need, or all there is while they are not laid out. */
+  const tools = () => {
+    const pane = body.hidden ? 0 : panes.get(tab)?.el.offsetHeight || 0;
+    return pane ? [...host.children].reduce((n, c) => n + (c === body ? 0 : /** @type {HTMLElement} */ (c).offsetHeight), pane + 16) : Infinity;
+  };
+  /** The height the sheet stands at now, in px: a tab's tools growing or folding at full move it. */
+  let stood = 0;
+  const grown = new ResizeObserver(() => { if (height === 'full' && !g && !o.docked?.() && Math.abs(px('full') - stood) > 1) setHeight('full', false); });
   function setHeight(/** @type {Height} */ hh, remember = true) {
     height = hh;
     host.dataset.height = hh;
-    host.style.setProperty('--t2-sheet-h', `${px(hh)}px`);
     if (remember && tab) keep(`h.${tab}`, hh);
     peekEl.hidden = hh !== 'peek' || !!o.docked?.();
     body.hidden = hh === 'peek' && !o.docked?.();
     fillPeek();
+    stood = px(hh);
+    host.style.setProperty('--t2-sheet-h', `${stood}px`);
     grab.setAttribute('aria-valuetext', hh);
-    o.onHeight?.(hh, px(hh));
+    o.onHeight?.(hh, stood);
   }
 
   /** The tab's peek, drawn while that height shows and taken away when it does not (nothing of it is there twice). */
@@ -104,7 +118,7 @@ export function createSheet(host, o) {
   /** @param {string} id */
   function paneOf(id) {
     let p = panes.get(id);
-    if (!p) { p = { el: h('div', { class: 't2-pane', role: 'tabpanel', id: `t2-pane-${id}`, 'aria-labelledby': `t2-tab-${id}`, dataset: { tab: id } }), built: new Set(), heads: new Map() }; panes.set(id, p); body.append(p.el); }
+    if (!p) { p = { el: h('div', { class: 't2-pane', role: 'tabpanel', id: `t2-pane-${id}`, 'aria-labelledby': `t2-tab-${id}`, dataset: { tab: id } }), built: new Set(), heads: new Map() }; panes.set(id, p); body.append(p.el); grown.observe(p.el); }
     return p;
   }
   /** Draws a tab's sections (each header always; a body the first time it is open), preserving `t.sections` order. @param {string} id */
@@ -190,8 +204,6 @@ export function createSheet(host, o) {
   toolEvents.addEventListener('refresh', () => { if (tab && host.isConnected) refreshHeads(tab); });
 
   // the grabber: dragged, the sheet follows the finger and snaps to the nearest height; tapped, it steps up (peek → half → full → peek)
-  /** @type {null | { y: number, h0: number, id: number, moved: boolean }} */
-  let g = null;
   const startDrag = (/** @type {PointerEvent} */ e) => {
     if (o.docked?.()) return;
     g = { y: e.clientY, h0: px(height), id: e.pointerId, moved: false };
@@ -207,7 +219,7 @@ export function createSheet(host, o) {
   const drop = (/** @type {PointerEvent} */ e) => {
     if (!g || e.pointerId !== g.id) return;
     const dy = g.y - e.clientY, moved = g.moved; g = null; host.classList.remove('dragging');
-    if (!moved) { setHeight(height === 'peek' ? 'half' : height === 'half' ? 'full' : 'peek'); return; }
+    if (!moved) { setHeight(height === 'peek' ? 'half' : height === 'half' && px('full') > px('half') ? 'full' : 'peek'); return; }
     const to = px(height) + dy, near = HEIGHTS.reduce((a, b) => (Math.abs(px(b) - to) < Math.abs(px(a) - to) ? b : a));
     // a fling past half a step carries on in its direction
     setHeight(near);

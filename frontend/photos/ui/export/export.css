@@ -14,7 +14,7 @@
 .xp-photos::-webkit-scrollbar{display:none}
 .xp-photo{flex:none;width:auto;height:96px;background:var(--ed-surface-2)}
 .xp-photos.one{justify-content:center;padding:0}
-.xp-photos.one .xp-photo{height:auto;max-width:100%;max-height:30vh;background:none}
+.xp-photos.one .xp-photo{height:auto;max-width:100%;max-height:27vh;background:none}
 
 /* parts */
 .xp-sec{margin-top:var(--ed-s-6)}
@@ -90,10 +90,6 @@
 .xp-edit.out{transform:translateX(100%)}
 .xp-edit>.ed-bar{flex:none;background:var(--ed-surface-0)}
 .xp-edit-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 0 var(--ed-s-7) var(--ed-s-5);box-sizing:border-box}
-.xp-edit-body{display:flex;flex-direction:column}
-.xp-edit-body>*,.xp-edit-body>.ed-set-group>*{flex:none}
-.xp-edit-body>.ed-set-group{display:contents}
-.xp-edit-body .ed-set-foot{order:1}   /* Settings' Delete goes last, under this screen's cards */
 .xp-prev,.xp-part{margin-right:var(--ed-s-5)}
 .xp-prev{display:flex;flex-direction:column;gap:4px;margin-top:var(--ed-s-1)}
 .xp-part{padding-top:var(--ed-s-2)}
@@ -108,7 +104,7 @@
 .xp-num-in{padding-right:40px;font-weight:700}
 .xp-unit{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:var(--ed-fs-small);font-weight:500;color:var(--ed-ink-3);pointer-events:none}
 .xp-times{padding-bottom:12px;font-weight:700;color:var(--ed-ink-3)}
-.xp-live{margin:var(--ed-s-2) 0 0;font-size:var(--ed-fs-small);font-weight:700;color:var(--ed-ink);overflow-wrap:anywhere}
+.xp-live{margin:var(--ed-s-2) 0 0;font-size:var(--ed-fs-small);color:var(--ed-ink-3);overflow-wrap:anywhere}
 .xp-err{margin:4px 0 0;font-size:var(--ed-fs-label);font-weight:500;color:var(--ed-red-text)}
 .xp-err:empty{display:none}
 

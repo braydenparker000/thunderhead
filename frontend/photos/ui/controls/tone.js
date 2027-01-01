@@ -107,7 +107,7 @@ const DRAWN = {
   'presence.saturation': HUES.map((c, i) => [c, wedge(i)]),
   'presence.vibrance': [
     ...HUES.map((c, i) => /** @type {[string, string]} */ ([c, wedge(i)])),
-    ['#101214', round(6.8)],
+    ['#111', round(6.8)],
     ['c', round(5.4)],
   ],
   'color.chrome': [

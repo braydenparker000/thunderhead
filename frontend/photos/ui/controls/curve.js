@@ -60,7 +60,7 @@ export const removePoint = (pts, i) => (i <= 0 || i >= pts.length - 1 ? pts : /*
 /** Whether a curve is the identity. @param {Pts | null | undefined} pts */
 export const isLinear = (pts) => !pts || pts.every((p) => Math.abs(p[0] - p[1]) < 1e-4);
 
-const INK = /** @type {Record<string, string>} */ ({ rgb: '#eceff4', luma: '#f2e2b6', r: '#ff6b6b', g: '#5fd38d', b: '#6aa2ff' });
+const INK = /** @type {Record<string, string>} */ ({ rgb: '#f2f2f2', luma: '#f2e2b6', r: '#ff6b6b', g: '#5fd38d', b: '#6aa2ff' });
 const SV = 'http://www.w3.org/2000/svg';
 const s = (/** @type {string} */ tag, /** @type {Record<string, string>} */ a = {}) => { const e = document.createElementNS(SV, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); return e; };
 
