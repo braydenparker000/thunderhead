@@ -101,7 +101,7 @@ function moreBatch() {
   const sids = /** @type {string[]} */ ([...new Set(ps.map((p) => p.stack).filter(Boolean))]), stacked = sids.length > 0, allOpen = stacked && sids.every((id) => S.open.has(id));
   const bursts = new Map(); for (const r of ui.view.rows) if (S.sel.has(r.id) && r.burst) bursts.set(r.burst, [...(bursts.get(r.burst) || []), r.id]);
   const row = (/** @type {string} */ ic, /** @type {string} */ name, /** @type {string} */ note, /** @type {() => void} */ run, ok = true, cls = '') => h(`button.lib-row${cls}`, { disabled: !ok, onclick: () => { s.close(); run(); } }, icon(ic, 20), h('span.lib-row-text', null, h('span.lib-row-name', null, name), h('span.lib-row-note', null, note)));
-  const s = sheet({ title: count(ids.length, 'photo'), body: h('div.lib-list', null,
+  const s = sheet({ title: count(ids.length, 'photo'), body: h('div.lib-list', null, ...[
     row('compare', 'Compare', ids.length >= 2 ? 'Side by side, two to eight' : 'Select two or more', () => import('../survey-pick.js').then((m) => m.surveyFrom(ids)), ids.length >= 2),
     row('stack', 'Stack', 'One tile for these, the first on top', () => stack(ids), ids.length >= 2 && !stacked),
     ...(stacked ? [row('stack', allOpen ? 'Collapse stack' : 'Expand stack', allOpen ? 'Show the top frame only' : 'Show every frame in the stack', () => { for (const id of sids) if (allOpen) S.open.delete(id); else S.open.add(id); redraw(); })] : []),
@@ -110,7 +110,7 @@ function moreBatch() {
     row('copy', 'Merge frames', raws.length >= 2 && raws.length <= 64 ? 'A new photo from a tripod series: less noise, or a bracket’s range' : 'Two to 64 RAFs', () => merge(raws.map((p) => p.id)), raws.length >= 2 && raws.length <= 64),
     row('stack', 'Fuse burst (handheld)', raws.length >= 2 && raws.length <= 8 ? 'Aligns 2–8 handheld RAFs into one clean, low-noise RAW' : 'Two to 8 RAFs', () => fuseBurst(raws.map((p) => p.id)), raws.length >= 2 && raws.length <= 8),
     row('info', 'Info', ids.length === 1 ? 'Everything known of it' : 'Select one photo', () => import('./info.js').then((m) => m.infoSheet(ids[0])), ids.length === 1),
-    row('trash', 'Delete', 'From this phone, with a week to bring back', () => del(ids), true, '.danger')) });
+    row('trash', 'Delete', 'From this phone, with a week to bring back', () => del(ids), true, '.danger')].filter((b) => !/** @type {HTMLButtonElement} */ (b).disabled)) });   // (what these photos cannot do is left out)
 }
 /** @param {string[]} ids */
 async function stack(ids) { const sid = `s${Date.now().toString(36)}`; await store.updateMany(ids.map((id, i) => [id, { stack: sid, top: i === 0 }])).catch(() => {}); snack(`${count(ids.length, 'photo')} stacked`, { action: 'Undo', run: () => store.updateMany(ids.map((id) => [id, { stack: '', top: false }])) }); }

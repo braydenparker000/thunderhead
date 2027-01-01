@@ -116,7 +116,7 @@ test('the Settings screen draws every key of the catalogue; search; Reset this p
   await page.tap('.ed-set-nav[data-page=interface]');
   await page.waitForSelector('.ed-set-page[data-page=interface]');
   await page.locator('.ed-set-page .ed-btn', { hasText: 'Reset this page' }).tap();
-  await page.locator('.ed-layer .ed-btn', { hasText: 'Reset' }).tap();
+  await page.locator('.ed-ask button', { hasText: 'Reset' }).tap();
   await until(() => page.evaluate(async () => (await import('/photos/app/settings.js')).setting('ui.grid') === 'none'), { message: 'ui.grid reset' });
   await page.goBack();
   // recipes
@@ -133,7 +133,7 @@ test('the Settings screen draws every key of the catalogue; search; Reset this p
   await page.locator('.ed-recipe[data-id=small] [role=switch]').tap();
   await until(() => page.evaluate(async () => (await import('/photos/app/settings.js')).setting('export.recipes').filter((r) => r.on).map((r) => r.id).join() === 'small'), { message: 'only small recipe on' });
   await page.locator('.ed-recipe').last().locator('[aria-label=Delete]').tap();
-  await page.locator('.ed-layer .ed-btn', { hasText: 'Delete' }).tap();
+  await page.locator('.ed-ask button', { hasText: 'Delete' }).tap();
   await page.waitForFunction(() => document.querySelectorAll('.ed-recipe').length === 2);
   // a recipe's own page: its name and quality
   await page.locator('.ed-recipe[data-id=full] .ed-recipe-main').tap();

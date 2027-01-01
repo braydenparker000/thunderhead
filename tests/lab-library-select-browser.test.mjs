@@ -57,9 +57,9 @@ test('select: paint a run, a section, a range; rate, flag, label with Undo; albu
   await until(page, async () => (await import('/photos/ui/library/collections.js')).list().some((c) => c.name === 'Harbour walk' && c.ids.length === 9));
   // the section's Select: all of the day; again: none of it
   await key(page, 'None').click();
-  await page.getByRole('button', { name: /^Select all of Tue, Oct 20/ }).first().click();
+  await page.getByRole('button', { name: /^Select all of Tuesday, October 20/ }).first().click();
   assert.equal((await sel(page)).length, 40);
-  await page.getByRole('button', { name: /^Select all of Tue, Oct 20/ }).first().click();
+  await page.getByRole('button', { name: /^Select all of Tuesday, October 20/ }).first().click();
   assert.equal((await sel(page)).length, 0);
   // stack p10 … p12 (one tile, a count of 3), then unstack
   for (const id of ['p10', 'p11', 'p12']) await page.click(`.lib-tile[data-id="${id}"]`);

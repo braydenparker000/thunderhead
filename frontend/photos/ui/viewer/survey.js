@@ -12,10 +12,12 @@ import * as deps from './deps.js';
 import { h, icon } from '../shell/dom.js';
 import { starRow } from '../controls/glyphs.js';
 import { pencil } from '../library/pencil.js';
+import { markKeys } from '../library/marks.js';
 import { play, reduced } from '../motion/motion.js';
 
 const MAX = 8, LABELS = /** @type {const} */ (['red', 'yellow', 'green', 'blue', 'purple']), INK = { red: '#e8202a', yellow: '#e8c22a', green: '#3fae5a', blue: '#3d7be0', purple: '#9a5ad8' };
 let el = /** @type {HTMLElement | null} */ (null), ids = /** @type {string[]} */ ([]), chosen = 0, z = 1, cu = 0.5, cv = 0.5, local = false;
+let keys5 = /** @type {ReturnType<typeof markKeys> | null} */ (null);
 const panes = /** @type {Map<string, { el: HTMLElement, img: HTMLImageElement, wrap: HTMLElement, url: string }>} */ (new Map());
 
 /** Resolves once `library:survey` is heard: the Library waits for it before its first emit (ui/library/deps.js `survey`). */
@@ -56,7 +58,12 @@ function build() {
   done.addEventListener('click', leave);
   const bar = h('header', { class: 'vw-sv-bar' }, h('div', { class: 'vw-sv-title' }), h('span', { class: 'vw-sv-hint' }, 'Pinch or drag any photo: all follow'), done);
   const grid = h('div', { class: 'vw-sv-grid', role: 'listbox', 'aria-label': 'Photos in the survey', tabindex: '0' });
-  const foot = h('div', { class: 'vw-sv-foot' });
+  // the foot: the cull view's own marks (stars over Reject and Pick), for the pane chosen
+  keys5 = markKeys({ get: () => /** @type {any} */ (deps.record(ids[chosen])), set: mark });
+  const edit = h('button', { type: 'button', class: 'vw-sv-edit' }, 'Edit');
+  edit.addEventListener('click', () => { const pick = ids[chosen]; leave(); setTimeout(() => deps.openInEditor(pick), 0); });
+  bar.insertBefore(edit, done);
+  const foot = h('div', { class: 'vw-sv-foot' }, h('div', { class: 'vw-sv-labels', role: 'group', 'aria-label': 'Color label' }), keys5.el);
   el = h('div', { class: 'vw-survey', role: 'dialog', 'aria-label': 'Survey' }, bar, grid, foot);
   (deps.screenEl('editor') || document.body).append(el);
   gestures(grid);
@@ -78,7 +85,9 @@ function remove(id) {
   if (next.length < 2) { leave(); return; }
   if (!local && deps.route()) deps.replace({ survey: next, photo: next[0] }); else show(next);
 }
-/** The chosen pane's marks and the foot: stars, flags, labels, Edit. */
+/** Puts a mark on the chosen pane's photo. @param {any} patch */
+function mark(patch) { void deps.mark(ids[chosen], patch).then(marks); }
+/** Each pane's own marks, and the foot's for the one chosen. */
 function marks() {
   if (!el) return;
   ids.forEach((id, i) => {
@@ -86,16 +95,11 @@ function marks() {
     p.el.setAttribute('aria-selected', String(i === chosen)); p.el.classList.toggle('reject', rec?.flag === 'reject');
     const name = /** @type {HTMLElement} */ (p.el.querySelector('.vw-sv-name'));
     if (p.el.dataset.flag !== (rec?.flag || 'none')) { p.el.dataset.flag = rec?.flag || 'none'; p.el.querySelector('.pen')?.remove(); if (rec?.flag === 'pick' || rec?.flag === 'reject') p.el.append(pencil(rec.flag === 'pick' ? 'tick' : 'cross', id)); }
-    name.replaceChildren(.../** @type {Node[]} */ ([h('span', {}, rec?.name || id), h('span', { class: 'vw-sv-stars' }, rec?.rating ? starRow(rec.rating, 13) : ''), rec?.label && rec.label !== 'none' ? h('i', { class: 'vw-sv-dot', style: `background:${INK[/** @type {keyof typeof INK} */ (rec.label)]}` }) : null].filter(Boolean)));
+    name.replaceChildren(.../** @type {Node[]} */ ([h('span', {}, (rec?.name || id).replace(/\.(raf|jpe?g)$/i, '')), h('span', { class: 'vw-sv-stars' }, rec?.rating ? starRow(rec.rating, 13) : ''), rec?.label && rec.label !== 'none' ? h('i', { class: 'vw-sv-dot', style: `background:${INK[/** @type {keyof typeof INK} */ (rec.label)]}` }) : null].filter(Boolean)));
   });
-  const id = ids[chosen], rec = deps.record(id), foot = /** @type {HTMLElement} */ (el.querySelector('.vw-sv-foot'));
-  const set = (/** @type {any} */ patch) => { void deps.mark(id, patch).then(marks); };
-  const stars = h('div', { class: 'vw-sv-rate', role: 'radiogroup', 'aria-label': 'Rating' }, ...[1, 2, 3, 4, 5].map((n) => { const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String((rec?.rating || 0) === n), 'aria-label': `${n} star${n > 1 ? 's' : ''}`, class: (rec?.rating || 0) >= n ? 'on' : '' }, icon((rec?.rating || 0) >= n ? 'star-fill' : 'star', 22)); b.addEventListener('click', () => set({ rating: (rec?.rating || 0) === n ? 0 : n })); return b; }));
-  const flag = (/** @type {string} */ f, /** @type {string} */ label) => { const b = h('button', { type: 'button', class: 'vw-sv-flag', 'aria-pressed': String(rec?.flag === f), 'aria-label': label }, pencil(f === 'pick' ? 'tick' : 'stop')); b.addEventListener('click', () => set({ flag: rec?.flag === f ? 'none' : f })); return b; };
-  const labels = h('div', { class: 'vw-sv-labels', role: 'group', 'aria-label': 'Colour label' }, ...LABELS.map((l) => { const b = h('button', { type: 'button', 'aria-label': `${l} label`, 'aria-pressed': String(rec?.label === l) }, h('i', { style: `background:${INK[l]}` })); b.addEventListener('click', () => set({ label: rec?.label === l ? 'none' : l })); return b; }));
-  const edit = h('button', { type: 'button', class: 'vw-sv-edit' }, 'Edit');
-  edit.addEventListener('click', () => { const pick = id; leave(); setTimeout(() => deps.openInEditor(pick), 0); });
-  foot.replaceChildren(stars, flag('pick', 'Pick'), flag('reject', 'Reject'), labels, edit);
+  keys5?.paint();
+  const rec = deps.record(ids[chosen]), labels = /** @type {HTMLElement} */ (el.querySelector('.vw-sv-labels'));
+  labels.replaceChildren(...LABELS.map((l) => { const b = h('button', { type: 'button', 'aria-label': `${l} label`, 'aria-pressed': String(rec?.label === l) }, h('i', { style: `background:${INK[l]}` })); b.addEventListener('click', () => mark({ label: rec?.label === l ? 'none' : l })); return b; }));
 }
 /** Every pane at the shared zoom and spot (each in shares of its own picture), by transform alone. */
 const sizes = /** @type {WeakMap<HTMLElement, [number, number]>} */ (new WeakMap());

@@ -123,6 +123,7 @@
 .t2-ed[data-layout="docked"] .t2-sheet{grid-column:2;grid-row:1 / 3;height:auto;max-height:none;background:var(--ed-plate);box-shadow:inset 1px 0 0 var(--ed-line);padding-top:env(safe-area-inset-top)}
 .t2-ed[data-layout="docked"] .t2-tabs{order:0;border-top:0;border-bottom:1px solid var(--ed-line)}
 .t2-ed[data-layout="docked"] .t2-subs{border-bottom:1px solid var(--ed-line)}
+.t2-ed[data-layout="docked"] .t2-sub-tab{padding:0 5px;min-width:0}
 .t2-ed[data-layout="docked"] .t2-grab,.t2-ed[data-layout="docked"] .t2-peek{display:none}
 .t2-ed[data-layout="docked"] .t2-sheet-body{display:block!important}
 

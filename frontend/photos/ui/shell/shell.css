@@ -65,6 +65,7 @@ input[type=checkbox]:checked::before{transform:none}
 .ed-key{position:relative;display:inline-flex;align-items:center;justify-content:center;border-radius:var(--ed-r-m);color:var(--ed-ink);transition:opacity var(--ed-d-fast) var(--ed-ease-out)}
 .ed-key:active{opacity:0.6}
 .ed-key-icon{width:var(--ed-hit-min);height:var(--ed-hit-min)}
+.ed-sheet-head .ed-key-icon{background:none;margin-right:-6px}
 .ed-key-icon[aria-pressed=true]{background:var(--ed-key-on);color:#fff}
 .ed-key-text{height:36px;padding:0 16px;margin-left:6px;border-radius:var(--ed-r-m);font-size:var(--ed-fs-small);font-weight:600;letter-spacing:0.01em;background:var(--ed-surface-3)}
 .ed-key-text::before{content:'';position:absolute;inset:-4px -2px}
@@ -90,11 +91,14 @@ input[type=checkbox]:checked::before{transform:none}
 .ed-row-label{flex:1;font-weight:var(--ed-w-label)}
 .ed-row-hint{color:var(--ed-ink-4);font-size:var(--ed-fs-small)}
 .ed-row.danger{color:var(--ed-red-ink)}
+.ed-sheet-body:has(>.ed-ask){padding:0}
+.ed-ask{margin-top:var(--ed-s-4)}
+.ed-sheet-body>.ed-sheet-line:has(+.ed-ask){margin:0 var(--ed-s-5)}
+.ed-ask>.danger{color:#b3121c}   /* (on paper, 6:1) */
 .ed-btns{display:flex;gap:var(--ed-s-2);justify-content:flex-end;padding:var(--ed-s-2) var(--ed-s-3) var(--ed-s-2)}
 .ed-btn{display:inline-flex;align-items:center;justify-content:center;min-height:var(--ed-hit-min);padding:0 18px;box-sizing:border-box;border-radius:var(--ed-r-m);background:#2a2e32;color:var(--ed-ink);font-size:15px;font-weight:700;text-decoration:none;white-space:nowrap}
 .ed-btn:active{opacity:0.7}
 .ed-btn.ed-primary{background:var(--ed-primary);color:var(--ed-on-primary)}
-.ed-btn.ed-danger{background:var(--ed-red);color:var(--ed-on-red)}
 .ed-btn.ed-danger-text{background:transparent;color:var(--ed-red-ink)}
 
 /* the photo flying between the Library and the editor (motion.js `fly`) */

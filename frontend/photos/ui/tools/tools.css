@@ -175,7 +175,7 @@
 .t2-peek .t2-strip{padding-top:2px}
 .t2-strip[hidden],.t2-none[hidden]{display:none}
 /* nothing to show yet: what goes here, and the key that brings it */
-.t2-none{display:flex;align-items:center;gap:16px;padding:4px 16px}
+.t2-none{display:flex;align-items:center;gap:16px;padding:22px 16px}
 .t2-none p{flex:1;margin:0;color:var(--ed-ink-3);font-size:var(--ed-fs-small);line-height:var(--ed-lh-body)}
 .t2-none b{display:block;margin-bottom:2px;color:var(--ed-ink-on);font-size:var(--ed-fs-body);font-weight:600}
 
