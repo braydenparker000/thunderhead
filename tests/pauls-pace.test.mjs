@@ -83,6 +83,10 @@ test('a file that does not come is left alone ever longer, and after a few in a 
     assert.equal(await line.get('b'), 'b');
   }
   assert.ok(asked.filter((p) => p === 'never').length <= 5);
+  // nor when nothing else is asked for, for everything else is on the phone already
+  for (let i = 0; i < 60; i++, t += 20_000) await assert.rejects(line.get('never'));
+  assert.equal(await line.get('c'), 'c');
+  assert.deepEqual(told, [false, true]);
 });
 
 test('files asked for together and failing together are one failure', async () => {

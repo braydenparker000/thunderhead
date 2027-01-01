@@ -228,9 +228,13 @@ in vec2 vQ; uniform vec3 uEye, uX, uY, uZ; uniform vec4 uL[96]; uniform int uN; 
 void main() { vec3 d = uZ + uX * vQ.x + uY * vQ.y; if (d.z > -.004) { color = vec4(0.); return; } vec3 P = uEye + d * (uEye.z / -d.z), V = -normalize(d); vec3 a2 = vec3(.00028561, .0016, .00923521), s = vec3(0.); float nv = max(V.z, 1e-3); vec3 gv = 2. * nv / (nv + sqrt(a2 + (1. - a2) * nv * nv));
   for (int i = 0; i < uN; i++) { vec3 l = uL[i].xyz - P; float r2 = dot(l, l); l *= inversesqrt(r2); vec3 H = normalize(l + V); float nl = max(l.z, 1e-4), nh2 = H.z * H.z, k = 1. - dot(V, H), k2 = k * k; vec3 q = nh2 * (a2 - 1.) + 1.; s += uL[i].w * a2 / (3.14159 * q * q) * 2. * nl / (nl + sqrt(a2 + (1. - a2) * nl * nl)) * (.031 + .969 * k2 * k2 * k) / r2; }
   s *= gv / (4. * nv) * .565; color = vec4(sqrt(s / (1. + s)), 1.); }`;
+// what no eye saw, in the shade: pale stone, but within the choir's stalls dark oak (c: how light it is round about)
+const SHADED = `vec3 shaded_(vec3 c, vec3 p, vec3 N) { float x = abs(p.x), y = dot(c, vec3(.2126, .7152, .0722)), oak = smoothstep(2.9, 3.1, x) * smoothstep(9.05, 8.85, x) * smoothstep(93.1, 93.5, p.y) * smoothstep(126.9, 126.6, p.y) * smoothstep(.1, .2, p.z) * smoothstep(9.3, 8.8, p.z); vec3 to = normalize(vec3(-p.x * .16, .25, 1.4 - p.z * .10));
+  return mix(mix(c, y * vec3(1.06, .99, .84), .75), y * vec3(.50, .22, .105), oak) * (.46 + .14 * max(dot(N, to), 0.) - .05 * max(-N.z, 0.)); }`;
 export const COVER_F = `${HEAD}
 precision highp samplerCube; precision highp samplerCubeShadow; precision highp sampler2DArray; in vec3 vP; in vec2 vU, vL; flat in vec4 vF, vG, vH, vI; uniform samplerCube ${[0, 1, 2, 3].map((i) => 'uC' + i).join(', ')}; uniform samplerCubeShadow ${[0, 1, 2, 3].map((i) => 'uD' + i).join(', ')}; uniform vec4 uAt[4], uSheen; uniform mat3 uTurn[4]; // uAt: where the eye stood, how far it is faded in
 uniform sampler2D uMirror, uStar, uPlain, uLight, uGrate; uniform sampler2DArray uStone, uFine; uniform vec4 uStarAt, uPlainAt; /* the bare floor (make/bare_floor.py): x0, y1, 1 / breadth, 1 / depth */ uniform float uSharp; uniform float uClip, uCand, uGrain; uniform int uFloor, uShow; uniform vec3 uEye; uniform vec2 uNF; out vec4 color; // uNF: near and far of the depth cubes
+${SHADED}
 ${FILM}
 ${CURVE}
 uniform sampler2D uShine; uniform float uFocal; uniform vec3 uHue;
@@ -443,8 +447,7 @@ void paint_() {
   vec3 c = vec3(0.); float s = 0.; if (a1 > 1e-7) { float low = min(a3, a1 * .9); ${[0, 1, 2, 3].map((i) => `if (r[${i}] > low) { float w = r[${i}] - low; w *= w; w *= mix(rim(uD${i}, d[${i}], q[${i}]), 1., uLead * max(lead[${i}], smoothstep(4., 12., off[${i}] / length(d[${i}])))); c += pic${i}(d[${i}], grain_(vP - uAt[${i}].xyz, dX, dY)) * w; s += w; }`).join(' ')} c /= max(s, 1e-30); } // the two best, the change between them without a step
   else if (uShow == 1) c = vec3(1., 0., .8);
   else { // nobody saw it: the shape itself as plain stone in the shade, just as LIGHT_WALL has it, so that it does not change when one stops. What used to be searched for round about and behind smeared (the owner's word and four reviewers', 1 January 2027)
-    vec3 m = vec3(0.); ${[0, 1, 2, 3].map((i) => `if (uAt[${i}].w > 0.) { float w = uAt[${i}].w / dot(vP - uAt[${i}].xyz, vP - uAt[${i}].xyz); m += (textureLod(uC${i}, d[${i}], 5. + uUp[${i}]).rgb + textureLod(uC${i}, d[${i}], 8. + uUp[${i}]).rgb) * w; s += w; }`).join(' ')} c = m / max(s, 1e-6) * .84; vec3 N_ = dot(n, V) < 0. ? -n : n, to_ = normalize(vec3(-vP.x * .16, .25, 1.4 - vP.z * .10));
-    c = mix(c, vec3(dot(c, vec3(.2126, .7152, .0722))) * vec3(1.06, .99, .84), .75) * (.46 + .14 * max(dot(N_, to_), 0.) - .05 * max(-N_.z, 0.)); }
+    vec3 m = vec3(0.); ${[0, 1, 2, 3].map((i) => `if (uAt[${i}].w > 0.) { float w = uAt[${i}].w / dot(vP - uAt[${i}].xyz, vP - uAt[${i}].xyz); m += (textureLod(uC${i}, d[${i}], 5. + uUp[${i}]).rgb + textureLod(uC${i}, d[${i}], 8. + uUp[${i}]).rgb) * w; s += w; }`).join(' ')} c = shaded_(m / max(s, 1e-6) * .84, vP, dot(n0_, V) < 0. ? -n0_ : n0_); }
   if (uGrain > 0. && dist < 13. && dot(c, c) > 1e-6) { // the picture is coarser than the thing: the high part of the thing's own picture and of its hollows (each divided by its own blurred self) lies over it; light and colour stay the picture's
     float g = 0.;
     if (dist < 5. && vH.x > 0.) { float f = 0.; vec3 a = abs(n); { vec2 p = a.z > .7 ? vP.xy : a.x > a.y ? vP.yz : vP.xz, px = a.z > .7 ? dX.xy : a.x > a.y ? dX.yz : dX.xz, py = a.z > .7 ? dY.xy : a.x > a.y ? dY.yz : dY.xz; f = (textureGrad(uFine, vec3(p / 1.54, uGrain), px / 1.54 * .7, py / 1.54 * .7).b - .5) * 1.1; } g += f * 1.4 * smoothstep(5., 2.5, dist); }
@@ -462,6 +465,7 @@ void main() { paint_();
 // the walls: two eyes, chosen once a picture, one reading of the depth each. No discard, so that a phone's chip can throw away hidden dots by itself
 export const LIGHT_WALL = (mirror, day) => `${HEAD}${mirror ? '#define MIRROR\n' : ''}${day ? '#define DAYLIGHT\n' : ''}
 precision mediump samplerCube; precision highp samplerCubeShadow; in vec3 vP; uniform samplerCube uC0, uC1, uC2, uC3; uniform samplerCubeShadow uD0, uD1, uD2, uD3; uniform vec4 uTwo[4]; uniform mat3 uTurn[4]; uniform vec3 uEye; uniform float uClip, uSoft, uShade; uniform int uBack, uShow; out vec4 color;
+${SHADED}
 float want(vec3 d, float slope) { vec3 a = abs(d); return 1.0013480 - .35047179 / (max(a.x, max(a.y, a.z)) * (1. - .0035 - .0045 * slope) - .012); }
 #ifdef DAYLIGHT
 uniform float uHdr; const vec3 YD = vec3(.2126, .7152, .0722);
@@ -479,8 +483,8 @@ void main() {
     if (s > 1e-12) c = (p0 * r0 + p1 * r1) / s; else { highp vec3 a2 = vP - uTwo[2].xyz, a3 = vP - uTwo[3].xyz, d2 = uTurn[2] * a2, d3 = uTurn[3] * a3; float l2 = 1. / dot(a2, a2), l3 = 1. / dot(a3, a3), c2 = max(abs(dot(n, a2)) * sqrt(l2), .03), c3 = max(abs(dot(n, a3)) * sqrt(l3), .03); // only here the other two eyes are asked as well
       r0 = uTwo[2].w <= 0. ? 0. : uTwo[2].w * c2 * l2 * smoothstep(.25, .9, texture(uD2, vec4(d2, want(d2, min(1. / c2, 12.))))); r1 = uTwo[3].w <= 0. ? 0. : uTwo[3].w * c3 * l3 * smoothstep(.25, .9, texture(uD3, vec4(d3, want(d3, min(1. / c3, 12.))))); s = r0 + r1;
       if (s > 1e-12) c = (textureLod(uC2, d2, .8).rgb * r0 + textureLod(uC3, d3, .8).rgb * r1) / s; else { // nobody saw it: the shape itself as stone in the shade, as in COVER_F, out of the eyes' picture in that direction, very soft. The two share by nearness alone
-      r0 = uTwo[0].w * l0; r1 = uTwo[1].w * l1; c = ((textureLod(uC0, d0, 5.).rgb + textureLod(uC0, d0, 8.).rgb) * r0 + (textureLod(uC1, d1, 5.).rgb + textureLod(uC1, d1, 8.).rgb) * r1) / (r0 + r1) * .84; vec3 N_ = dot(n, uEye - vP) < 0. ? -n : n, to_ = normalize(vec3(-vP.x * .16, .25, 1.4 - vP.z * .10));
-      c = mix(c, vec3(dot(c, vec3(.2126, .7152, .0722))) * vec3(1.06, .99, .84), .75) * (.46 + .14 * max(dot(N_, to_), 0.) - .05 * max(-N_.z, 0.)) * uShade; if (uShow == 1) c = vec3(1., 0., .8); } } } 
+      r0 = uTwo[0].w * l0; r1 = uTwo[1].w * l1; c = ((textureLod(uC0, d0, 5.).rgb + textureLod(uC0, d0, 8.).rgb) * r0 + (textureLod(uC1, d1, 5.).rgb + textureLod(uC1, d1, 8.).rgb) * r1) / (r0 + r1) * .84;
+      c = shaded_(c, vP, dot(n, uEye - vP) < 0. ? -n : n) * uShade; if (uShow == 1) c = vec3(1., 0., .8); } } } 
 #ifndef DAYLIGHT
   if (vP.z > .02 && vP.z < 3.4) { float y_ = dot(c, vec3(.2126, .7152, .0722)); if (y_ > .54) { float to_ = .54 + .20 * (1. - exp(-(y_ - .54) / .20)), k_ = smoothstep(3.4, 2.2, vP.z) * smoothstep(.25, .45, c.b / max(c.r, 1e-3)); c = mix(c, mix(c * to_ / y_, vec3(1.215, .975, .645) * to_, smoothstep(.60, .84, y_)), k_); } } // as in COVER_F
 #endif
