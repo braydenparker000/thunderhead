@@ -75,7 +75,7 @@ function planView() {
     h('p', { class: 'xp-fine' }, 'JPEG 8-bit (optional Ultra HDR), PNG 8/16-bit, and lossless 16-bit Deflate TIFF; every file carries its ICC profile and IPTC/XMP metadata.'));
   body.scrollTop = top;
   const go1 = h('button', { type: 'button', class: 'xp-go', disabled: !on.length || !first, onclick: () => go(on) }, !first ? 'Nothing to export' : !on.length ? 'Turn a recipe on' : `Export ${count(sum.files, 'file')}`);
-  foot.replaceChildren(go1);
+  foot.replaceChildren(h('div', { class: 'cut' }, h('div', { class: 'xp-foot-say' }, h('b', {}, sum.files ? `≈ ${mb(sum.bytes)}` : '—'), h('span', {}, S.dest.kind === 'folder' ? 'to your folder' : 'to Downloads')), go1));
 }
 /** @param {string} title @param {string} aside @param {...(Node | null)} kids */
 const section = (title, aside, ...kids) => h('section', { class: 'xp-sec' }, h('h2', { class: 'xp-h' }, h('span', {}, title), aside ? h('span', { class: 'xp-h-aside' }, aside) : null), ...kids);

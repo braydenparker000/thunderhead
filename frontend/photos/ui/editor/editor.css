@@ -81,8 +81,8 @@
 .t2-sub-tab.on{color:#fff}
 .t2-sub-tab.on .t2-tab-l{font-weight:700}
 /* the index mark of a lens ring, under what is chosen */
-.t2-sub-tab::after,.t2-seg-b::after,.ly-seg-key::after,.ly-chips .ly-chip:not(.ly-guided)::after,.lib-quick .lib-chip::after{content:'';position:absolute;left:50%;bottom:3px;width:10px;height:6px;margin-left:-5px;background:var(--ed-red);clip-path:polygon(50% 0,100% 100%,0 100%);transform:translateY(7px) scaleY(0);transform-origin:50% 100%;opacity:0}
-.t2-sub-tab.on::after,.t2-seg-b[aria-checked="true"]::after,.ly-seg-key.on::after,.ly-chips .ly-chip.on:not(.ly-guided)::after,.lib-quick .lib-chip.on::after{transform:none;opacity:1;transition:transform var(--ed-d-quick) var(--ed-pop)}
+.t2-sub-tab::after,.t2-seg-b::after,.ly-seg-key::after,.ly-chips .ly-chip:not(.ly-guided)::after,.lib-quick .lib-chip::after,.ed-seg-opt::after,.xp-mode::after{content:'';position:absolute;left:50%;bottom:3px;width:10px;height:6px;margin-left:-5px;background:var(--ed-red);clip-path:polygon(50% 0,100% 100%,0 100%);transform:translateY(7px) scaleY(0);transform-origin:50% 100%;opacity:0}
+.t2-sub-tab.on::after,.t2-seg-b[aria-checked="true"]::after,.ly-seg-key.on::after,.ly-chips .ly-chip.on:not(.ly-guided)::after,.lib-quick .lib-chip.on::after,.ed-seg-opt[aria-checked=true]::after,.xp-mode[aria-checked=true]::after{transform:none;opacity:1;transition:transform var(--ed-d-quick) var(--ed-pop)}
 .t2-sub-tab .t2-tab-dot{right:2px;top:11px;width:5px;height:5px}
 .t2-auto{flex:none;height:46px;padding:0 10px;display:flex;align-items:center;gap:7px;color:var(--ed-ink-on);font-size:15px;font-weight:700}
 .t2-auto .gl{transition:transform 620ms var(--ed-ease-out)}

@@ -122,19 +122,9 @@
 .lib-empty-title{margin:0;font-size:22px;font-weight:800;letter-spacing:-0.015em;color:var(--ed-ink)}
 .lib-empty-note{margin:0 0 10px;max-width:300px;font-size:15px;line-height:1.45;color:var(--lib-ink-off)}
 
-/* the foot: Cull and Import, its two halves, cut on a slant; in select mode, the batch keys */
+/* the foot: Cull and Import (shell.css .cut); in select mode, the batch keys */
 .lib-plate{flex:none;position:relative;z-index:3;background:var(--ed-bg)}
-.lib-keys,.lib-mark-flags{--lib-foot:68px;display:flex;overflow:hidden}
-.lib-key,.lib-mark-flag{flex:1;position:relative;display:flex;align-items:center;justify-content:center;gap:12px;box-sizing:border-box;height:calc(var(--lib-foot) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);font-size:18px;font-weight:700;color:var(--ed-ink)}
-:where(.lib) button.lib-key,:where(.lib) button.lib-mark-flag{padding-bottom:env(safe-area-inset-bottom)}
-.lib-key::before,.lib-mark-flag::before{content:'';position:absolute;inset:0 2px 0 -40px;background:#1b1e21;transform:skewX(var(--ed-cut));transition:background-color var(--ed-d-press) ease}
 .lib.none .lib-key::before{left:-40px}
-.lib-key+.lib-key::before,.lib-mark-flag+.lib-mark-flag::before{inset:0 -40px 0 2px;background:var(--ed-paper)}
-.lib-key+.lib-key,.lib-mark-flag+.lib-mark-flag{color:var(--ed-on-paper)}
-.lib-key:active::before,.lib-mark-flag:active::before{background:#2b2f34}
-.lib-key+.lib-key:active::before,.lib-mark-flag+.lib-mark-flag:active::before{background:#d5d2ca}
-.lib-key>*,.lib-mark-flag>*{position:relative}
-.lib button.lib-key:focus-visible,.lib button.lib-mark-flag:focus-visible{outline-offset:-5px}
 :where(.lib) button.lib-pill{background:var(--ed-primary);color:var(--ed-on-primary)}
 .lib-cull-top .lib-pill{background:var(--ed-key-fill);color:var(--ed-ink)}
 .lib-pill:active{filter:brightness(0.85)}
@@ -225,8 +215,7 @@
 .lib-num{width:110px;height:44px;box-sizing:border-box;padding:0 10px;border-radius:var(--ed-r-m);border:0;background:#0d0e10;box-shadow:inset 0 0 0 1px #2c2e32;color:var(--ed-ink);font:15px var(--ed-font);color-scheme:dark}
 .lib-num.date{width:auto;flex:1;min-width:0}
 .lib-slider-row{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--lib-ink-off);min-height:48px}
-.lib-slider{flex:1;min-width:0;height:44px;margin:0;appearance:none;-webkit-appearance:none;background:linear-gradient(90deg,#8a9097 1.5px,transparent 0) 6px 50%/calc((100% - 13.5px)/4) 12px repeat-x,repeating-linear-gradient(90deg,#4f555b 0 1.5px,transparent 1.5px calc((100% - 13.5px)/24)) 6px 50%/calc(100% - 12px) 7px no-repeat}
-.lib-slider::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:13px;height:36px;background:linear-gradient(#fff,#fff) 50% 0/4px 26px no-repeat,conic-gradient(from 145deg at 50% 0,var(--ed-red) 70deg,transparent 0) 50% 100%/13px 8px no-repeat}
+.lib-slider{--on:#15181b}
 
 /* the cull view, and the Library's own survey */
 .lib-cull{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;background:#000;outline:none;padding-top:env(safe-area-inset-top)}
@@ -267,7 +256,7 @@
 .lib-mark-star .ic+.ic{transform:scale(.3);opacity:0;color:#fff}
 .lib-mark-star.on .ic+.ic{transform:none;opacity:1}
 .lib-mark-star:active .ic{transform:scale(0.88)}
-.lib-mark-flags{--lib-foot:76px}
+.lib-mark-flags{--foot:76px}
 .lib-mark-flag .pen{width:34px;height:34px}
 .lib-mark-flag .pen-stop{width:28px;height:28px}
 /* (on: the word says so, under the red index) */
@@ -279,7 +268,7 @@
 .lib-swatch{display:grid;place-items:center;height:52px;border-radius:var(--ed-r-m);background:rgba(255,255,255,0.07);color:var(--lib-ink-off)}
 .lib-swatch i{width:22px;height:22px;border-radius:50%}
 .lib-swatch[aria-pressed=true]{box-shadow:inset 0 0 0 2px #fff;color:#fff}
-.lib-switch{margin-left:auto;flex:none}
+.lib-switch{margin-left:auto}
 .lib-survey-panes{flex:1;min-height:0;display:grid;gap:2px;grid-template-columns:1fr;padding:2px}
 .lib-survey-panes[data-n="3"],.lib-survey-panes[data-n="4"]{grid-template-columns:1fr 1fr}
 .lib-survey-panes[data-n="5"],.lib-survey-panes[data-n="6"],.lib-survey-panes[data-n="7"],.lib-survey-panes[data-n="8"]{grid-template-columns:1fr 1fr}
@@ -341,7 +330,7 @@
 @media (prefers-reduced-motion:reduce){.lib-sheet,.lib-scrim,.lib-snack{animation-duration:150ms;animation-name:lib-fade}.lib-pic,.lib-cull-img,.lib-mark-star .ic,.lib-mark-flag::after{transition:none}.pen.draw::before,.pen.draw::after{animation:none}}
 /* landscape and wide: the sheets sit to a column; the plate's keys stay a row */
 @media (orientation:landscape) and (min-width:700px){.lib-sheet{width:min(520px,94%);margin-left:auto;margin-right:auto}.lib-sheet.wide{width:min(900px,96%)}.lib-batch-keys{max-width:640px}.lib-snack{left:auto;right:auto;width:min(420px,90%);align-self:center;margin:0 auto;inset-inline:0}}
-@media (orientation:landscape) and (max-height:500px){.lib-top-row{height:54px}.lib-keys{--lib-foot:52px}.lib-snack{bottom:72px}}
+@media (orientation:landscape) and (max-height:500px){.lib-top-row{height:54px}.lib-keys{--foot:52px}.lib-snack{bottom:72px}}
 /* dense tiles keep only the marks that read at their size: the flag, the dots, the stack's count */
 .lib-grid.tiny .lib-b-stars,.lib-grid.tiny .lib-b-kind{display:none}
 .lib-grid.tiny .lib-b-flag.pick{width:46%;height:46%}

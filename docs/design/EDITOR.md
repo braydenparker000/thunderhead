@@ -8,11 +8,39 @@ same size. Sections marked **[open]** still need the owner's call.
 Reference size is 412 × 915 css px (the Galaxy A35 in Chrome). Every layout must also hold at 390 × 844.
 
 **Since 2027-01-01** (the owner: the app "should feel professionally designed and developed") the look is plainer than
-this page first drew it: a flat dark plate (`#131517`, no picture, bevel or engraving), sentence case instead of spaced
-capitals, nothing to read under 12 px, every ink at 4.5:1 or more, red for the tool in hand, the value fill, the changed
-dot and the one primary key, and light keys with dark words for what is chosen. `ui/tokens.css` holds the values that
-ship; the layout that ships is EDITOR-ARCHITECTURE.md §4. What is below about metal, markings and the boards' plates is
-the history those came from.
+this page first drew it: a flat dark plate, no picture, bevel or engraving, sentence case instead of spaced capitals,
+nothing to read under 12 px, every ink at 4.5:1 or more. Its shapes are the next section's. `ui/tokens.css` holds the
+values that ship; the layout that ships is EDITOR-ARCHITECTURE.md §4. What is below about metal, markings and the boards'
+plates is the history those came from.
+
+## The darkroom and the lens (2027-01-01)
+
+The first plain version was "better just a little generic", so every shape now comes from the two things a photographer
+handled before screens: **the barrel of a lens** and **a contact sheet**. Nothing in Photos is a stock icon, a pill, a
+rounded card or a blue link. What to keep to when a screen is added:
+
+- **Red is a mark, never a surface.** It is the index of a lens ring (a small triangle under or beside what is chosen),
+  the lines a setting has travelled, the film over what a mask covers, and the grease pencil. No key, switch or panel
+  is red.
+- **Paper is the one thing to do.** Export, Import, Pick, Done: `--ed-paper` with ink on it. What is on among several
+  (a filter, a switch) is paper too, small.
+- **The cut.** The two blocks at a screen's edge meet on a slant of 14° (`--ed-cut`): Export in the top bar; Cull and
+  Import, Reject and Pick, the export's size and its key at the foot (`.cut`, `ui/shell/shell.css`). Corners are a
+  film frame's: 3 to 6 px.
+- **Scales.** A slider is a lens's distance scale seen through its magnifier: engraved lines that stand taller about the
+  needle, red from the start to where it is (`scalePath`, `ui/controls/slider.js`). The straighten ruler is the same
+  ring. A plain range and a progress bar are the same lines (`.ed-range`, `.xp-bar`).
+- **Discs.** Each control in the peek row is a round drawing of what it does to a tone (`ui/controls/tone.js`), with an
+  arc for how far it is moved. Auto is an iris, and turns.
+- **Scenes.** A mask's tile is a small 3:2 landscape with what it selects under red film (`ui/layers/scene.js`).
+- **The pencil.** A pick is ticked, a reject crossed out, the frame on screen ringed, in wax (`ui/library/pencil.js`; the
+  marks are a picture, `pencil.webp`, made by `scripts/photos-pencil/render.py`). Each mark is there more than once and a
+  photo's id says which it gets. In the cull view the hand is seen to draw it; with less motion it is just there.
+  A selected tile becomes a print with a white border.
+- **Icons** are one family of Photos' own on a 28 px grid (`ui/controls/glyphs.js`): solid shapes, a quieter second tone,
+  which turns red where the icon stands for what is on. A star is the sunstar a small aperture makes. A name nobody drew
+  shows nothing, so `tests/photos-glyphs.test.mjs` holds the names the screens use.
+- **The sheet's hump** is the pentaprism's outline with the knurl to hold it by.
 
 ## The idea
 
@@ -36,18 +64,19 @@ These become `--ed-*` tokens in `frontend/ui/tokens.css` (the feel test bans raw
 
 | Token | Value | Use |
 |---|---|---|
-| plate | `#131517`, flat (until 2027: `#232525` + `editor/assets/plate.webp`) | the deck behind all plate content |
+| plate | `#101214`, flat (until 2027: `#232525` + `editor/assets/plate.webp`) | the deck behind all plate content |
 | window | gradient `#050606` → `#0b0c0d`, inset shadow `0 2px 5px #000f`, 1 px light lip below | the value window |
 | ink-on | `#f2efe8` | active markings, numbers |
 | ink-off | `#a3a8ae` **(boards: `#7d8187`, too low: 3.9:1)** | what is not chosen, 7.6:1 on the plate |
 | ink-value | `#93989e` **(boards: `#6a6e73`)** | counts and values beside a name, 6.3:1 |
-| red | `#e8202a` | fills, bars, rings, dots, primary key |
+| red | `#ef2b33` (until 2027: `#e8202a`) | marks only: the index, a scale's lines, dots, film, pencil |
 | red-text | `#ff6468` **(boards use `#e8202a`, 3.4:1)** | red text on the plate, 6.3:1 |
-| primary | `#e0202a` | the one thing to do on a screen: Export, Import, Edit, Done |
+| paper | `#f4f2ed`, ink `#101214` on it, 16:1 (until 2027 the primary key was red) | the one thing to do on a screen; what is on |
+| cut | `-14deg` | the slant of a block at a screen's edge |
 | red-glow | none since 2027 (`rgba(232,32,42,0.55)` 8 px before) | the value fill |
 | overlay | `rgba(232,32,42,0.5)` | mask overlays |
 | glass | `linear-gradient(180deg, rgba(255,255,255,0.17), rgba(255,255,255,0.06))`, `blur(18px) saturate(1.8)`, 1 px `rgba(255,255,255,0.22)` rim, top highlight | dock, sheets, overlays |
-| key | `#232629`, flat, radius 12 or a pill; on or pressed `#34383c` | keys |
+| key | `#1f2225`, flat, radius 4; on or pressed `#34383c` | keys |
 | engrave | none since 2027 | |
 
 **Type (decided 2026-12-02).** The boards use Inter. The built editor is set in Satoshi, Photos' own face, beside the shell's

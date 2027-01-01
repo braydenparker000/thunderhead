@@ -64,7 +64,7 @@ test('sections: a day each by capture time, an import each by import, stars by r
   const sort = /** @type {const} */ ({ by: 'taken', dir: 'desc' });
   const days = sectionsOf(list, sort, 'day', T0 + 3600e3);
   assert.deepEqual(days.map((s) => [s.title, s.start, s.count]), [['Today', 0, 2], ['Yesterday', 2, 1], [days[2].title, 3, 1]]);
-  assert.match(days[2].title, /^Sun, Oct 18$/);
+  assert.match(days[2].title, /^Sunday, October 18$/);
   assert.deepEqual(sectionsOf(list, sort, 'import').map((s) => s.count), [2, 2], 'by import: what came in together');
   const rated = [rec(0, { rating: 3 }), rec(1, { rating: 3 }), rec(2)].map((p) => derive(/** @type {any} */ (p)));
   assert.deepEqual(sectionsOf(rated, { by: 'rating', dir: 'desc' }).map((s) => s.title), ['★★★', 'No stars']);

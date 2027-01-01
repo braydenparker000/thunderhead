@@ -13,12 +13,12 @@
 
 /** The pages, in order, with what each holds in a line (the Settings home lists them). */
 export const GROUPS = /** @type {{ id: GroupId, title: string, line: string, icon: string }[]} */ ([
-  { id: 'rendering', title: 'Rendering', line: 'How the photo is shown on this screen', icon: 'aperture' },
-  { id: 'defaults', title: 'Defaults', line: 'How a photo starts the first time it opens', icon: 'magic-wand' },
+  { id: 'rendering', title: 'Rendering', line: 'How the photo is shown on this screen', icon: 'tone' },
+  { id: 'defaults', title: 'Defaults', line: 'How a photo starts the first time it opens', icon: 'sliders-horizontal' },
   { id: 'interface', title: 'Interface', line: 'Sliders or dial, haptics, histogram, gestures', icon: 'hand-pointing' },
   { id: 'export', title: 'Export recipes', line: 'Sizes, formats and sharpening you export with', icon: 'export' },
-  { id: 'storage', title: 'Storage', line: 'Space used, caches, backup to a file', icon: 'device-mobile' },
-  { id: 'diagnostics', title: 'Diagnostics', line: 'Self-test, timings, engine', icon: 'info' },
+  { id: 'storage', title: 'Storage', line: 'Space used, caches, backup to a file', icon: 'disk' },
+  { id: 'diagnostics', title: 'Diagnostics', line: 'Self-test, timings, engine', icon: 'waveform' },
 ]);
 
 /** One export recipe (§5.2).

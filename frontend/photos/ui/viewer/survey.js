@@ -10,6 +10,8 @@
 // router's `mode: 'survey'`, Back leaves it) and draws it over the whole editor screen.
 import * as deps from './deps.js';
 import { h, icon } from '../shell/dom.js';
+import { starRow } from '../controls/glyphs.js';
+import { pencil } from '../library/pencil.js';
 import { play, reduced } from '../motion/motion.js';
 
 const MAX = 8, LABELS = /** @type {const} */ (['red', 'yellow', 'green', 'blue', 'purple']), INK = { red: '#e8202a', yellow: '#e8c22a', green: '#3fae5a', blue: '#3d7be0', purple: '#9a5ad8' };
@@ -83,16 +85,17 @@ function marks() {
     const p = panes.get(id), rec = deps.record(id); if (!p) return;
     p.el.setAttribute('aria-selected', String(i === chosen)); p.el.classList.toggle('reject', rec?.flag === 'reject');
     const name = /** @type {HTMLElement} */ (p.el.querySelector('.vw-sv-name'));
-    name.replaceChildren(.../** @type {Node[]} */ ([h('span', {}, rec?.name || id), h('span', { class: 'vw-sv-stars' }, '★'.repeat(rec?.rating || 0)), rec?.flag === 'pick' ? /** @type {Node} */ (icon('flag', 12)) : null, rec?.label && rec.label !== 'none' ? h('i', { class: 'vw-sv-dot', style: `background:${INK[/** @type {keyof typeof INK} */ (rec.label)]}` }) : null].filter(Boolean)));
+    if (p.el.dataset.flag !== (rec?.flag || 'none')) { p.el.dataset.flag = rec?.flag || 'none'; p.el.querySelector('.pen')?.remove(); if (rec?.flag === 'pick' || rec?.flag === 'reject') p.el.append(pencil(rec.flag === 'pick' ? 'tick' : 'cross', id)); }
+    name.replaceChildren(.../** @type {Node[]} */ ([h('span', {}, rec?.name || id), h('span', { class: 'vw-sv-stars' }, rec?.rating ? starRow(rec.rating, 13) : ''), rec?.label && rec.label !== 'none' ? h('i', { class: 'vw-sv-dot', style: `background:${INK[/** @type {keyof typeof INK} */ (rec.label)]}` }) : null].filter(Boolean)));
   });
   const id = ids[chosen], rec = deps.record(id), foot = /** @type {HTMLElement} */ (el.querySelector('.vw-sv-foot'));
   const set = (/** @type {any} */ patch) => { void deps.mark(id, patch).then(marks); };
-  const stars = h('div', { class: 'vw-sv-rate', role: 'radiogroup', 'aria-label': 'Rating' }, ...[1, 2, 3, 4, 5].map((n) => { const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String((rec?.rating || 0) === n), 'aria-label': `${n} star${n > 1 ? 's' : ''}`, class: (rec?.rating || 0) >= n ? 'on' : '' }, '★'); b.addEventListener('click', () => set({ rating: (rec?.rating || 0) === n ? 0 : n })); return b; }));
-  const flag = (/** @type {string} */ f, /** @type {string} */ label, /** @type {string} */ ic) => { const b = h('button', { type: 'button', class: 'vw-sv-flag', 'aria-pressed': String(rec?.flag === f), 'aria-label': label }, icon(ic, 18)); b.addEventListener('click', () => set({ flag: rec?.flag === f ? 'none' : f })); return b; };
+  const stars = h('div', { class: 'vw-sv-rate', role: 'radiogroup', 'aria-label': 'Rating' }, ...[1, 2, 3, 4, 5].map((n) => { const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String((rec?.rating || 0) === n), 'aria-label': `${n} star${n > 1 ? 's' : ''}`, class: (rec?.rating || 0) >= n ? 'on' : '' }, icon((rec?.rating || 0) >= n ? 'star-fill' : 'star', 22)); b.addEventListener('click', () => set({ rating: (rec?.rating || 0) === n ? 0 : n })); return b; }));
+  const flag = (/** @type {string} */ f, /** @type {string} */ label) => { const b = h('button', { type: 'button', class: 'vw-sv-flag', 'aria-pressed': String(rec?.flag === f), 'aria-label': label }, pencil(f === 'pick' ? 'tick' : 'stop')); b.addEventListener('click', () => set({ flag: rec?.flag === f ? 'none' : f })); return b; };
   const labels = h('div', { class: 'vw-sv-labels', role: 'group', 'aria-label': 'Colour label' }, ...LABELS.map((l) => { const b = h('button', { type: 'button', 'aria-label': `${l} label`, 'aria-pressed': String(rec?.label === l) }, h('i', { style: `background:${INK[l]}` })); b.addEventListener('click', () => set({ label: rec?.label === l ? 'none' : l })); return b; }));
   const edit = h('button', { type: 'button', class: 'vw-sv-edit' }, 'Edit');
   edit.addEventListener('click', () => { const pick = id; leave(); setTimeout(() => deps.openInEditor(pick), 0); });
-  foot.replaceChildren(stars, flag('pick', 'Pick', 'flag'), flag('reject', 'Reject', 'prohibit'), labels, edit);
+  foot.replaceChildren(stars, flag('pick', 'Pick'), flag('reject', 'Reject'), labels, edit);
 }
 /** Every pane at the shared zoom and spot (each in shares of its own picture), by transform alone. */
 const sizes = /** @type {WeakMap<HTMLElement, [number, number]>} */ (new WeakMap());

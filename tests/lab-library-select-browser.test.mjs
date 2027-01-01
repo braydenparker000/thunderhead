@@ -132,16 +132,16 @@ test('cull: keys rate, flag and label, auto-advance steps on, arrows go back, Es
   await seed(page, 30);
   await key(page, 'Cull').click();
   await page.waitForSelector('.lib-cull');
-  assert.equal(await page.textContent('.lib-cull-pos'), '1 / 30');
+  assert.equal(await page.textContent('.lib-cull-pos'), '1 of 30');
   await page.keyboard.press('3');
-  await page.waitForFunction(() => document.querySelector('.lib-cull-pos')?.textContent === '2 / 30');
+  await page.waitForFunction(() => document.querySelector('.lib-cull-pos')?.textContent === '2 of 30');
   assert.equal((await rec(page, 'p0')).rating, 3);
-  await page.keyboard.press('p'); await page.waitForFunction(() => document.querySelector('.lib-cull-pos')?.textContent === '3 / 30');
-  await page.keyboard.press('x'); await page.waitForFunction(() => document.querySelector('.lib-cull-pos')?.textContent === '4 / 30');
-  await page.keyboard.press('7'); await page.waitForFunction(() => document.querySelector('.lib-cull-pos')?.textContent === '5 / 30');
+  await page.keyboard.press('p'); await page.waitForFunction(() => document.querySelector('.lib-cull-pos')?.textContent === '3 of 30');
+  await page.keyboard.press('x'); await page.waitForFunction(() => document.querySelector('.lib-cull-pos')?.textContent === '4 of 30');
+  await page.keyboard.press('7'); await page.waitForFunction(() => document.querySelector('.lib-cull-pos')?.textContent === '5 of 30');
   assert.deepEqual([(await rec(page, 'p1')).flag, (await rec(page, 'p2')).flag, (await rec(page, 'p3')).label], ['pick', 'reject', 'yellow']);
   // the keys for a thumb: a star tapped again comes off; Reject and Pick likewise; the filmstrip goes to a photo
-  const at = (/** @type {number} */ n) => page.waitForFunction((t) => document.querySelector('.lib-cull-pos')?.textContent === t, `${n} / 30`);
+  const at = (/** @type {number} */ n) => page.waitForFunction((t) => document.querySelector('.lib-cull-pos')?.textContent === t, `${n} of 30`);
   assert.equal(await page.locator('.lib-strip-cell[aria-selected="true"]').count(), 1, 'the photo on screen is ringed in the strip');
   await page.locator('.lib-strip-cell').nth(0).click(); await at(1);
   assert.equal(await page.locator('.lib-mark-star.on').count(), 3, 'p0’s three stars lit');
@@ -160,15 +160,15 @@ test('cull: keys rate, flag and label, auto-advance steps on, arrows go back, Es
   await page.keyboard.press('Escape');
   await page.keyboard.press('u');
   await outlast(page, 300);   // the 160 ms advance timer, had there been one, has run
-  assert.equal(await page.textContent('.lib-cull-pos'), '5 / 30');
+  assert.equal(await page.textContent('.lib-cull-pos'), '5 of 30');
   await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft');
-  assert.equal(await page.textContent('.lib-cull-pos'), '3 / 30');
+  assert.equal(await page.textContent('.lib-cull-pos'), '3 of 30');
   await page.keyboard.press('ArrowRight');
-  assert.equal(await page.textContent('.lib-cull-pos'), '4 / 30');
+  assert.equal(await page.textContent('.lib-cull-pos'), '4 of 30');
   // a swipe left steps on
   const st = await page.locator('.lib-cull-stage').boundingBox();
   await page.mouse.move(st.x + st.width * 0.8, st.y + st.height / 2); await page.mouse.down(); await page.mouse.move(st.x + st.width * 0.2, st.y + st.height / 2, { steps: 5 }); await page.mouse.up();
-  assert.equal(await page.textContent('.lib-cull-pos'), '5 / 30');
+  assert.equal(await page.textContent('.lib-cull-pos'), '5 of 30');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('.lib-cull'));
   assert.match(await page.getAttribute('.lib-tile[data-id="p0"]', 'aria-label'), /3 stars/, 'the grid shows the marks');

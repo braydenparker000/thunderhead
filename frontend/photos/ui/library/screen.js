@@ -102,7 +102,7 @@ function search(btn) {
 const QUICK = /** @type {[string, Filter][]} */ ([['All', {}], ['Picks', { flag: ['pick'] }], ['Rated', { rating: 1 }], ['Edited', { edited: true }], ['Rejects', { flag: ['reject'] }]]);
 const quickOf = (/** @type {Filter} */ f) => { const g = { ...f }; delete g.flag; delete g.rating; delete g.edited; return g; };
 function plate() {
-  els.keys = h('div.lib-keys', null,
+  els.keys = h('div.lib-keys.cut', null,
     h('button.lib-key', { onclick: () => import('./cull.js').then((m) => m.cull(ui.view.rows[0]?.id)) }, icon('cull', 26), h('span', null, 'Cull')),
     h('button.lib-key.primary', { onclick: () => import('./import.js').then((m) => m.importSheet()) }, icon('import', 26), h('span', null, 'Import')));
   els.batch = h('div.lib-batch', { hidden: true });

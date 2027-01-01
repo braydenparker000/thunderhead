@@ -64,7 +64,7 @@
      after it. Nothing on the old boards reads these, so the default layout is unchanged. ---- */
   /* surfaces, darkest first: the page, a raised page (Settings, Export), a group on it, a pressed row, a line */
   --ed-surface-0:#000;
-  --ed-surface-1:#0c0d0e;
+  --ed-surface-1:var(--ed-plate);
   --ed-surface-2:#17191b;
   --ed-surface-3:#212427;
   --ed-line:rgba(255,255,255,0.08);

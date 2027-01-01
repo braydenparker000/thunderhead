@@ -190,5 +190,6 @@
 .t2-dial-knurl{position:absolute;left:0;top:3px;bottom:3px;width:calc(100% + 48px);background:repeating-linear-gradient(90deg,rgba(255,255,255,0.34) 0 1px,rgba(255,255,255,0.1) 1px 5px,rgba(0,0,0,0.75) 5px 8px);will-change:transform;
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 30%,#000 70%,transparent);mask-image:linear-gradient(90deg,transparent,#000 30%,#000 70%,transparent)}
 .t2-dial-wheel{overflow:visible}
+.t2-ed[data-layout="portrait"] .t2-dial-wheel{height:92px}
 
 @media (prefers-reduced-motion:reduce){.t2-sl-step,.t2-switch,.t2-switch-knob,.t2-disc{transition:none}}

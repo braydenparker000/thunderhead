@@ -35,7 +35,7 @@ export function markKeys(o) {
     'div.lib-marks',
     null,
     h('div.lib-mark-stars', { role: 'group', 'aria-label': 'Rating' }, ...stars),
-    h('div.lib-mark-flags', { role: 'group', 'aria-label': 'Flag' }, ...flags.map(([, b]) => b)),
+    h('div.lib-mark-flags.cut', { role: 'group', 'aria-label': 'Flag' }, ...flags.map(([, b]) => b)),
   );
   const paint = () => {
     const p = o.get(),
