@@ -46,7 +46,7 @@ test('select: paint a run, a section, a range; rate, flag, label with Undo; albu
   await until(page, async () => (await import('/photos/app/store.js')).photos().find((p) => p.id === 'p5').rating === 5);
   assert.equal((await rec(page, 'p8')).rating, 2);
   // flag, label
-  await key(page, 'Flag').click(); await key(page, 'Reject').click();
+  await key(page, 'Flag').click(); await page.locator('.lib-sheet').getByRole('button', { name: 'Reject' }).click();
   await key(page, 'Label').click(); await page.getByRole('button', { name: 'green' }).click();
   await until(page, async () => (await import('/photos/app/store.js')).photos().find((p) => p.id === 'p9').label === 'green');
   assert.equal((await rec(page, 'p2')).flag, 'reject');

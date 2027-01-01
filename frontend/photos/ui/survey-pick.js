@@ -56,7 +56,7 @@ export function showSurvey(ids) {
       const p = store.photos().find((x) => x.id === id), img = /** @type {HTMLImageElement} */ (h('img', { alt: p?.name || '', decoding: 'async' }));
       store.jpegUrl(id).then((u) => { if (u) img.src = u; });
       return h(`div.lib-pane${k === cur ? '.on' : ''}${p?.flag === 'reject' ? '.reject' : ''}`, { onclick: () => { cur = k; draw(); } }, img,
-        h('span.lib-pane-marks', null, `${p?.rating ? '★'.repeat(p.rating) : ''}${p?.flag === 'pick' ? ' ⚑' : p?.flag === 'reject' ? ' ✕' : ''}`),
+        h('span.lib-pane-marks', null, '★'.repeat(p?.rating || 0), p?.flag === 'pick' ? icon('flag', 16) : p?.flag === 'reject' ? icon('x', 16) : null),
         h('button.lib-icon-btn.lib-pane-x', { 'aria-label': `Take ${p?.name || 'it'} out`, onclick: (/** @type {Event} */ e) => { e.stopPropagation(); list.splice(k, 1); if (list.length < MIN) { close(); return; } cur = Math.min(cur, list.length - 1); draw(); } }, icon('x', 18)));
     }));
     const p = rec();

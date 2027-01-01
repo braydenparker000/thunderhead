@@ -41,8 +41,8 @@ function rateSheet() {
     h('button.lib-star', { 'aria-label': n ? `${n} star${n > 1 ? 's' : ''}` : 'No stars', onclick: () => { s.close(); mark({ rating: n }, n ? `${count(S.sel.size, 'photo')} rated ${'★'.repeat(n)}` : 'Stars taken off'); } }, n ? '★'.repeat(n) : '✕'))) });
 }
 function flagSheet() {
-  const s = sheet({ title: `Flag ${count(S.sel.size, 'photo')}`, body: h('div.lib-list', null, ...(/** @type {const} */ ([['pick', 'Pick', '⚑'], ['none', 'Unflag', '○'], ['reject', 'Reject', '✕']])).map(([f, name, g]) =>
-    h('button.lib-row', { onclick: () => { s.close(); mark({ flag: f }, f === 'none' ? 'Flags taken off' : `${count(S.sel.size, 'photo')} ${f === 'pick' ? 'picked' : 'rejected'}`); } }, h(`span.lib-row-glyph.${f}`, null, g), h('span.lib-row-name', null, name)))) });
+  const s = sheet({ title: `Flag ${count(S.sel.size, 'photo')}`, body: h('div.lib-list', null, ...(/** @type {const} */ ([['pick', 'Pick', 'flag'], ['none', 'Unflag', 'circle'], ['reject', 'Reject', 'x']])).map(([f, name, g]) =>
+    h('button.lib-row', { onclick: () => { s.close(); mark({ flag: f }, f === 'none' ? 'Flags taken off' : `${count(S.sel.size, 'photo')} ${f === 'pick' ? 'picked' : 'rejected'}`); } }, icon(g, 20), h('span.lib-row-name', null, name)))) });
 }
 function labelSheet() {
   const s = sheet({ title: `Label ${count(S.sel.size, 'photo')}`, body: h('div.lib-labels', null, ...[...LABELS, 'none'].map((l) =>

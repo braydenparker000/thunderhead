@@ -114,8 +114,8 @@ test('sorts both ways, tile size remembered, Find and the chips', opts, async ()
   await page.getByRole('button', { name: /^Rejects/ }).click();
   for (const id of await tiles(page)) assert.equal(Number(id.slice(1)) % 9, 4, id);
   await page.getByRole('button', { name: /^Filters/ }).click();
-  await page.getByRole('button', { name: 'green' }).click();
-  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Green', exact: true }).click();
+  await page.getByRole('button', { name: /^Show \d/ }).click();
   await page.getByRole('button', { name: /^Green.*: remove$/ }).click();
   for (const id of await tiles(page)) assert.equal(Number(id.slice(1)) % 9, 4, id);
   await page.getByRole('button', { name: /^All/ }).click();
