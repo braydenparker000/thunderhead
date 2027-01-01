@@ -91,13 +91,13 @@ test('the dials at peek: a tap takes one in hand, a hold shows the photo without
   const v = await value(page, 'Contrast'), n = await steps(page);
   assert.ok(v > 0);
   // held: the photo without it, while the value stays; the hold's own end is no tap
-  await page.evaluate(async () => { const d = (await import('/photos/ui/editor/deps.js')).doc(), was = d.compare; window.__cmp = []; d.compare = (p, on) => { window.__cmp.push([p.join(), on]); return was.call(d, p, on); }; });
+  const comparing = () => page.evaluate(async () => (await import('/photos/ui/editor/deps.js')).doc().comparing());
   await page.waitForTimeout(400);   // (past the two taps' time)
   const b = await dial.boundingBox();
   await page.mouse.move(b.x + b.width / 2, b.y + 20); await page.mouse.down();
-  await waitUntil(() => page.evaluate(() => window.__cmp.length === 1), { message: 'the hold shows it' });
+  await waitUntil(comparing, { message: 'the hold shows it' });
   await page.mouse.up(); await rest(page);
-  assert.deepEqual(await page.evaluate(() => window.__cmp), [['light.contrast', true], ['light.contrast', false]]);
+  assert.equal(await comparing(), false, 'let go, the edit is back');
   assert.equal(await value(page, 'Contrast'), v);
   assert.equal(await steps(page), n);
   await page.waitForTimeout(400);
