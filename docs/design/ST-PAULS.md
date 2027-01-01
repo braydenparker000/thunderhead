@@ -44,7 +44,14 @@ kept, and `told(kind)`, by which it says that it stands or that it cannot. Home 
 
 Each place of the walk is a finished picture all round (21 of them, six sides, up to 3072 dots a side, ASTC 10x10), laid on the
 cathedral's own shapes, so that walking between two of them moves through the real building; the floor's gleams are worked
-out live. A phone that cannot keep up gets smaller programs by itself (remembered as `th-pauls-weak`).
+out live. A phone that cannot draw that at 900 dots across, tried twice with a rest between (the first time it may be the files
+coming in), gets smaller programs by itself. It is remembered as `th-pauls-weak` ("how often:when") and the full ones are tried again after a day, then
+four, nine, thirty at most (`church/pace.js`, which holds every such number).
+
+Where one stands still, the picture is drawn anew at all the screen's dots, several laid over each other, in strips. The
+floor's mirror of the church is drawn once for each of them, not for each strip; what is handed to the card unseen does not
+begin it anew; and the sharp sides in view come in together. What no picture saw is plain stone in the shade (dark oak within the choir's stalls), walking and
+standing alike: nothing is searched for far about, which smeared. At rest a narrow gap beside seen stone takes that stone's tone, softly, where it is all alike and no gold.
 
 It needs WebGL2 and ASTC textures, which every phone like the owner's has. Without them, without the files, or after the
 phone took the graphics away twice, home is as it was, with one line that says so.
@@ -57,6 +64,10 @@ private bucket under `chapel/<release>/room/` beside the other look's, and the W
 stands comes first (about 30 MB); on Wi-Fi the rest follows a file at a time while nobody walks; on cellular data only what one
 walks to. They are kept in Cache Storage (`th-worlds-pauls`) and can be cleared in Settings › On this phone; signing out wipes
 them. The code itself (about 300 KB) is kept with the app's, so the church opens without a signal once its files are there.
+
+A file that does not come is left alone for two seconds, then four, eight … five minutes at most; after four failures in a row, of three files or more,
+nothing at all is asked for meanwhile, and one line says so (`frontend/pauls/patience.js`). The church asks at every picture it
+draws, so without that it would take the Worker's requests of the day, which the chat needs.
 
 Morning, midday and evening sun are drawn too, and the code can hold several lights; they are not in this release.
 
