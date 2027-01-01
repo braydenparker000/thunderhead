@@ -49,7 +49,15 @@ const inFrame = (/** @type {number} */ x, /** @type {number} */ y) => x > 5.5 &&
 
 /** Each control's drawing: [fill, path]. `c` is the part it moves (bright), `l` the rest. @type {Record<string, [string, string][]>} */
 const DRAWN = {
-  'light.exposure': [['c', round(5) + Array.from({ length: 8 }, (_, k) => round(1.3, 14 + 9.1 * Math.sin((k * Math.PI) / 4), 14 - 9.1 * Math.cos((k * Math.PI) / 4))).join('')]],
+  'light.exposure': [
+    [
+      'c',
+      round(5) +
+        Array.from({ length: 8 }, (_, k) =>
+          round(1.3, 14 + 9.1 * Math.sin((k * Math.PI) / 4), 14 - 9.1 * Math.cos((k * Math.PI) / 4)),
+        ).join(''),
+    ],
+  ],
   'light.brightness': [
     ['l', ALL],
     ['c', round(5.5)],

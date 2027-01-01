@@ -69,7 +69,7 @@ export function cull(at) {
     const go = (/** @type {() => void} */ f) => () => { s.close(); f(); };
     const adv = h('button.lib-row', { role: 'switch', 'aria-checked': String(advance), onclick: () => { advance = !advance; deps.setSetting('cullAdvance', advance); adv.setAttribute('aria-checked', String(advance)); } },
       icon('right', 20), h('span.lib-row-text', null, h('span.lib-row-name', null, 'Go on by itself'), h('span.lib-row-note', null, 'The next photo after each star or flag')), h('i.lib-switch'));
-    const s = sheet({ title: rec()?.name || 'Photo', body: h('div.lib-list', null, h('p.lib-list-head', null, 'Color label'), labels, adv,
+    const s = sheet({ title: rec()?.name.replace(/\.(raf|jpe?g)$/i, '') || 'Photo', body: h('div.lib-list', null, h('p.lib-list-head', null, 'Color label'), labels, adv,
       h('button.lib-row', { onclick: go(() => void zoom()) }, icon('zoom', 20), h('span.lib-row-text', null, h('span.lib-row-name', null, 'Every pixel'), h('span.lib-row-note', null, 'Or tap the photo twice'))),
       h('button.lib-row', { onclick: go(() => void import('./info.js').then((m) => m.infoSheet(ids[i]))) }, icon('info', 20), h('span.lib-row-name', null, 'Info'))) });
   };

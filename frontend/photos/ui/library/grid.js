@@ -125,7 +125,7 @@ export class Grid {
     if (/** @type {any} */ (el)._sig !== sig) {
       /** @type {any} */ (el)._sig = sig;
       const [, stars, flag, kind, cnt, dots, , miss] = /** @type {HTMLElement[]} */ ([...el.children]);
-      stars.replaceChildren(...(r.rating ? [starRow(r.rating, 13)] : []));
+      stars.replaceChildren(...(r.rating ? [starRow(r.rating, 14)] : []));
       flag.replaceChildren(...(r.flag === 'pick' ? [icon('pick', 17)] : r.flag === 'reject' ? [icon('reject', 17)] : [])); flag.className = `lib-b-flag ${r.flag}`;
       kind.textContent = r.kind === 'jpeg' && this.mixed ? 'JPG' : r.kind === 'stack' ? 'Merged' : '';
       cnt.textContent = r.count > 1 ? String(r.count) : '';
