@@ -25,10 +25,17 @@ added:
 - **Icons** are one family on a 28 px grid (`ui/controls/glyphs.js`): round corners, round ends, at most two tones. The
   five tools are an outline round a core; on the tool in hand the core turns red, so the red is always what the tool is
   about. A name nobody drew shows nothing, so `tests/photos-glyphs.test.mjs` holds the names the screens use.
-- **Discs.** Each control in the peek row has a small drawing of the tones it moves beside its name
-  (`ui/controls/tone.js`), with a red arc for how far it is moved. Auto is a lens's iris, and turns as it is pressed.
-- **Scenes.** A mask's tile, and its row in the list, is a small landscape with what it selects in red
-  (`ui/layers/scene.js`).
+- **Dials.** Each control in the peek row is a round key with a drawing of the tones it moves (`ui/controls/tone.js`),
+  its name under it and a red arc on its rim for how far it is moved; the one in hand is light. Auto is a lens's iris,
+  and turns as it is pressed.
+- **Scenes.** A mask's tile, and its row in the list, is a small black and white photograph with what it selects printed
+  in red (`ui/layers/scene.js`): a hiker before a mountain, and for the parts of a person a bust, an eye, a mouth. They
+  are computed, not photographed (`scripts/photos-scenes/render.py` writes `scenes.webp`).
+- **Whole photos.** The Library shows each photo in its own proportion, in rows that fill the width
+  (`ui/library/rows.js`), never a square cut from it; its two keys float over the photos.
+- **Said once.** A name, a value or a count stands in one place on a screen: a dial's name is not said again over its
+  slider, the Library's menu does not repeat keys that are on the screen, − and + show on the one row in hand.
+- **Facts as figures.** Info opens with the exposure in four large figures and the histogram; a list is for what is left.
 - **Shapes.** A crop's preset carries its frame in its own proportion.
 - **Marks.** Pick is a tick and Reject a cross as a pen leaves them, the same on the keys, the grid and the filmstrip:
   small, in a corner, never over the picture. A rejected photo is dimmed.

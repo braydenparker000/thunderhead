@@ -28,7 +28,7 @@ const drawn = (page, names) => page.evaluate((names) => Promise.all(names.map(as
   return { name, mimeType: 'image/jpeg', buffer: [...new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg' })).arrayBuffer())] };
 })), names).then((l) => l.map((f) => ({ ...f, buffer: Buffer.from(f.buffer) })));
 const chooseFiles = async (page, files) => {
-  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await page.getByRole('button', { name: /^Import( photos)?$/ }).click();   // (an empty Library has one key, in its middle)
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByText('Choose photos').click()]);
   await chooser.setFiles(files);
   await page.waitForSelector('.lib-imp');

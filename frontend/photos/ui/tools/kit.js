@@ -137,9 +137,9 @@ export function peekFor(tab, paths, labels = {}) {
       const c = /** @type {any} */ (deps.controlAt(p));
       const disc = toneDisc(p); discs.set(p, disc);
       const b = h('button', { type: 'button', role: 'tab', class: 't2-chip', 'aria-selected': 'false', dataset: { path: p } }, disc.el, h('span', { class: 't2-chip-l' }, labels[p] || c.label));
-      let held = false, last = -1e9, timer = 0;
-      const letGo = () => { clearTimeout(timer); if (held) deps.doc().compare([p], false); };
-      b.addEventListener('pointerdown', () => { held = false; clearTimeout(timer); timer = window.setTimeout(() => { if (p === active(tab) && deps.doc().edited(p)) { held = true; deps.doc().compare([p], true); } }, 350); });
+      let held = false, showing = false, last = -1e9, timer = 0;   // (held: the click that ends a hold is not a tap)
+      const letGo = () => { clearTimeout(timer); if (showing) { showing = false; deps.doc().compare([p], false); } };
+      b.addEventListener('pointerdown', () => { held = false; clearTimeout(timer); timer = window.setTimeout(() => { if (p === active(tab) && deps.doc().edited(p)) { held = showing = true; deps.doc().compare([p], true); } }, 350); });
       for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, letGo);
       b.addEventListener('contextmenu', (e) => e.preventDefault());
       b.addEventListener('click', (e) => {

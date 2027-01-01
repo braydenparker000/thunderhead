@@ -655,7 +655,9 @@ The mechanism stays for a later process:
 
 - **`th-editor`, version 1, exactly as the release before made it.** `photos` (`id`: the photo records, still written by
   `app/store.js`) and `edits` (the legacy edit records: read to migrate, **never changed or deleted**; deleting the owner's
-  data needs their word, AGENTS.md). It is never upgraded, so an older release opens it as it always did.
+  data needs their word, AGENTS.md). It is never upgraded, so an older release opens it as it always did. A photo's record
+  also carries `ar`, its tile's width over its height (`app/tile-shape.js`; written with the tile, read back from it for
+  older records by `ui/library/meta.js` `shapes`), which the grid lays rows out by; a release that does not know it passes it by.
 - **`th-editor-doc`, version 1, what is new.** An older release never opens it.
 
 | Store (in `th-editor-doc`) | Key | Holds |
@@ -939,7 +941,7 @@ would break when the folder moves); the editor's own paths come from one constan
 | Photo | the rest above the sheet | the viewer; overlays (histogram, badges, grid, crop frame, mask overlay) |
 | Tab row | 60 | five tools, icon over a 12 px label: **Edit · Crop · Mask · Heal · Looks** (2027-01-01; nine small tabs before) |
 | Edit's row | 44 | while Edit is in hand: Light · Color · Detail · Effects · Lens, and **Auto** at its end |
-| Sheet | peek 244 with the tab row / half 46 % of screen / full 88 % | the tab's sections; photo shrinks to fit above it (never under it) |
+| Sheet | peek 262 with the tab row (the tab's most-used controls as round dials, the active one's value and slider under them; two taps on the active dial reset it, a hold compares) / half 46 % of screen / full 88 % | the tab's sections; photo shrinks to fit above it (never under it) |
 
 At < 400 px width the histogram toggle moves into ⋯. The tab row is part of the sheet (it rises with it).
 
@@ -951,7 +953,7 @@ always open: the one thing its tab is for.
 
 | # | Tab | Sections (collapsible, each with an edited dot, a section reset and a section before/after eye) |
 |---|---|---|
-| 1 | **Light** | Exposure (Exposure, Contrast, Highlights, Shadows, Whites, Blacks; Auto) · Presence (Texture, Clarity, Dehaze) · Curves (RGB, Luma, R, G, B; levels) |
+| 1 | **Light** | Tone (Exposure, Brightness, Contrast, Highlights, Shadows, Whites, Blacks; Auto) · Presence (Texture, Clarity, Dehaze) · Curves (RGB, Luma, R, G, B; levels) |
 | 2 | **Color** | White balance (mode menu, picker, Temp, Tint, Auto) · Vibrance & Saturation (+ Chrome, Chrome blue) · Color editor (Basic: 8-colour HSL · Advanced: colour ranges with picker · Skin tone) · Color grading (3-way wheels + Global, Blending, Balance) |
 | 3 | **Detail** | Sharpening (Amount, Radius, Detail, Masking; hold Masking to see the mask) · Noise (Luminance, Color, Method: Auto/Classic/Starfish, Starfish strength) |
 | 4 | **Effects** | Vignette (Amount, Midpoint, Roundness, Feather, Highlights) · Grain (Amount, Size, Roughness) |
@@ -967,7 +969,7 @@ three); inside the sheet a vertical drag scrolls its content; a horizontal drag 
 
 ### 4.3 Sliders
 
-One component (`ui/controls/slider.js`), 48 px tall (2026-12-05; 56 before, the head's keys still 44 px to the finger), label left, value right, full-width track with a centre
+One component (`ui/controls/slider.js`), 48 px tall (2026-12-05; 56 before, the head's keys still 44 px to the finger), label left, value right (− and + beside it on the row last in hand, 2027-01-01), full-width track with a centre
 mark for ± controls (fills from the centre, or from the left for 0-up controls, as the dial window does now).
 
 | Gesture | Does |
@@ -1013,16 +1015,20 @@ only. Library: grid left, an info/filter column right (≥ 1024).
 ### 4.6 The Library
 
 - **Header:** back arrow "Home" (§3.7) · the collection shown ("Photos ⌄"; a tap picks another) with its count · search ·
-  select · ⋯ (Import, Select, Cull, Collections, Storage, Settings, Tile size). Under it one row: All · Picks · Rated ·
+  select · ⋯ (Storage, Settings, Tile size: what has no key on the screen). Under it one row: All · Picks · Rated ·
   Edited · Rejects with their counts, each other part of a filter as a chip with ×, and the filter and sort keys.
-- **Foot:** **Cull** and **Import**; in select mode the batch keys.
-- **Grid:** grouped by day (sticky headers), five tile sizes (a pinch, or ⋯ › Tile size), tiles from L3 thumbnails;
+- **Foot:** **Cull** and **Import**, floating over the photos (not in an empty Library, which has its own Import); in
+  select mode the batch keys on a plate.
+- **Grid:** grouped by day (sticky headers), whole photos in rows that fill the width (`rows.js`, from each record's `ar`,
+  §2.5), five tile sizes (a pinch, or ⋯ › Tile size), tiles from L3 thumbnails;
   badges: rating, flag, colour label, edited dot, variant count, JPEG/stack kind.
 - **Filters** (chips + sheet): rating ≥ n, flags (pick/reject/unflagged), colour labels, edited/unedited, kind,
   camera, lens, ISO range, focal range, date range, collection; text search over name and shot data
   (`LibraryPlate.js` `words`, kept). Smart collections save a filter.
 - **Collections:** manual (add/remove in select mode) and smart.
-- **Select mode:** long-press a tile, or ⋯ › Select. Tap toggles; drag across selects a run; Select all/none.
+- **Info** (`info.js`): the date, four exposure figures, the histogram, camera and lens with the film simulation, the marks
+  it has, keywords and caption, then the file's facts as a short list.
+- **Select mode:** long-press a tile, or the select key at the top. Tap toggles; drag across selects a run; Select all/none.
   Batch actions: rate, flag, label, add to collection, copy/paste settings (groups), apply style, update process,
   match exposure, export with recipes, survey, stack (existing), delete (to the 7-day bin, `store.remove`).
 - **Import:** Choose files (RAF, JPEG, `.zip` packs go to Looks), from a card (same picker); progress and

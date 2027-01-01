@@ -40,7 +40,7 @@ export async function seed(page, n, o = {}) {
     for (let i = 0; i < n; i++) {
       const d = Math.floor(i / 40), k = i % 40, run = Math.floor(k / 3), taken = t0 - d * day - run * 60_000 - (k % 3) * 400;   // three frames 0.4 s apart: a burst
       const cam = i % 3 === 2 ? 2 : (i >> 4) % 2;
-      recs.push({ id: `p${i}`, name: `DSCF${String(1000 + i).padStart(4, '0')}.${i % 7 === 0 ? 'JPG' : 'RAF'}`, size: 30e6 + i, taken, stamp: taken, added: t0 + 3600e3 - Math.floor(i / 120) * day, film: '', rating: i % 6,
+      recs.push({ id: `p${i}`, name: `DSCF${String(1000 + i).padStart(4, '0')}.${i % 7 === 0 ? 'JPG' : 'RAF'}`, size: 30e6 + i, taken, stamp: taken, added: t0 + 3600e3 - Math.floor(i / 120) * day, ar: 1.5, film: '', rating: i % 6,
         flag: i % 9 === 4 ? 'reject' : i % 4 === 1 ? 'pick' : 'none', ...(i % 7 === 0 ? { kind: 'jpeg' } : {}), ...(i % 5 === 2 ? { edited: true } : {}), ...(i % 11 === 3 ? { label: 'red' } : {}),
         shot: { camera: cams[cam], lens: cam === 2 ? '' : lenses[i % 2], iso: [160, 400, 800, 3200, 6400][i % 5], time: [1 / 250, 1 / 60, 1 / 1000, 0.5][i % 4], f: [2, 2.8, 5.6, 8][i % 4], mm: cam === 2 ? 23 : i % 2 ? 56 : 23 },
         meta: { v: 1, w: 7728, h: 5152, film: films[i % 5], seq: 1000 + i } });

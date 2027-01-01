@@ -79,6 +79,34 @@ test('a drag moves Exposure by its travel, as one step, at most a draft frame a 
   await context.close();
 });
 
+test('the dials at peek: a tap takes one in hand, a hold shows the photo without it, two taps put it back', opts, async () => {
+  const { context, page, errors } = await tools();
+  await page.evaluate(async () => (await import('/photos/ui/editor/screen.js')).editorNow().setHeight('peek'));
+  const dial = page.locator('.t2-peek .t2-chip[data-path="light.contrast"]');
+  await dial.click();
+  assert.equal(await dial.getAttribute('aria-selected'), 'true');
+  const row = page.locator('.t2-peek .t2-sl[data-path="light.contrast"]');
+  assert.equal(await row.locator('.t2-sl-label').isVisible(), false, 'the name stands on the dial alone');
+  await row.locator('.t2-sl-step[data-by="1"]').click(); await rest(page);
+  const v = await value(page, 'Contrast'), n = await steps(page);
+  assert.ok(v > 0);
+  // held: the photo without it, while the value stays; the hold's own end is no tap
+  await page.evaluate(async () => { const d = (await import('/photos/ui/editor/deps.js')).doc(), was = d.compare; window.__cmp = []; d.compare = (p, on) => { window.__cmp.push([p.join(), on]); return was.call(d, p, on); }; });
+  await page.waitForTimeout(400);   // (past the two taps' time)
+  const b = await dial.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + 20); await page.mouse.down();
+  await waitUntil(() => page.evaluate(() => window.__cmp.length === 1), { message: 'the hold shows it' });
+  await page.mouse.up(); await rest(page);
+  assert.deepEqual(await page.evaluate(() => window.__cmp), [['light.contrast', true], ['light.contrast', false]]);
+  assert.equal(await value(page, 'Contrast'), v);
+  assert.equal(await steps(page), n);
+  await page.waitForTimeout(400);
+  await dial.click(); await dial.click(); await rest(page);
+  assert.equal(await value(page, 'Contrast'), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('an edit made with a slider is kept: back to the Library, opened again, and after a reload', opts, async () => {
   const { context, page, errors } = await tools();
   const { row, box } = await exposureRow(page);
