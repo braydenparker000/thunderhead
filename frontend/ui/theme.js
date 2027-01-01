@@ -29,8 +29,8 @@ const theme = (pref) => {
   clearTimeout(flip);
   let day = 7, night = 22;
   try {
-    // It is always night in Worlds Without Number, so the shell around it is dark (worlds/home.css).
-    if (localStorage.getItem('th.s.appearance.look') === 'worlds') return show('dark');
+    // It is always night in Worlds Without Number and in St Paul's, so the shell around them is dark.
+    if (/^(worlds|pauls)$/.test(localStorage.getItem('th.s.appearance.look') ?? '')) return show('dark');
     pref = pref || localStorage.getItem('th-theme') || 'auto';
     const s = JSON.parse(localStorage.getItem('th.p.settings') || '{}') || {};
     const at = (v, d) => { const h = parseInt(v, 10); return h >= 0 && h < 24 ? h : d; };
@@ -97,7 +97,7 @@ try {
 {
   const LOOK = '/look/';
   const root = document.documentElement;
-  if (root.dataset.look !== 'classic' && root.dataset.look !== 'worlds') root.dataset.look = 'ink-lamp';
+  if (root.dataset.look !== 'classic' && root.dataset.look !== 'worlds' && root.dataset.look !== 'pauls') root.dataset.look = 'ink-lamp';
   const look = (first) => {
     if (root.dataset.look !== 'ink-lamp' || root.querySelector('link[data-look]') || /^\/(signin|setup|recover|import|photos|study|lab)\//.test(location.pathname)) return;
     const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `${LOOK}look.css` });
@@ -111,24 +111,27 @@ try {
   look(true);
   document.addEventListener('th:setting', (e) => { if (e.detail?.key === 'appearance.look') look(false); });
 }
-// The look Worlds Without Number (appearance.look `worlds`; frontend/worlds/): home is a great room among the stars.
-// Drawn on home's document only (home, its Settings pages, share), never elsewhere, where the shell shows Classic: its
-// sheet at once, so the first paint is already the space's dark (data-worlds "soon"), and its script after the first
-// paint, which builds the space or, signed out or without WebGL2, takes data-worlds away again.
+// The two looks that are a place one stands in: Worlds Without Number (appearance.look `worlds`; frontend/worlds/), a
+// great room among the stars, and St Paul's (`pauls`; frontend/pauls/), the cathedral by candlelight. Drawn on home's
+// document only (home, its Settings pages, share), never elsewhere, where the shell shows Classic: the sheet at once, so
+// the first paint is already the place's dark (data-worlds or data-pauls "soon"), and the script after the first paint,
+// which builds the place or, signed out or without WebGL2, takes the attribute away again.
 {
   const root = document.documentElement;
-  const worlds = () => {
-    if (root.dataset.look !== 'worlds' || !/^\/(?:settings\/(?:[a-z]+\/)?|share\/)?$/.test(location.pathname)) return;
-    if (!root.querySelector('link[data-worlds]')) {
-      const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/worlds/home.css' });
-      css.dataset.worlds = '';
+  const places = { worlds: () => import('/worlds/home.js'), pauls: () => import('/pauls/home.js') };
+  const place = () => {
+    const look = root.dataset.look;
+    if (!places[look] || !/^\/(?:settings\/(?:[a-z]+\/)?|share\/)?$/.test(location.pathname)) return;
+    if (!root.querySelector(`link[data-${look}]`)) {
+      const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `/${look}/home.css` });
+      css.dataset[look] = '';
       root.append(css);
     }
-    if (!root.dataset.worlds) root.dataset.worlds = 'soon';
-    requestAnimationFrame(() => setTimeout(() => import('/worlds/home.js').catch(() => { delete root.dataset.worlds; })));
+    if (!root.dataset[look]) root.dataset[look] = 'soon';
+    requestAnimationFrame(() => setTimeout(() => places[look]().catch(() => { delete root.dataset[look]; })));
   };
-  worlds();
-  document.addEventListener('th:setting', (e) => { if (e.detail?.key === 'appearance.look') worlds(); });
+  place();
+  document.addEventListener('th:setting', (e) => { if (e.detail?.key === 'appearance.look') place(); });
 }
 const expected = (fade) => fade?.ready.catch(() => {});
 expected(document.activeViewTransition);

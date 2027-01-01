@@ -25,6 +25,7 @@
     "types/**/*.d.ts",
     "frontend/th/**/*.js",
     "frontend/worlds/**/*.js",
+    "frontend/pauls/*.js",
     "frontend/apps/study/**/*.js",
     "frontend/photos/**/*.js",
     "frontend/lab/engine/**/*.js",

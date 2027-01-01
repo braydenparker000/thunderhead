@@ -957,6 +957,7 @@ The look Worlds Without Number (Settings › Appearance › Look; `frontend/worl
 | `GET /v1/look/chapel/:release/:dir/:file` | D | `dir`: `room`, `still`, `video` or `sprites`; `file`: letters, digits, `_` and `-`, then `.jpg`, `.png`, `.webp`, `.bin` or `.mp4`; `Range` as a book's file (§11.21) | `200` whole or `206` a range, typed by its ending, `private, no-store` | 404 as above; 416 a range past its end |
 
 - `release` is lower-case letters, digits and `-`, at most 32. Nothing lists a release's files: the look names them (`worlds/space.js`: `room/*.bin`, `room/*.webp`, `still/<place>.bin` and `sprites/<sky>.webp`, the Briefing's skies). `scene.json` and `video/` are what older releases hold.
+- The look St Paul's (`frontend/pauls/`, since 2027-01-01) keeps its files in the same way: release `pauls-2027-01-01`, 193 files, 267 MB, all `room/*.bin` or `room/*.webp`, named in `pauls/files.js` and kept in a cache of their own (`th-worlds-pauls`).
 - An agent gets `403`: the renders are the owner's phone's alone.
 
 ### 11.32 The owner's own networks for Photos (P9, 2026-12-24)

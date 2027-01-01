@@ -135,13 +135,14 @@ test('the space\'s sheet does nothing unless the space is on (<html data-worlds>
 
 test('ui/theme.js loads the space on home\'s document only: home, its Settings pages, share', () => {
   const theme = readFileSync(new URL('../frontend/ui/theme.js', import.meta.url), 'utf8');
-  const src = /if \(root\.dataset\.look !== 'worlds' \|\| !(\/.+\/)\.test\(location\.pathname\)\) return;/.exec(theme)?.[1];
+  const src = /if \(!places\[look\] \|\| !(\/.+\/)\.test\(location\.pathname\)\) return;/.exec(theme)?.[1];
   assert.ok(src, 'the loader names its pages');
   const home = new RegExp(src.slice(1, -1));
   for (const p of ['/', '/settings/', '/settings/mind/', '/share/']) assert.ok(home.test(p), p);
   for (const p of ['/music/', '/signin/', '/photos/', '/study/', '/settings/a/b/', '/lab/x/']) assert.ok(!home.test(p), p);
   assert.match(theme, /import\('\/worlds\/home\.js'\)/);
-  assert.match(theme, /href: '\/worlds\/home\.css'/);
+  assert.match(theme, /const places = \{ worlds: /);
+  assert.match(theme, /href: `\/\$\{look\}\/home\.css`/);
 });
 
 test('nothing under worlds/ names an outside host, and no render of the room is in the release', () => {

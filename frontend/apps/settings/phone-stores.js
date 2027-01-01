@@ -122,6 +122,8 @@ export const STORES = [
   { id: 'guitar', title: 'Guitar · Saved tabs', detail: 'Copies of saved songs’ tabs, covers and sounds.', unit: ['entry', 'entries'], units: { caches: /^jarvis-guitar-v\d+$/ } },
   { id: 'chat', title: 'Chat and conversations', detail: 'Conversations, the Briefing and messages not sent yet.', unit: ['record', 'records'], units: { idb: ['th-data'] } },
   { id: 'lab', title: 'Photo editor', detail: 'Edits, looks, the photos opened in it and its network.', unit: ['item', 'items'], units: { caches: /^th-nets$/, idb: ['th-editor', 'th-editor-doc', 'th-editor-export', 'th-looks', 'th-engine'], opfs: /^(?!study$)/ } },
+  { id: 'pauls', title: 'Looks · St Paul’s', detail: 'The cathedral’s pictures, so it opens and is walked without the network.', unit: ['file', 'files'], units: { caches: /^th-worlds-pauls$/ },
+    lost: 'the pictures of St Paul’s (they come again as you walk there)', clear: () => dropCaches(['th-worlds-pauls']) },
   { id: 'signin', title: 'Sign-in', detail: 'This phone’s sign-in.', unit: ['record', 'records'], units: { idb: ['th-auth', 'th-setup', 'th-recover'] } },
   { id: 'reports', title: 'Problem reports', detail: 'Kept here until you send one.', unit: ['record', 'records'], units: { idb: ['th-report'] } },
   { id: 'code', title: 'The app’s own code', detail: 'Home, Music, Podcasts, Astra and the lab, to open without a signal.', unit: ['file', 'files'],

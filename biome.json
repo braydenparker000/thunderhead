@@ -3,6 +3,7 @@
   "files": {
     "includes": [
       "frontend/worlds/**/*.js",
+      "frontend/pauls/*.js",
       "frontend/photos/**/*.js",
       "frontend/lab/engine/**/*.js",
       "!frontend/lab/engine/decode-worker.js",
