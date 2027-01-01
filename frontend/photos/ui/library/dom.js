@@ -68,7 +68,7 @@ export function confirm(o) {
     let said = false;
     const say = (/** @type {boolean} */ yes) => { said = true; s.close(); res(yes); };
     const keep = h('button.lib-btn', { onclick: () => say(false), autofocus: true }, o.safe || 'Keep');
-    const s = sheet({ title: o.title, label: o.title, body: h('p.lib-confirm-text', null, o.text), foot: h('div.lib-row-end', null, keep, h(`button.lib-btn${o.danger ? '.danger' : '.primary'}`, { onclick: () => say(true) }, o.ok)), onClose: () => { if (!said) res(false); } });
+    const s = sheet({ title: o.title, label: o.title, body: h('p.lib-confirm-text', null, o.text), foot: h('div.cut', null, keep, h(`button.lib-btn${o.danger ? '.danger' : '.primary'}`, { onclick: () => say(true) }, o.ok)), onClose: () => { if (!said) res(false); } });
     s.el.classList.add('confirm');
   });
 }
