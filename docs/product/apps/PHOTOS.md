@@ -48,14 +48,16 @@ rating, flag, label, edited, camera and more; a filter can be saved as a smart c
 hand. Long-press a tile to select; then rate, flag, label, add to an album, copy and paste settings, apply a style,
 export, compare, stack or delete. Deleted photos stay for 7 days (Settings › Storage › Keep deleted photos for, 1 to 30) and can be brought back from Storage. Import takes
 RAFs and JPEGs from the phone's files or a card, shows what it found first, and leaves out photos already here.
-Cull steps through the shown photos big, with ratings and flags. Storage shows what Photos takes on the phone and
+Cull steps through the shown photos big: a filmstrip to jump along, five stars to tap, and wide Reject and Pick keys;
+colour labels, Go on by itself and Info are behind its ⋯. Storage shows what Photos takes on the phone and
 whether Chrome has promised to keep it. The Home arrow at the top left goes back to Thunderhead.
 
 ### Editor
 
 The top bar has back, the photo's name, undo, redo, before/after, the histogram, a menu (⋯) and Export. The photo
-fills the middle. Under it is a row of nine tabs and a sheet that rises to three heights; the photo shrinks to fit
-above the sheet and is never covered by it. Tabs change by tap only.
+fills the middle. Along the foot are five tools: Edit, Crop, Mask, Heal and Looks (2027-01-01; they were nine small
+tabs). Edit holds Light, Color, Detail, Effects and Lens as words along its top, with Auto beside them. Above the tools
+is a sheet that rises to three heights; the photo shrinks to fit above it. Tools and tabs change by tap only.
 
 The picture below 100 % is Anvil's as well (2026-12-11). An X-Trans raw's small copy (each pixel the mean of one 3 × 3
 cell of the sensor) is laid back on the X-Trans pattern, Anvil is run on it in six blocks, the middle first, a few
@@ -64,16 +66,16 @@ measured: no colour may end further from the measurement than twice its noise. T
 in place of the plain one, so a photo opened again is clean from its first frame. A zoom to 100 % during it goes first.
 JPEGs and stacks are as before.
 
-| Tab | What is in it |
+| Tool or tab | What is in it |
 |---|---|
-| Light | Exposure, Brightness, contrast, highlights, shadows, whites, blacks, Auto; Texture, Clarity, Dehaze; curves |
-| Color | White balance, vibrance and saturation, the colour editor, colour grading, Black & white (a mix for each colour, and Auto) |
-| Detail | Sharpening and Noise, one slider each from 0 to 100 (Sharpening: 0 none, 35 where a photo starts, 100 unmistakable; Noise: 0 all of the photo's grain, 100 clean, a mark where this photo started by its ISO). The photo is shown at 100 % while either of these two is dragged, and no other slider zooms it. Moving Noise never runs Anvil again: the grain Anvil took is kept beside each pixel and a share of it put back. Noise works the same zoomed out: the picture below 100 % is made by Anvil too (see below). Where Supercell runs and its file holds a second end, Enhance is a slider of its own (0 to 100, 0 where a photo starts): it draws likely fine texture the sensor did not record, less of it the darker and noisier the place, and a line under it says so. The texture is a layer over the faithful picture, made once for each block that is looked at or exported, brightness only, so moving the slider never runs the network again, and Noise puts back the photo's own grain without taking away what was drawn. It is a setting of its own (`detail.noise.enhance`), copied, reset and undone with Noise's; an XD Detail set while Anvil ran draws nothing with Supercell. The picture below 100 % is always the faithful one. Under More: Radius, Detail, Masking, XD Detail (where Anvil runs), Hot pixels |
-| Effects | Vignette and grain |
-| Optics | Lens corrections (the lens profile and chromatic aberration each on or off), distortion, lens vignetting, defringe |
+| Edit › Light | Exposure, Brightness, contrast, highlights, shadows, whites, blacks, Auto; Texture, Clarity, Dehaze; curves |
+| Edit › Color | White balance, vibrance and saturation, the colour editor, colour grading, Black & white (a mix for each colour, and Auto) |
+| Edit › Detail | Sharpening and Noise, one slider each from 0 to 100 (Sharpening: 0 none, 35 where a photo starts, 100 unmistakable; Noise: 0 all of the photo's grain, 100 clean, a mark where this photo started by its ISO). The photo is shown at 100 % while either of these two is dragged, and no other slider zooms it. Moving Noise never runs Anvil again: the grain Anvil took is kept beside each pixel and a share of it put back. Noise works the same zoomed out: the picture below 100 % is made by Anvil too (see below). Where Supercell runs and its file holds a second end, Enhance is a slider of its own (0 to 100, 0 where a photo starts): it draws likely fine texture the sensor did not record, less of it the darker and noisier the place, and a line under it says so. The texture is a layer over the faithful picture, made once for each block that is looked at or exported, brightness only, so moving the slider never runs the network again, and Noise puts back the photo's own grain without taking away what was drawn. It is a setting of its own (`detail.noise.enhance`), copied, reset and undone with Noise's; an XD Detail set while Anvil ran draws nothing with Supercell. The picture below 100 % is always the faithful one. Under More: Radius, Detail, Masking, XD Detail (where Anvil runs), Hot pixels |
+| Edit › Effects | Vignette and grain |
+| Edit › Lens | Lens corrections (the lens profile and chromatic aberration each on or off), distortion, lens vignetting, defringe |
 | Crop | Aspect, straighten, Auto level, rotate and flip, keystone |
-| Layers | Layers with masks and their own adjustments |
-| Retouch | Heal, Clone, Remove (content-aware fill by the LaMa network: brush or lasso what to remove); tap a spot or drag across a scratch; Visualise spots with a threshold |
+| Mask | Masks, each a layer with its own adjustments; with none yet, tiles to start one |
+| Heal | Heal, Clone, Remove (content-aware fill by the LaMa network: brush or lasso what to remove); tap a spot or drag across a scratch; Visualize spots with a threshold |
 | Looks | Camera profiles, styles, `.cube` looks, Fuji recipes, import (`.cube`, `.xmp`, a pack, or the zip of camera profiles) |
 
 Sliders move relatively under the finger. A long press gives fine mode; a double-tap on the label resets; a tap on

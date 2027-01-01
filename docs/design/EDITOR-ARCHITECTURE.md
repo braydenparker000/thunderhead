@@ -1655,7 +1655,7 @@ least squares on 32 ring samples at 1.2 r, with outliers (over 3× the median mi
 samples thin; Clone copies; Remove searches wider. Source choice scores 32 directions × 3–4 distances by ring misfit,
 structure in the source (`busy`) and overlap with other spots and sources (`repeat`). A brush stroke is a spot with a
 `path`: discs ≤ 0.8 r apart sharing one offset, the ring masked off the stroke, each disc's opacity 1 − (1 − o)^⅓;
-all spots together hold at most 32 shader places (`placesOf`). Visualise spots is a high-pass (luminance less a σ 2
+all spots together hold at most 32 shader places (`placesOf`). Visualize spots is a high-pass (luminance less a σ 2
 blur, ×4) thresholded to white for detail darker than its surroundings (`ui/layers/spots.js` `dustFilter`, an SVG
 filter on the view only). The heal is evaluated per pixel from uniforms in the sensor-stage passes, so view and export
 agree at every zoom. Remove (content-aware): the brushed or lassoed region (Retouch › Remove, Brush or Lasso) is cropped with a context

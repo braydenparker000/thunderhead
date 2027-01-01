@@ -2,7 +2,7 @@
 // makes a clone spot whose pixels become its source's when the source is dragged onto another colour; the spot list
 // deletes one, Undo brings it back as one step; two fingers zoom and never place a spot; the spots saved are the ones
 // shown; a drag across an empty place paints a stroke (a spot with a path) healed as one; and at 390 × 844 the tab
-// fits, and Visualise spots lays its high-pass threshold filter on the photo, its slider moving the threshold.
+// fits, and Visualize spots lays its high-pass threshold filter on the photo, its slider moving the threshold.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { start, opened, sample, lum, photoRect, swipe, tap, pinch, saved, shot, undo, settled, until } from './helpers/layers.mjs';
@@ -60,14 +60,14 @@ test('the Retouch tab fits a 390 × 844 phone, and the dust view lays its filter
   assert.ok(Math.abs(box.width - 390) < 1 && Math.abs(box.height - 844) < 1, `the editor fills the screen: ${box.width} × ${box.height}`);
   const overflow = await page.evaluate(() => [...document.querySelectorAll('.t2-ed .t2-sheet *')].filter((e) => !String(e.className?.baseVal ?? e.className).startsWith('t2-') && e.getBoundingClientRect().right > innerWidth + 1).map((e) => `${e.tagName}.${e.className?.baseVal ?? e.className}`));
   assert.deepEqual(overflow, [], 'nothing runs off the right edge');
-  await page.click('.ly-check:has-text("Visualise spots") input'); await settled(page);
+  await page.click('.ly-check:has-text("Visualize spots") input'); await settled(page);
   assert.match(await page.evaluate(() => document.querySelector('.vw-slot').style.filter), /url\(["']?#ly-dust/);
   const t0 = await page.evaluate(() => document.getElementById('ly-dust-svg').dataset.t);
   await until(async () => (await page.getByText('Threshold').count()) > 0, { message: 'the threshold slider shows' });
   await page.evaluate(async () => { const v = await import('/photos/ui/layers/view.js'); v.setView({ retouch: { ...v.view.retouch, level: 80 } }); });
   await until(async () => (await page.evaluate(() => document.getElementById('ly-dust-svg').dataset.t)) !== t0, { message: 'the threshold moves the filter' });
   await shot(page, 'retouch-390-dust');
-  await page.click('.ly-check:has-text("Visualise spots") input');
+  await page.click('.ly-check:has-text("Visualize spots") input');
   await until(async () => (await page.evaluate(() => document.querySelector('.vw-slot').style.filter)) === '', { message: 'the filter goes with the box' });
   assert.deepEqual(errors, []);
   await page.context().close();

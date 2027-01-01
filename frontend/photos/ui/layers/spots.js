@@ -4,7 +4,7 @@
 // with its source picked by the engine nearby; a drag across an empty place paints a stroke instead (a spot with a
 // `path`: engine/heal.js lays it as discs sharing one source, a scratch or a wire healed whole). The solid circle (or
 // band) is the spot, the dashed one its source, joined by a line; either is dragged to move it, a tap on one chooses
-// it. Two fingers zoom instead (the tap waits for the lift). Visualise spots (`dust`): the photo's fine detail alone,
+// it. Two fingers zoom instead (the tap waits for the lift). Visualize spots (`dust`): the photo's fine detail alone,
 // white where it stands out from its surroundings by more than the threshold (a high-pass, as an SVG filter on the
 // photo's element: the view only, never the edit), so specks and dust show as white dots on black. Remove fills what
 // is brushed (or lassoed, `view.retouch.lasso`) by LaMa (`fillIn`), kept as the spot's patch (engine/patch.js).
@@ -70,7 +70,7 @@ function lassoed(pts) {
 function radius(u, v, px) { const t = deps.viewer.transform(), [x, y] = deps.engine.toMask(u, v), e = deps.engine.toMask(u + px / 2 / t.width, v); return Math.hypot(e[0] - x, e[1] - y); }
 /** How many of the passes' places the spots take (a stroke takes one a disc: engine/heal.js `placesOf`). */
 export const places = () => heal.placesOf(list());
-/** The SVG filter Visualise spots lays on the photo: luminance less its blur (a high-pass about mid-grey, four times
+/** The SVG filter Visualize spots lays on the photo: luminance less its blur (a high-pass about mid-grey, four times
  * over), then white wherever that strays from grey by more than `level` (0..100: 0 shows the faintest detail). */
 export function dustFilter(level = 30) {
   const id = 'ly-dust', t = 0.02 + (Math.max(0, Math.min(100, level)) / 100) * 0.3, n = 64;

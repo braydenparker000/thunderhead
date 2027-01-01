@@ -1,7 +1,7 @@
 // @ts-check
 // The Retouch tab (EDITOR-ARCHITECTURE.md §4.2 row 8): heal, clone and remove spots (engine/heal.js through today's
 // session, or WP5's document over it). The tool section chooses the kind and the size, feather and opacity the next
-// spot takes (the chosen spot takes them too); Show spots and Visualise spots (the photo's fine detail alone, white on black above a threshold, where specks stand out); the
+// spot takes (the chosen spot takes them too); Show spots and Visualize spots (the photo's fine detail alone, white on black above a threshold, where specks stand out); the
 // Spots section, there once there is one, lists them, each deleted alone, with Undo and Clear all. On the photo: ui/layers/spots.js.
 import * as deps from '../layers/deps.js';
 import * as store from '../layers/store.js';
@@ -53,7 +53,7 @@ const tool = {
         slide('size', 'Size', 8, 300, 'px', 40), slide('feather', 'Feather'), slide('opacity', 'Opacity', 0, 100, '%', 100),
         h('div', { class: 'ly-checks' },
           h('label', { class: 'ly-check' }, h('input', { type: 'checkbox', checked: R.rings, onchange: () => setView({ retouch: { ...view.retouch, rings: !view.retouch.rings } }) }), h('span', {}, 'Show spots')),
-          h('label', { class: 'ly-check' }, h('input', { type: 'checkbox', checked: R.dust, onchange: () => setView({ retouch: { ...view.retouch, dust: !view.retouch.dust } }) }), h('span', {}, 'Visualise spots'))),
+          h('label', { class: 'ly-check' }, h('input', { type: 'checkbox', checked: R.dust, onchange: () => setView({ retouch: { ...view.retouch, dust: !view.retouch.dust } }) }), h('span', {}, 'Visualize spots'))),
         ...(R.dust ? [level()] : []));
     };
     void draw();
