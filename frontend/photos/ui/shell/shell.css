@@ -95,7 +95,6 @@ input[type=checkbox]:checked::before{transform:none}
 .ed-ask{margin-top:var(--ed-s-4)}
 .ed-sheet-body>.ed-sheet-line:has(+.ed-ask){margin:0 var(--ed-s-5)}
 .ed-ask>.danger{color:#b3121c}   /* (on paper, 6:1) */
-.ed-btns{display:flex;gap:var(--ed-s-2);justify-content:flex-end;padding:var(--ed-s-2) var(--ed-s-3) var(--ed-s-2)}
 .ed-btn{display:inline-flex;align-items:center;justify-content:center;min-height:var(--ed-hit-min);padding:0 18px;box-sizing:border-box;border-radius:var(--ed-r-m);background:#2a2e32;color:var(--ed-ink);font-size:15px;font-weight:700;text-decoration:none;white-space:nowrap}
 .ed-btn:active{opacity:0.7}
 .ed-btn.ed-primary{background:var(--ed-primary);color:var(--ed-on-primary)}
