@@ -129,7 +129,7 @@ test('records: a legacy record keeps every field and shows on the old Library; E
   await page.getByRole('textbox', { name: 'Add a keyword' }).fill('Harbour');
   await page.keyboard.press('Enter');
   await page.getByRole('textbox', { name: 'Caption' }).fill('Fog lifting at nine');
-  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Select', exact: true }).click();
   await page.click('.lib-tile[data-id="legacy-1"]');
   await page.getByRole('button', { name: 'Label', exact: true }).click(); await page.getByRole('button', { name: 'purple' }).click();

@@ -77,7 +77,7 @@ num('light.agxPreserve', 'Highlight purity', 0, 100, 50, { unit: '%' });
 
 under('presence', 'light', 'Presence');
 for (const [k, L, x] of [['texture', 'Texture', 'Texture'], ['clarity', 'Clarity', 'Clarity2012'], ['dehaze', 'Dehaze', 'Dehaze']]) num(`presence.${k}`, L, -100, 100, 0, { legacy: L, xmp: x, local: true });
-under('presence', 'color', 'Vibrance & Saturation');
+under('presence', 'color', 'Saturation');
 num('presence.vibrance', 'Vibrance', -100, 100, 0, { legacy: 'Vibrance', xmp: 'Vibrance', local: true });
 num('presence.saturation', 'Saturation', -100, 100, 0, { legacy: 'Saturation', xmp: 'Saturation', local: true });
 
@@ -89,7 +89,7 @@ num('levels.white', 'White point', 1, 255, 255);
 num('levels.outBlack', 'Output black', 0, 254, 0);
 num('levels.outWhite', 'Output white', 1, 255, 255);
 
-under('color', 'color', 'Vibrance & Saturation');
+under('color', 'color', 'Saturation');
 num('color.chrome', 'Color Chrome', 0, 100, 0, { legacy: 'Chrome' });
 num('color.chromeBlue', 'Chrome blue', 0, 100, 0, { legacy: 'Chrome Blue' });
 under('color', 'color', 'Color editor');

@@ -31,7 +31,7 @@ added:
 - **Scenes.** A mask's tile, and its row in the list, is a small black and white photograph with what it selects printed
   in red (`ui/layers/scene.js`): a hiker before a mountain, and for the parts of a person a bust, an eye, a mouth. They
   are computed, not photographed (`scripts/photos-scenes/render.py` writes `scenes.webp`).
-- **Whole photos.** The Library shows each photo in its own proportion, in rows that fill the width
+- **Whole photos.** The Library shows each photo in its own proportion, in rows that fill the width, the last of a day too unless its photos would stand half as tall again
   (`ui/library/rows.js`), never a square cut from it; its two keys float over the photos.
 - **Said once.** A name, a value or a count stands in one place on a screen: a dial's name is not said again over its
   slider, the Library's menu does not repeat keys that are on the screen, − and + show on the one row in hand.
@@ -40,6 +40,20 @@ added:
 - **Marks.** Pick is a tick and Reject a cross as a pen leaves them, the same on the keys, the grid and the filmstrip:
   small, in a corner, never over the picture. A rejected photo is dimmed.
 - **One idea a screen.** A new drawing takes the place of a stock one; it does not join it.
+
+The owner liked where this went, and asked for "a lot of polish and de ai izing" (the same day): what still gave it away
+was the scaffolding round the drawings. So, on every screen:
+
+- **No boxes in boxes.** Rows stand on the page or the sheet, parted by a thin line or by space. A fill is for what is
+  pressed or typed into.
+- **No explaining.** A row is its name; a line under it only where the name cannot say what will happen (Merge frames,
+  what a recipe makes). Empty places show the key that fills them, not a picture of emptiness.
+- **One sheet.** Every sheet and menu is one colour (`--ed-plate`), edge to edge, with a 60 px head: a bold title and a
+  bare cross. The tools' own sheet is as tall as its tools and no taller.
+- **Neutral greys** (`ui/tokens.css`): three surfaces, three inks, no blue or warm tint beside a photo. The focus ring is
+  grey too.
+- **Red is counted.** The one key a screen is for, the tool in hand, what is live, Reject and Delete. What is merely on or
+  chosen is light (`--ed-paper`): switches, ticks, pills, the photo in the filmstrip.
 
 ## The idea
 

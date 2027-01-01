@@ -124,15 +124,24 @@ test('the Settings screen draws every key of the catalogue; search; Reset this p
   await page.tap('.ed-set-nav[data-page=export]');
   await page.waitForSelector('.ed-recipe');
   const names = () => page.evaluate(() => [...document.querySelectorAll('.ed-recipe-name')].map((e) => e.textContent));
-  await page.locator('.ed-recipe[data-id=small] [aria-label=Duplicate]').tap();
-  await page.waitForFunction(() => document.querySelectorAll('.ed-recipe').length === 3);
-  await page.locator('.ed-recipe[data-id=small] [aria-label="Move up"]').tap();
-  await page.waitForFunction(() => document.querySelector('.ed-recipe')?.dataset.id === 'small');
+  // (a recipe's own page has Duplicate, its place in the list and Delete at its foot)
+  const recipes = () => page.evaluate(async () => (await import('/photos/app/settings.js')).setting('export.recipes').map((r) => r.id));
+  const inRecipe = async (/** @type {import('playwright').Locator} */ row, /** @type {() => Promise<void>} */ act) => {
+    await row.locator('.ed-recipe-main').tap(); await page.waitForSelector('.ed-set-page[data-page^="recipe:"]');
+    await act();
+    await page.goBack(); await page.waitForSelector('.ed-set-page[data-page=export] .ed-recipe');
+  };
+  const foot = (/** @type {string} */ name) => page.locator('.ed-set-page[data-page^="recipe:"]').getByRole('button', { name, exact: true });
+  await inRecipe(page.locator('.ed-recipe[data-id=small]'), async () => {
+    await foot('Duplicate').tap(); await until(async () => (await recipes()).length === 3, { message: 'a copy was made' });
+    await foot('Move up').tap(); await until(async () => (await recipes())[0] === 'small', { message: 'moved up' });
+  });
   assert.deepEqual(await names(), ['Small', 'Full', 'Small copy']);
   await page.locator('.ed-recipe[data-id=full] [role=switch]').tap();
   await page.locator('.ed-recipe[data-id=small] [role=switch]').tap();
   await until(() => page.evaluate(async () => (await import('/photos/app/settings.js')).setting('export.recipes').filter((r) => r.on).map((r) => r.id).join() === 'small'), { message: 'only small recipe on' });
-  await page.locator('.ed-recipe').last().locator('[aria-label=Delete]').tap();
+  await page.locator('.ed-recipe').last().locator('.ed-recipe-main').tap();
+  await foot('Delete').tap();
   await page.locator('.ed-layer .ed-btn', { hasText: 'Delete' }).tap();
   await page.waitForFunction(() => document.querySelectorAll('.ed-recipe').length === 2);
   // a recipe's own page: its name and quality

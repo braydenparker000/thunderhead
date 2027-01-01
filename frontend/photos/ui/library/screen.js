@@ -72,18 +72,21 @@ let persistT = 0;
 /** Select mode on or off. @param {boolean} on */
 export function selectMode(on) { S.selecting = on; if (!on) S.sel.clear(); ui.root?.classList.toggle('selecting', on); selected(); bars(); }
 /** Select mode as a rung of the back ladder (EDITOR-ARCHITECTURE.md §3.2): Back ends the selecting before it leaves
- * Photos. A hold begins it before the finger is up, when the browser takes no entry yet: the rung waits for the tap to end. */
-let rung = /** @type {{ on: boolean, close: null | (() => void) } | null} */ (null);
-function ladder() {
-  if (S.selecting === !!rung) return;
-  if (!S.selecting) { const r = /** @type {NonNullable<typeof rung>} */ (rung); rung = null; r.on = false; r.close?.(); return; }
-  const me = rung = /** @type {{ on: boolean, close: null | (() => void) }} */ ({ on: true, close: null });
-  const open = () => {
-    if (!me.on) return;
-    deps.overlay('sub', 'library-select', (why) => { if (rung !== me) return; rung = null; me.on = false; if (why === 'back') selectMode(false); })   // (another screen on top keeps what is selected)
-      .then((c) => { if (typeof c !== 'function') return; if (me.on) me.close = c; else c(); }, () => {});
-  };
-  if (navigator.userActivation?.isActive !== false) open(); else addEventListener('pointerup', () => setTimeout(open), { once: true });
+ * Photos. Another screen on top takes the rung, not what is selected: it is put in again when the Library is back. A hold
+ * begins it before the finger is up, when the browser takes no entry yet: the rung waits for the touch to end. */
+let rung = /** @type {{ close: () => void } | null} */ (null), owed = false;
+export function ladder() {
+  if (!S.selecting) { const r = rung; rung = null; r?.close(); return; }
+  if (rung) return;
+  if (navigator.userActivation?.isActive === false) {
+    if (owed) return;
+    owed = true;
+    const now = () => { if (owed) { owed = false; removeEventListener('click', now, true); removeEventListener('pointerup', soon, true); ladder(); } }, soon = () => { setTimeout(now); };
+    addEventListener('click', now, true); addEventListener('pointerup', soon, true);   // (before the click is heard by a key, so a sheet it opens stands on this)
+    return;
+  }
+  const me = { close: () => {} }, close = deps.rung('library-select', (why) => { if (rung !== me) return; rung = null; if (why === 'back') selectMode(false); });
+  if (close) { me.close = close; rung = me; }
 }
 /** A new filter (chips, the sheet, the quick row, search). @param {Filter} f */
 export function setFilter(f) { S.filter = f; redraw(); ui.grid?.scroll.scrollTo({ top: 0 }); persist(); }
@@ -239,7 +242,7 @@ export async function mount(el, route = {}) {
   });
   colsNow();
   addEventListener('resize', colsNow, { signal: ui.stop.signal });
-  addEventListener('keydown', keys, { signal: ui.stop.signal });
+  addEventListener('keydown', keys, { signal: ui.stop.signal, capture: true });
   // photos and collections changing elsewhere (the editor saving an edit's tile, the old boards, another part of this screen)
   addEventListener('th-editor-photo', (e) => {
     const d = /** @type {CustomEvent} */ (e).detail || {}, ids = /** @type {string[]} */ (d.ids || []), by = ids.length > 8 ? new Map(store.photos().map((p) => [p.id, p])) : null;
@@ -308,9 +311,10 @@ export function unmount() {
   ui.stop.abort(); ui.root?.remove(); ui.root = null; ui.grid = null; layer.el = null;
   thumbs.drop();
 }
-/** Keys on a desktop: ⌘A / Ctrl A selects all (Escape is the router's: it walks the back ladder), C opens the cull view. @param {KeyboardEvent} e */
+/** Keys on a desktop: Escape leaves select mode (the router's Back, or here while it has no rung yet), ⌘A / Ctrl A selects all, C opens the cull view. @param {KeyboardEvent} e */
 function keys(e) {
   if (!ui.root?.isConnected || ui.root.closest('[hidden]') || sheetOpen() || document.querySelector('.lib-cull') || /** @type {HTMLElement} */ (e.target).closest?.('input, textarea')) return;
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); const was = S.selecting; S.selecting = true; ui.root?.classList.add('selecting'); for (const r of ui.view.rows) S.sel.add(r.id); selected(); if (!was) bars(); }
+  if (e.key === 'Escape') { if (S.selecting && !rung && deps.here()) { e.preventDefault(); selectMode(false); } }
+  else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); const was = S.selecting; S.selecting = true; ui.root?.classList.add('selecting'); for (const r of ui.view.rows) S.sel.add(r.id); selected(); if (!was) bars(); }
   else if (e.key.toLowerCase() === 'c' && !e.metaKey && !e.ctrlKey) import('./cull.js').then((m) => m.cull(S.sel.size ? selection()[0] : ui.view.rows[0]?.id));
 }

@@ -11,7 +11,8 @@ const maybe = async (path) => { try { return await import(at(path)); } catch { r
 /** @template T @param {() => Promise<T>} f @returns {() => Promise<T>} */
 const once = (f) => { let p = /** @type {Promise<T> | null} */ (null); return () => (p ||= f()); };
 
-const router = once(async () => maybe('app/router.js'));
+const router = once(async () => (loaded = await maybe('app/router.js')));
+let loaded = /** @type {any} */ (null);   // (the router once it is here, for what must be done inside a tap)
 const motion = once(async () => maybe('ui/motion/route.js'));
 const settingsMod = once(async () => maybe('app/settings.js').then((m) => (m && typeof m.setting === 'function' ? m : null)));
 /** The edit document's batch paths (doc/clipboard.js, doc/styles.js, doc/store.js): on since the switch-over (the
@@ -114,6 +115,11 @@ export async function home() {
 /** An overlay as a rung of the back ladder (§3.2: `router.overlay(kind, id) → close()`), or null without the router;
  * `onBack` closes it when the router took it away (`why`: 'back', or 'navigate' for a change of place). @param {'sheet' | 'sub'} kind @param {string} id @param {(why: string) => void} [onBack] */
 export async function overlay(kind, id, onBack = () => {}) { const r = await router(); return r && typeof r.overlay === 'function' ? r.overlay(kind, id, { onClose: (/** @type {string} */ why) => { if (why !== 'closed') onBack(why); } }) : null; }
+/** Whether the Library is the place shown (without the router it is the only one). */
+export const here = () => !loaded?.current || loaded.current().screen === 'library';
+/** The same at once, for a mode of the Library itself: its close, or null while another place is shown (or without the router).
+ * @param {string} id @param {(why: string) => void} onBack @returns {(() => void) | null} */
+export const rung = (id, onBack) => (typeof loaded?.overlay === 'function' && here() ? loaded.overlay('sub', id, { onClose: (/** @type {string} */ why) => { if (why !== 'closed') onBack(why); } }) : null);
 /** Hears the router's Back for an overlay this file opened (its entry popped): `fn` closes it. @param {(route: any) => void} fn */
 export async function onRoute(fn) { const r = await router(); if (r && typeof r.on === 'function') return r.on('route', fn); return () => {}; }
 /** The tile the photo flies from (§3.5), for whoever asks (WP6's motion, through `index.js` `sharedElement`). */

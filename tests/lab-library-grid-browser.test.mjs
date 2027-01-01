@@ -94,7 +94,7 @@ test('sorts both ways, tile size remembered, Find and the chips', opts, async ()
   const width = () => page.evaluate(() => document.querySelector('.lib-tile').getBoundingClientRect().width);
   const w0 = await width();
   await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('slider', { name: 'Tile size' }).press('ArrowLeft');
+  await page.getByRole('slider', { name: 'Photo size' }).press('ArrowLeft');
   await page.keyboard.press('Escape');
   const w1 = await width();
   assert.ok(w1 < w0 * 0.8, `denser: ${w0} → ${w1}`);
@@ -171,7 +171,7 @@ test('coming back: a reload keeps the place and the selection; Back from the edi
   await reload(page);
   await page.waitForFunction((id) => document.querySelector(`.lib-tile[data-id="${id}"]`), was);
   assert.equal(await firstTile(page), was, 'the same photo at the top');
-  assert.match(await page.textContent('.lib-batch-n'), /^3 photos selected$/);
+  assert.match(await page.textContent('.lib-batch-n'), /^3 selected$/);
   assert.equal(await page.evaluate(async () => (await import('/photos/ui/library/index.js')).selection().join()), 'p0,p1,p4');
   await page.getByRole('button', { name: 'Done selecting' }).click();
   // the drawn photo at the bottom: open it, then Back

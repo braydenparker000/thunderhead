@@ -71,7 +71,7 @@ test('PR 5 Track A source invariants: dial, graph-draw, pick, screen, tools, lay
 
   const looks = read('frontend/photos/ui/tools/looks.js');
   assert.match(looks, /function syncStylePhoto/);
-  assert.match(looks, /jpegNote\.hidden/);
+  assert.match(looks, /hidden: \(\) => deps\.photo\(\)\?\.kind === 'jpeg'/);   // (what a JPEG has no use for is not there, rather than a note in its place)
   assert.doesNotMatch(looks, /s\.el\.replaceChildren\(note\('A JPEG/);
 
   const light = read('frontend/photos/ui/tools/light.js');

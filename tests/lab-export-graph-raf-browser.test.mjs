@@ -92,7 +92,7 @@ test('the Export screen on a RAF on the render graph: JPEG (pixels as the 100 % 
   }, RECIPES);
   await page.waitForSelector('[data-screen=export] .xp-body .xp-sec');
   assert.equal(await page.evaluate(async () => (await import('/photos/ui/export/deps.js')).way()), 'graph', 'the export runs through the graph');
-  await page.waitForFunction(() => /3\s*files/.test(document.querySelector('.xp-eq')?.innerText || ''));
+  await page.waitForFunction(() => /3\s*files/.test(document.querySelector('.xp-go')?.innerText || ''));
   await page.tap('.xp-go');
   await page.waitForFunction(() => ['done', 'failed', 'cancelled'].includes(window.XR.run.status), null, { timeout: 600_000 });
   const why = await page.evaluate(() => window.XR.run.rows.map((x) => `${x.job.file}: ${x.state} ${x.why || ''}`));

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import test from 'node:test';
 import { GLYPHS } from '../frontend/photos/ui/controls/glyphs.js';
+import { KINDS } from '../frontend/photos/ui/layers/scene.js';
 
 const ROOT = new URL('../frontend/photos/', import.meta.url).pathname;
 /** @param {string} dir @returns {string[]} */
@@ -28,4 +29,10 @@ test('each part of a glyph says how it is painted, and has a path', () => {
     for (const p of parts) assert.match(p, /^([FEO]|S\d+(\.\d+)?|[feo]|s\d+(\.\d+)?) ?M[-\d.]/, `${name}: ${p.slice(0, 40)}`);
     assert.ok(!parts.some((p) => /NaN|undefined/.test(p)), name);
   }
+});
+
+test('the mask pictures are drawn in the order the tiles read them', () => {
+  const list = (/** @type {string} */ s) => [...s.matchAll(/'([a-z]+)'/g)].map((m) => m[1]);
+  const py = readFileSync(new URL('../scripts/photos-scenes/render.py', import.meta.url), 'utf8').match(/^KINDS = \[([^\]]*)\]/m);
+  assert.deepEqual(list(py?.[1] || ''), KINDS);
 });

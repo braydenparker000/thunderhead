@@ -25,6 +25,7 @@ export const LIBRARY = {
   restore: (st) => {
     if (st && !screen.ui.grid) Object.assign(screen.S, { filter: st.filter || screen.S.filter, sort: st.sort || screen.S.sort, selecting: !!st.selecting, sel: new Set(st.sel || []), anchor: st.anchor || null });
     const g = screen.ui.grid, left = screen.S.left;
+    if (g) screen.ladder();   // (still selecting: Back ends that first)
     if (g && left) requestAnimationFrame(() => requestAnimationFrame(() => { if (g.scrollTo(left.id, left.offset)) screen.S.left = null; }));   // back from the editor: its tile where it was
   },
   /** @param {any} route */

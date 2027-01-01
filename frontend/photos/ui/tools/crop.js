@@ -211,7 +211,7 @@ for (const sec of [straighten, rotate, keystone]) {
 /** The sheet at its lowest: the ruler and the shapes, what a crop is nearly always made with. @param {HTMLElement} el */
 function peek(el) {
   const parts = [straighten, aspect].map((s) => { const box = h('div', {}); el.append(box); s.render(box); return box; });
-  return () => parts.forEach((p) => p.remove());
+  return () => { for (const p of parts) p.remove(); };
 }
 
 export const TOOL = { title: 'Crop', icon: 'crop', opens: /** @type {const} */ ('half'), peek, sections: [straighten, aspect, rotate, keystone, frame], mount() { void deps.docReady(); onPhoto(); }, unmount() { offPhoto(); } };

@@ -75,16 +75,16 @@ export function createSheet(host, o) {
   let g = null;   // (a drag of the grabber)
   let tab = '', height = /** @type {Height} */ ('peek'), unpeek = /** @type {(() => void) | void} */ (undefined);
 
+  /** What the open tab's tools and what stands round them need, or all there is while they are not laid out. */
+  const tools = () => {
+    const pane = body.hidden ? 0 : panes.get(tab)?.el.offsetHeight || 0;
+    return pane ? [...host.children].reduce((n, c) => n + (c === body ? 0 : /** @type {HTMLElement} */ (c).offsetHeight), pane + 16) : Infinity;
+  };
   /** The px of a height on this screen (§4.1: peek 194 over the modes' row, half 40 %, full as tall as the tab's tools
    * are, up to 74 % of the screen: at 88 % the photo was a stamp nobody could judge a change by). @param {Height} hh */
   const px = (hh) => {
     const H = host.parentElement?.clientHeight || innerHeight, half = Math.round(H * 0.40) + 56;
     return hh === 'peek' ? 194 + 68 : hh === 'half' ? half : Math.max(half, Math.min(Math.round(H * 0.74), tools()));
-  };
-  /** What the open tab's tools and what stands round them need, or all there is while they are not laid out. */
-  const tools = () => {
-    const pane = body.hidden ? 0 : panes.get(tab)?.el.offsetHeight || 0;
-    return pane ? [...host.children].reduce((n, c) => n + (c === body ? 0 : /** @type {HTMLElement} */ (c).offsetHeight), pane + 16) : Infinity;
   };
   /** The height the sheet stands at now, in px: a tab's tools growing or folding at full move it. */
   let stood = 0;

@@ -941,7 +941,7 @@ would break when the folder moves); the editor's own paths come from one constan
 | Photo | the rest above the sheet | the viewer; overlays (histogram, badges, grid, crop frame, mask overlay) |
 | Tab row | 60 | five tools, icon over a 12 px label: **Edit · Crop · Mask · Heal · Looks** (2027-01-01; nine small tabs before) |
 | Edit's row | 44 | while Edit is in hand: Light · Color · Detail · Effects · Lens, and **Auto** at its end |
-| Sheet | peek 262 with the tab row (the tab's most-used controls as round dials, the active one's value and slider under them; two taps on the active dial reset it, a hold compares) / half 46 % of screen / full 88 % | the tab's sections; photo shrinks to fit above it (never under it) |
+| Sheet | peek 262 with the tab row (the tab's most-used controls as round dials, the active one's value and slider under them; two taps on the active dial reset it, a hold compares; Crop, Mask, Heal and Looks put their own first tools there) / half 40 % of the screen + 56 / full: as tall as the tab's tools are, up to 74 % (2027-01-01; 88 % before, which left a stamp of the photo) | the tab's sections; photo shrinks to fit above it (never under it) |
 
 At < 400 px width the histogram toggle moves into ⋯. The tab row is part of the sheet (it rises with it).
 
@@ -954,10 +954,10 @@ always open: the one thing its tab is for.
 | # | Tab | Sections (collapsible, each with an edited dot, a section reset and a section before/after eye) |
 |---|---|---|
 | 1 | **Light** | Tone (Exposure, Brightness, Contrast, Highlights, Shadows, Whites, Blacks; Auto) · Presence (Texture, Clarity, Dehaze) · Curves (RGB, Luma, R, G, B; levels) |
-| 2 | **Color** | White balance (mode menu, picker, Temp, Tint, Auto) · Vibrance & Saturation (+ Chrome, Chrome blue) · Color editor (Basic: 8-colour HSL · Advanced: colour ranges with picker · Skin tone) · Color grading (3-way wheels + Global, Blending, Balance) |
+| 2 | **Color** | White balance (mode menu, picker, Temp, Tint, Auto) · Saturation (Vibrance, Saturation, Chrome, Chrome blue) · Color editor (Basic: 8-colour HSL · Advanced: colour ranges with picker · Skin tone) · Color grading (3-way wheels + Global, Blending, Balance) |
 | 3 | **Detail** | Sharpening (Amount, Radius, Detail, Masking; hold Masking to see the mask) · Noise (Luminance, Color, Method: Auto/Classic/Starfish, Starfish strength) |
 | 4 | **Effects** | Vignette (Amount, Midpoint, Roundness, Feather, Highlights) · Grain (Amount, Size, Roughness) |
-| 5 | **Lens** (`optics`) | Lens profile (on/off, from the RAF) · Distortion · Lens vignetting · Chromatic aberration (auto) · Defringe (Purple amount + hue, Green amount + hue, picker) |
+| 5 | **Lens** (`optics`) | Lens profile (on/off, from the RAF; not there for a JPEG, nor is Chromatic aberration) · Distortion · Lens vignetting · Chromatic aberration (auto) · Defringe (Purple amount + hue, Green amount + hue, picker) |
 | 6 | **Crop** | Crop & aspect presets (Original, Free, 1:1, 4:5, 5:4, 3:2, 2:3, 16:9, 65:24, 7:5, custom) · Straighten (+ Auto level) · Rotate & flip · Keystone (Vertical, Horizontal, Scale, Aspect) · Upright (later) |
 | 7 | **Mask** (`layers`) | with no mask yet, or behind **New mask**: big tiles, one tap each (Select for me: Subject, Sky, People, Background · Draw on the photo: Object, Brush, Linear, Radial · By tone or color · Parts of people) · the mask list (reorder by drag handle, on/off, opacity, rename, duplicate, delete) · the selected layer's mask items (Brush, Linear, Radial, Luminance, Color, Subject, Sky; add/subtract/intersect, invert, feather, density) · the mask's adjustments (Light, Color, Effects), there only while a mask is chosen: the photo's own are Edit's |
 | 8 | **Heal** (`retouch`) | Heal · Clone · Remove; Size, Feather, Opacity; source drag; Visualize spots; Undo spot; Clear all |
@@ -991,9 +991,9 @@ driving the slider whose label was last tapped; the sections above it list slide
 
 ### 4.4 The top bar's menu (⋯)
 
-Variants (list, new, rename, delete, switch) · Snapshots · Copy settings… · Paste · Paste selected… · Compare ·
-Info (metadata, file) · Reset all · Show clipping · Grid overlay ▸ · Soft proof ▸ · Keyboard
-shortcuts (wide screens). Before/after: tap toggles a split at the middle; hold shows the original while held.
+One line a row, no explanations under them (2027-01-01): Compare side by side · Scopes · Copy and match (Copy, Paste, Paste some of it,
+Match another photo, Match the camera's recipe) · Versions (History, Snapshots, Variants, Reset all) · Presets (Styles, Save as camera
+default, XMP in and out) · Info · Settings · Keyboard shortcuts (wide screens). Before/after: tap toggles a split at the middle; hold shows the original while held.
 
 ### 4.5 Landscape and wide screens
 
@@ -1137,6 +1137,12 @@ the editor's settings are many, typed and editor-specific, and Settings › Phot
 the contract for each (`shared/contract/settings.ts`); the shell keeps one row "Photos settings ›" linking here.
 On first run the existing `th.s.photos.*` values (`th/pref.js`) are copied in once; the shell rows for them are
 removed at the move (§3.8 #10).
+
+**How a page looks (2027-01-01).** Rows on the page itself, a thin line between them, no cards; a group is a title and
+space. A row is its label and its control: two choices stand beside the label, more stand under it, and a long list shows
+what is chosen and opens. A switch that is on is light, not red. `help` is one short sentence, and a key marked `quiet`
+shows none (search still reads it). Each page's line on the first page says how the page stands now, not what is in it. A
+recipe's row opens its page, where Duplicate, its place in the list and Delete are.
 
 ### 5.2 The catalogue
 

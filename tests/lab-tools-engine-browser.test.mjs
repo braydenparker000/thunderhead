@@ -132,8 +132,8 @@ test('a grading wheel, copy with the group picker, paste, and the History list',
   assert.ok(sat > 40 && sat < 70, `moved by its travel (${sat})`);
   // copy (Color only) → reset → paste
   await page.locator('.t2-bar-k[aria-label="More"]').click();
-  await page.getByRole('button', { name: /Copy & match/ }).click();
-  await page.getByRole('button', { name: 'Copy settings…' }).click();
+  await page.getByRole('button', { name: /Copy and match/ }).click();
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
   await page.getByRole('button', { name: 'None' }).click();
   await page.locator('.t2-checkrow', { hasText: /^Color$/ }).locator('input').check();
   await page.getByRole('button', { name: 'Copy', exact: true }).click();

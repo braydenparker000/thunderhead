@@ -306,7 +306,7 @@ const MOCK_EXPORTS = {
     export const editOf = async (id) => (M.activeDoc?.photo === id ? M.activeDoc.edit : M.docs.get(id));
   \`,
   'ui/shell/topbar.js': \`export const topbar = () => ({});\`,
-  'ui/shell/sheet.js': \`export const confirmSheet = () => {};\`,
+  'ui/shell/sheet.js': \`export const confirmSheet = () => {}; export const openSheet = () => {};\`,
   'ui/motion/edge.js': \`export const edgeDrag = () => () => {};\`,
   'ui/settings/recipes.js': \`export const recipePage = () => ({});\`,
   'ui/settings/rows.js': \`export const toggle = () => ({}); export const segmented = () => ({});\`,

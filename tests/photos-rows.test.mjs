@@ -1,5 +1,5 @@
 // The Library's rows (frontend/photos/ui/library/rows.js): every photo whole, in its own proportion, in rows that end at
-// the edge; the last row of a day no wider than its photos are; nothing overlaps; and the point under a finger is the
+// the edge; the last row of a day too, unless its photos would stand much taller for it; nothing overlaps; and the point under a finger is the
 // photo drawn there. And the proportion read from a JPEG's own header (app/tile-shape.js).
 //   node --test tests/photos-rows.test.mjs
 import assert from 'node:assert/strict';
@@ -34,6 +34,15 @@ for (const [width, cols] of [[384, 2], [384, 3], [412, 5], [1280, 6]]) {
     assert.equal(under(l, 10, 10), -1);   // (a day's header)
   });
 }
+
+test('the last row of a day fills the width when that leaves its photos near their size, and else is as tall as the rest', () => {
+  const day = (/** @type {number} */ n) => lay(Array.from({ length: n }, () => ({ ar: 1.5 })), days(n), 384, 3).lines.map((r) => [r.count, r.h]);
+  const [[, h]] = day(3);
+  assert.deepEqual(day(5).map(([c]) => c), [3, 2]);
+  const two = day(5)[1][1], one = day(4)[1][1];
+  assert.ok(two > h * 1.4 && two < h * 1.65, `two to the edge: ${two} by ${h}`);
+  assert.ok(Math.abs(one - h) <= h * 0.35, `one alone keeps the size: ${one} by ${h}`);
+});
 
 test('a Library of 3:2 photos is an even grid', () => {
   const l = lay(Array.from({ length: 12 }, () => ({ ar: 1.5 })), days(12), 384, 3);

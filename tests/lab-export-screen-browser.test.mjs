@@ -75,9 +75,9 @@ test('two recipes on make two right files; progress is heard; the photo is marke
   const [id] = await addDrawn(page, [{ name: 'IMG_0042.jpg', w: 900, h: 600 }]);
   await exportScreen(page, id);
 
-  // the summary before it starts: 1 photo × 2 recipes = 2 files, each recipe's pixels
-  await page.waitForFunction(() => /1\s*photo[\s\S]*2\s*recipes[\s\S]*2\s*files/.test(document.querySelector('.xp-eq')?.innerText || ''));
-  const sum = await page.locator('.xp-per').innerText();
+  // before it starts: each recipe's row says its format and its pixels for this photo, and the key how many files
+  await page.waitForFunction(() => /2 files/.test(document.querySelector('.xp-go')?.innerText || ''));
+  const sum = await page.locator('.xp-recipes').innerText();
   assert.match(sum, /600 × 400/); assert.match(sum, /900 × 600/); assert.match(sum, /TIFF 16-bit/);
   assert.equal(await page.locator('.xp-go').innerText(), 'Export 2 files');
 

@@ -192,9 +192,9 @@ test('tabs change by a tap only; the sheet’s heights are kept per tab', opts, 
   await page.evaluate(async () => (await import('/photos/ui/editor/screen.js')).editorNow().setHeight('full'));
   await page.click('#t2-tab-light'); assert.equal(await height(), h0, 'Light kept its height');
   await page.click('#t2-tab-color'); assert.equal(await height(), 'full', 'Color kept its height');
-  await waitUntil(async () => ((await page.locator('.t2-sheet').boundingBox())?.height ?? 0) > 915 * 0.8, { message: 'the sheet reached full height' });
+  await waitUntil(async () => ((await page.locator('.t2-sheet').boundingBox())?.height ?? 0) > 915 * 0.7, { message: 'the sheet reached full height' });
   const full = (await page.locator('.t2-sheet').boundingBox()).height;
-  assert.ok(full > 915 * 0.8, `full is 88 % (${full})`);
+  assert.ok(full > 915 * 0.7 && full < 915 * 0.76, `full is as tall as Color's tools, up to 74 % (${full})`);
   await page.locator('.t2-grab').click();
   await waitUntil(async () => (await height()) === 'peek' && ((await page.locator('.t2-sheet').boundingBox())?.height ?? 999) <= 270, { message: 'the sheet came down to peek' });
   assert.equal(await height(), 'peek');

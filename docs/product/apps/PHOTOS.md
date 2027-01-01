@@ -83,8 +83,8 @@ the value types a number. A red dot marks what you changed, in the control, its 
 is still there as an input mode (Settings › Interface › Adjust with). On wide screens the sheet becomes a panel
 on the right and the keys 1 to 9 pick the tabs.
 
-The ⋯ menu holds History (each step by name), Snapshots, Variants, Copy settings, Paste, Paste selected, Styles,
-Info, Reset all and the keyboard shortcuts.
+The ⋯ menu holds Compare, Scopes, Copy and match (copy, paste, paste some of it, match another photo), Versions (History
+with each step by name, Snapshots, Variants, Reset all), Presets (styles, XMP), Info, Settings and the keyboard shortcuts.
 
 ### Layers and masks
 
@@ -125,7 +125,8 @@ Looks › Import (a `.zip` pack too).
 
 Export is a screen of its own. Settings › Export recipes holds the recipes (size, JPEG, 8-bit PNG or 16-bit TIFF, colour
 space, sharpening for screen or print, metadata, file name). A photo smaller than a recipe asks stays its own size. Turn on several to make several files at once. Export works for the open
-photo or the Library's selection, keeps the screen awake while it runs (a setting), and offers to carry on if it was cut off.
+photo or the Library's selection, keeps the screen awake while it runs (a setting), and offers to carry on if it was cut off. The screen shows the photos,
+a switch for each recipe with what it makes of them, and by its key how big and how long the whole will be.
 Starfish, the neural X-Trans demosaic (v0.2.0, open source, the network unchanged), is used where this phone can run it.
 There is no export without the network to choose (the "Classic (Fast)" choice went on 2026-12-11: it was neither fast
 nor clean). An export of a photo whose blocks the editor has already made reads them from the phone and runs no network.
@@ -144,8 +145,8 @@ editor's font is Satoshi, fetched at build time by `scripts/fonts.mjs` and never
 
 ### Back
 
-System Back, Escape and the on-screen arrows walk one ladder, top first: a menu or sheet, a sub-panel, zoom (back
-to fit), compare or survey (back to editing), export, the editor (back to the Library at the photo just edited),
+System Back, Escape and the on-screen arrows walk one ladder, top first: a menu or sheet, a sub-panel, the Library's
+selecting, zoom (back to fit), compare or survey (back to editing), export, the editor (back to the Library at the photo just edited),
 settings (back to where it was opened), and last the Library, whose Back goes to Thunderhead home. Nothing reloads.
 Filters, sort, scroll and selection come back when you return to the Library; so do the tab, sheet height, zoom and
 selected layer when you return to a photo.
