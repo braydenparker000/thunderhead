@@ -15,34 +15,34 @@ const FOLDERS = /** @type {[string, string][]} */ ([['raw', 'Originals'], ['jpg'
 /** The storage readouts and actions, filled in as they are measured. @returns {HTMLElement} */
 export function storagePart() {
   const meter = h('div', { class: 'ed-meter', role: 'img', 'aria-label': 'Storage used' }, h('div', { class: 'ed-meter-fill' }));
-  const used = h('div', { class: 'ed-meter-line' }, 'Measuring…');
+  const used = h('div', { class: 'ed-meter-line' }, 'Measuring…'), much = h('b', {}, '');
   const folders = h('div', { class: 'ed-set-card' });
-  const keep = h('span', {}, '…');
   const measure = async () => {
     const e = await navigator.storage?.estimate?.().catch(() => null);
     if (e?.quota) {
       const f = /** @type {HTMLElement} */ (meter.firstChild);
       f.style.setProperty('--fill', `${Math.min(100, ((e.usage || 0) / e.quota) * 100).toFixed(1)}%`);
-      used.textContent = `${bytes(e.usage || 0)} used of ${bytes(e.quota)} this phone allows`;
-      meter.setAttribute('aria-label', used.textContent);
+      much.textContent = bytes(e.usage || 0); used.replaceChildren(much, ` of ${bytes(e.quota)}`);
+      meter.setAttribute('aria-label', `${used.textContent} used`);
     } else used.textContent = 'This browser does not say how much is used.';
     const sizes = /** @type {any} */ (store).sizes ? await /** @type {any} */ (store).sizes().catch(() => null) : null;
-    folders.replaceChildren(...FOLDERS.filter(([k]) => !sizes || k in sizes).map(([k, name]) => readout(name, sizes ? bytes(sizes[k] || 0) : '–')));
+    folders.replaceChildren(...(sizes ? FOLDERS.filter(([k]) => sizes[k] > 0) : []).map(([k, name]) => readout(name, bytes(sizes[k]))));   // (an empty folder is nothing to read)
     const kept = await navigator.storage?.persisted?.().catch(() => false);
-    keep.textContent = kept ? 'Yes' : 'Not yet';
+    safe.hidden = !kept; persist.hidden = !!kept;
   };
-  void measure();
-  const persist = action({ label: 'Keep photos when space is short', help: 'Asks Chrome not to clear this phone’s photos when storage runs low.', key: 'Ask Chrome', run: async () => {
+  const safe = readout('Kept when space is short', 'Yes');
+  safe.hidden = true;
+  const persist = action({ label: 'Keep photos when space is short', help: 'Chrome may clear photos when space runs low. This asks it not to.', key: 'Ask Chrome', run: async () => {
     const ok = await navigator.storage?.persist?.().catch(() => false);
     toast(ok ? 'Chrome will keep them' : 'Chrome said not now');
     void measure();
   } });
-  const clear = action({ label: 'Clear caches', help: 'Kept views and full-size copies go; they are made again when a photo opens. Originals and edits stay.', key: 'Clear', run: async () => {
+  const clear = action({ label: 'Clear caches', help: 'Originals and edits stay. The rest is made again as photos open.', key: 'Clear', run: async () => {
     if (!(await confirmSheet({ id: 'clear-caches', title: 'Clear caches?', line: 'Photos open a little slower the first time after.', yes: 'Clear' }))) return;
     try { if (/** @type {any} */ (store).clearCaches) await /** @type {any} */ (store).clearCaches(); toast('Caches cleared'); } catch { toast('Not cleared'); }
     void measure();
   } });
-  const bin = action({ label: 'Empty the bin', help: 'Deleted photos go for good now, not after their days.', key: 'Empty', danger: true, run: async () => {
+  const bin = action({ label: 'Empty the bin', help: 'Deleted photos go for good now.', key: 'Empty', danger: true, run: async () => {
     const ids = store.deleted().map((p) => p.id);
     if (!ids.length) { toast('The bin is empty'); return; }
     if (!(await confirmSheet({ id: 'empty-bin', title: `Delete ${ids.length} photo${ids.length === 1 ? '' : 's'} for good?`, line: 'They cannot be brought back.', yes: 'Delete', danger: true }))) return;
@@ -53,17 +53,17 @@ export function storagePart() {
   const seg = () => import(['/lab/engine/seg', 'index.js'].join('/')).catch(() => null);
   const showMasks = async () => {
     const m = await seg(), n = m?.size ? await m.size().catch(() => 0) : 0;
-    masks.replaceChildren(...(n ? [action({ label: 'AI masks', help: `The AI mask networks take ${bytes(n)} on this phone. Masks already made stay with their photos.`, key: 'Remove', danger: true, run: async () => {
+    masks.replaceChildren(...(n ? [action({ label: 'AI masks', help: `${bytes(n)}. Masks already made stay with their photos.`, key: 'Remove', danger: true, run: async () => {
       try { await m.remove(); toast('AI masks removed'); } catch { toast('Not removed'); }
       void showMasks(); void measure();
     } })] : [readout('AI masks', 'Not downloaded')]), ...(m?.tierCard ? [h('div', { class: 'ed-set-sub' }, 'AI mask quality'), m.tierCard(() => { void showMasks(); void measure(); })] : []),
       ...(m?.modelsCard ? [h('div', { class: 'ed-set-sub' }, 'AI models'), m.modelsCard(() => void measure())] : []));   // (each network: size, licence, what it enables, Download or Delete)   // (engine/seg/sheet.js: Standard or High, with what each costs)
   };
+  void measure();
   void showMasks();
   return h('div', {},
-    h('div', { class: 'ed-set-card ed-meter-card' }, meter, used),
-    h('h3', { class: 'ed-set-sub' }, 'On this phone'), folders,
-    h('div', { class: 'ed-set-card' }, readout('Kept by Chrome', keep), persist, clear, bin),
+    h('div', { class: 'ed-meter-card' }, used, meter), folders,
+    h('div', { class: 'ed-set-card' }, safe, persist, clear, bin),
     masks,
     h('h3', { class: 'ed-set-sub' }, 'Backup'),
     h('div', { class: 'ed-set-card' }, backupRows()));
@@ -96,15 +96,15 @@ function backupRows() {
   const conflictWrap = h('div', { class: 'ed-set-row stack' });
   const drawConflict = () => {
     conflictWrap.replaceChildren(
-      h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'When a backup edit is newer'), h('p', { class: 'ed-set-help' }, 'Keep both adds the backup as a variant beside yours.')),
+      h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'When a backup edit is newer'), h('p', { class: 'ed-set-help' }, 'Keep both adds it as a variant beside yours.')),
       segmented('When a backup edit is newer', conflictOpts, conflict, (v) => { conflict = v; drawConflict(); }));
   };
   drawConflict();
   box.append(
     h('div', { class: 'ed-set-row' },
-      h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'Include originals'), h('p', { class: 'ed-set-help' }, 'Packs RAW/JPEG files into the backup ZIP (much larger).')),
+      h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'Include originals'), h('p', { class: 'ed-set-help' }, 'A much larger file.')),
       toggle('backup-originals', includeOriginals, (v) => { includeOriginals = v; }, 'Include originals')),
-    action({ label: 'Save all edits to a file', help: 'Your edits, styles, collections and settings in one ZIP you keep. Nothing leaves the phone.', key: 'Save', run: async (b) => {
+    action({ label: 'Save all edits to a file', help: 'Edits, styles, collections and settings, in one ZIP.', key: 'Save', run: async (b) => {
       const m = /** @type {any} */ (await backup());
       if (!m?.saveAll) { missing(); return; }
       b.disabled = true;
@@ -115,7 +115,7 @@ function backupRows() {
       } catch (e) { console.warn('backup', e); toast('Not saved'); } finally { b.disabled = false; }
     } }),
     conflictWrap,
-    action({ label: 'Restore from a file', help: 'Brings edits back from a saved ZIP. Nothing on the phone is deleted.', key: 'Restore', run: async (b) => {
+    action({ label: 'Restore from a file', help: 'Nothing on the phone is deleted.', key: 'Restore', run: async (b) => {
       const m = /** @type {any} */ (await backup());
       if (!m?.restore) { missing(); return; }
       const pick = h('input', { type: 'file', accept: '.zip,application/zip', hidden: true });

@@ -19,13 +19,13 @@ import { markOfEdit } from '../../app/doc/paths.js';
 import { frame, isNone } from '/lab/engine/crop.js';
 import { find as findExif } from '/lab/engine/exif.js';
 import { topbar } from '../shell/topbar.js';
-import { confirmSheet } from '../shell/sheet.js';
+import { confirmSheet, openSheet } from '../shell/sheet.js';
 import { edgeDrag } from '../motion/edge.js';
 import { recipePage } from '../settings/recipes.js';
 import { toggle, segmented } from '../settings/rows.js';
 import { extraFor, groups, sizeMode, sizeOf, toPreset } from './recipes.js';
 
-export { setting, set, watch, ready, go, back, overlay, registerScreen, current, topbar, confirmSheet, edgeDrag, recipePage, toggle, segmented, about, left, countdown, tick };
+export { setting, set, watch, ready, go, back, overlay, registerScreen, current, topbar, confirmSheet, openSheet, edgeDrag, recipePage, toggle, segmented, about, left, countdown, tick };
 /** @typedef {import('./recipes.js').Job} Job */
 /** @typedef {import('./recipes.js').PhotoInfo} PhotoInfo */
 /** A file made: its job, its bytes and its real size (plus optional snapshotted edit/metaCtx and HDR status/note).
@@ -381,7 +381,7 @@ export async function starfish(photos = null) {
     else if (p) hasRaw = true;
   }
   if (hasJpeg && !hasRaw) {
-    return { can: false, why: (ids?.length || 0) > 1 ? 'The neural network works on RAW files; these photos are JPEGs, so they are made at full detail.' : 'The neural network works on RAW files; this photo is a JPEG, so it is made at full detail.' };
+    return { can: false, plain: true, why: (ids?.length || 0) > 1 ? 'The neural network works on RAW files; these photos are JPEGs, so they are made at full detail.' : 'The neural network works on RAW files; this photo is a JPEG, so it is made at full detail.' };
   }
   if (last?.why && Date.now() - last.at < 7 * 864e5) return { can: true, why: `Last time it could not run here: ${last.why}.` };
   if (hasJpeg && hasRaw) return { can: true, why: 'The neural network runs on the RAW files in this batch; JPEGs are made at full detail.' };

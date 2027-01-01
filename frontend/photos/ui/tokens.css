@@ -8,17 +8,17 @@
      read var(--ed-font). */
   --ed-font:Satoshi,system-ui,sans-serif;
   /* the plate */
-  --ed-plate:#131517;
+  --ed-plate:#161616;
   --ed-plate-shadow:inset 0 1px 0 rgba(255,255,255,0.09);
   --ed-bg:#000;
   /* inks */
-  --ed-ink:#eceff4;            /* text over the photo and in headers */
-  --ed-ink-2:#a6b0bc;          /* secondary text in headers */
-  --ed-ink-on:#f2efe8;         /* active markings, numbers */
-  --ed-ink-off:#a3a8ae;        /* what is not chosen (7.6:1 on the plate) */
-  --ed-ink-value:#93989e;      /* counts and values beside a name (6.3:1) */
-  --ed-ink-key:#e2e4e7;        /* a key's label */
-  --ed-ink-muted:#a3a8ae;      /* captions */
+  --ed-ink:#f2f2f2;            /* text over the photo and in headers */
+  --ed-ink-2:#b8b8b8;          /* secondary text in headers */
+  --ed-ink-on:#f2f2f2;         /* active markings, numbers */
+  --ed-ink-off:#a6a6a6;        /* what is not chosen (7.6:1 on the plate) */
+  --ed-ink-value:#969696;      /* counts and values beside a name (6.3:1) */
+  --ed-ink-key:#e6e6e6;        /* a key's label */
+  --ed-ink-muted:#a6a6a6;      /* captions */
   /* Fuji red */
   --ed-red:#e8202a;
   --ed-red-mark:#f4363d;        /* a small mark of red in a drawing, on the plate (4.9:1) */
@@ -34,12 +34,12 @@
   --ed-glass-blur:blur(18px) saturate(1.8);
   --ed-glass-rim:1px solid rgba(255,255,255,0.22);
   --ed-glass-shadow:inset 0 1px 0 rgba(255,255,255,0.38),inset 0 -1px 1px rgba(255,255,255,0.06),0 14px 34px rgba(0,0,0,0.55);
-  --ed-glass-drafting:rgba(34,36,38,0.92);
-  --ed-key-fill:#232629;
-  --ed-key-on:#34383c;          /* a key that is on, or under the finger */
+  --ed-glass-drafting:rgba(32,32,32,0.92);
+  --ed-key-fill:#262626;
+  --ed-key-on:#393939;          /* a key that is on, or under the finger */
   --ed-key-shadow:0 0 0 transparent;
-  --ed-key-radius:12px;
-  --ed-window-fill:#0a0b0c;
+  --ed-key-radius:999px;
+  --ed-window-fill:#0b0b0b;
   --ed-window-shadow:inset 0 0 0 1px rgba(255,255,255,0.08);
   --ed-focus:2px solid rgba(232,32,42,0.9);
   /* motion */
@@ -57,19 +57,25 @@
      after it. Nothing on the old boards reads these, so the default layout is unchanged. ---- */
   /* surfaces, darkest first: the page, a raised page (Settings, Export), a group on it, a pressed row, a line */
   --ed-surface-0:#000;
-  --ed-surface-1:#0c0d0e;
-  --ed-surface-2:#17191b;
-  --ed-surface-3:#212427;
+  --ed-surface-1:#101010;
+  --ed-surface-2:#1a1a1a;
+  --ed-surface-3:#262626;
   --ed-line:rgba(255,255,255,0.08);
   --ed-line-strong:rgba(255,255,255,0.16);
   --ed-scrim:rgba(0,0,0,0.5);
   /* second and third inks for words on those surfaces (on --ed-surface-3: 6.5, 5.3, 5.4:1) */
-  --ed-ink-3:#a3a8ae;
-  --ed-ink-4:#93989e;
+  --ed-ink-3:#a6a6a6;
+  --ed-ink-4:#969696;
   --ed-red-ink:#ff6468;
   --ed-on-red:#fff;
+  /* paper: what is chosen stands on white, with black words; a mark that is not set yet; the edge of a box to tick */
+  --ed-paper:#f2f2f2;
+  --ed-paper-ink:#111;
+  --ed-paper-ink-2:#555;
+  --ed-ink-dim:#5e5e5e;
+  --ed-edge:#808080;
   /* type: a ramp in px, in the Satoshi face (the owner, 2026: "bold and modern"): weights by role, 800 titles, 700 values, 500 labels, 400 text */
-  --ed-w-title:800; --ed-w-value:700; --ed-w-label:500; --ed-w-body:400;
+  --ed-w-title:700; --ed-w-value:700; --ed-w-label:500; --ed-w-body:400;
   --ed-fs-micro:12px;          /* the modes' labels, a tile's tag */
   --ed-fs-label:13px;          /* explanations under a row, badges */
   --ed-fs-small:14px;          /* a slider's name and value, keys, tabs */
@@ -88,12 +94,14 @@
   --ed-s-5:20px;
   --ed-s-6:24px;
   --ed-s-7:32px;
-  /* shape (DESIGN-SYSTEM §4, nested: sheet 26 − 8 = 18 → rows 16) */
-  --ed-r-s:10px;
+  /* shape: three corners and the pill, each twice the one before (a picture 6, a window or a field 12, a sheet 24);
+     whatever is pressed is a pill or a circle */
+  --ed-r-pic:6px;
+  --ed-r-s:12px;
   --ed-r-m:12px;
-  --ed-r-row:16px;
-  --ed-r-l:22px;
-  --ed-r-sheet:26px;
+  --ed-r-row:12px;
+  --ed-r-l:24px;
+  --ed-r-sheet:24px;
   --ed-r-full:999px;
   /* elevation (DESIGN-SYSTEM §5, night) */
   --ed-e1:inset 0 1px 0 rgba(255,255,255,0.07);

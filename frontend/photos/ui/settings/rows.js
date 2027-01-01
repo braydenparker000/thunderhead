@@ -49,9 +49,14 @@ export function row(d, o = {}) {
     const v = setting(d.key), opts = /** @type {[any, string][]} */ (o.options || d.options || []);
     const head = h('div', { class: 'ed-set-text' },
       h('label', { class: 'ed-set-label', for: id }, changed(d.key) ? h('span', { class: 'ed-dot', 'aria-hidden': 'true' }) : null, d.label),
-      h('p', { class: 'ed-set-help', id: `${id}-help` }, d.help));
+      h('p', { class: `ed-set-help${d.quiet ? ' quiet' : ''}`, id: `${id}-help` }, d.help));
     el.className = `ed-set-row ed-kind-${d.kind}`;
     if (d.kind === 'bool') { el.replaceChildren(head, toggle(id, v === true, (x) => put(d.key, x), d.label)); el.querySelector('.ed-switch')?.setAttribute('aria-describedby', `${id}-help`); return; }
+    const [no, yes] = opts;
+    if (d.kind === 'choice' && opts.length === 2 && no[1] === 'Off' && yes[1] === 'On') {   // (two words that are a switch are drawn as one)
+      const b = toggle(id, v === yes[0], (x) => put(d.key, x ? yes[0] : no[0]), d.label);
+      b.setAttribute('aria-describedby', `${id}-help`); el.replaceChildren(head, b); return;
+    }
     if (d.kind === 'choice') {
       const short = opts.length <= 3 && opts.every(([, t]) => t.length <= 12);
       if (short) { const seg = segmented(d.label, opts, v, (x) => put(d.key, x)); seg.id = id; el.replaceChildren(head, seg); el.classList.add('stack'); return; }

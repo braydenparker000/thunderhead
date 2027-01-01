@@ -93,5 +93,13 @@ const list = {
   beforeAfter: (on) => deps.engine.previewSpots(on ? [] : null),
 };
 
-export const TOOL = { title: 'Heal', icon: 'bandaids', sections: [tool, list], mount() { void deps.docReady(); spots.mount(); }, unmount() { spots.unmount(); } };
+/** The sheet at its lowest: which tool, and its size (the rest of the section is there, but waits for room).
+ * @param {HTMLElement} el */
+function peek(el) {
+  const box = h('div', { class: 'ly-peek' });
+  el.append(box); tool.render(box);
+  return () => box.remove();
+}
+
+export const TOOL = { title: 'Heal', icon: 'bandaids', opens: /** @type {const} */ ('half'), peek, sections: [tool, list], mount() { void deps.docReady(); spots.mount(); }, unmount() { spots.unmount(); } };
 void deps.registerTool('retouch', TOOL);

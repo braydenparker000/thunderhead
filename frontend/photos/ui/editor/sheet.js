@@ -22,9 +22,9 @@ import { icon } from '../controls/icons.js';
  *   hidden?: () => boolean, open?: boolean, bare?: boolean, refresh?: () => void, keys?: () => HTMLElement[] }} Section */
 /** A tab's tool. `mount(el)` runs each time the tab is shown (el: the tab's own element in the sheet), `unmount()` as
  * it is left: for what a tool puts over the photo (a crop frame, mask handles). `peek(el)`, when given, draws the
- * tab's peek height (else the first open section's first rows show). `icon`: a glyph's name (controls/glyphs.js).
+ * tab's peek height; `opens`, the height it first opens at. `icon`: a glyph's name (controls/glyphs.js).
  * @typedef {{ title: string, icon?: string, sections: Section[], mount?: (el: HTMLElement) => void, unmount?: () => void,
- *   peek?: (el: HTMLElement) => (() => void) | void }} Tool */
+ *   peek?: (el: HTMLElement) => (() => void) | void, opens?: 'peek' | 'half' }} Tool */
 
 /** The nine tabs in order (§4.2), their labels and icons. A tab no package has registered shows a line saying so. The ids
  * are the addresses' and the saved settings' (`layers`, `retouch`, `optics`): only the words the owner reads changed. */
@@ -73,9 +73,9 @@ export function createSheet(host, o) {
   const panes = new Map();
   let tab = '', height = /** @type {Height} */ ('peek'), unpeek = /** @type {(() => void) | void} */ (undefined);
 
-  /** The px of a height on this screen (§4.1: peek 194 over the modes' row, half 40 %, full 88 % of the screen; half was 46 %
+  /** The px of a height on this screen (§4.1: peek 194 over the modes' row, half 40 %, full 74 % of the screen: at 88 % the photo was a stamp nobody could judge a change by; half was 46 %
    * until the rows went from 56 to 48 px: the same rows show and the photo has 50 px more on a 832 px screen). @param {Height} hh */
-  const px = (hh) => { const H = host.parentElement?.clientHeight || innerHeight; return hh === 'peek' ? 194 + 68 : hh === 'half' ? Math.round(H * 0.40) + 56 : Math.round(H * 0.88); };
+  const px = (hh) => { const H = host.parentElement?.clientHeight || innerHeight; return hh === 'peek' ? 194 + 68 : hh === 'half' ? Math.round(H * 0.40) + 56 : Math.round(H * 0.74); };
   function setHeight(/** @type {Height} */ hh, remember = true) {
     height = hh;
     host.dataset.height = hh;
@@ -83,8 +83,22 @@ export function createSheet(host, o) {
     if (remember && tab) keep(`h.${tab}`, hh);
     peekEl.hidden = hh !== 'peek' || !!o.docked?.();
     body.hidden = hh === 'peek' && !o.docked?.();
+    fillPeek();
     grab.setAttribute('aria-valuetext', hh);
     o.onHeight?.(hh, px(hh));
+  }
+
+  /** The tab's peek, drawn while that height shows and taken away when it does not (nothing of it is there twice). */
+  let peeked = '';
+  function fillPeek() {
+    const want = peekEl.hidden ? '' : tab;
+    if (want === peeked) return;
+    if (typeof unpeek === 'function') unpeek();
+    unpeek = undefined; peeked = want; peekEl.replaceChildren();
+    if (!want) return;
+    const t = toolOf(want);
+    if (t?.peek) unpeek = t.peek(peekEl);
+    else if (!t) peekEl.append(h('p', { class: 't2-empty' }, `${TAB_INFO[want]?.title || want} comes with ${TAB_INFO[want]?.owner}.`));
   }
 
   /** @param {string} id */
@@ -164,19 +178,14 @@ export function createSheet(host, o) {
     drawPane(id);
     paneOf(id).el.hidden = false;
     const t = toolOf(id);
-    if (typeof unpeek === 'function') unpeek();
-    peekEl.replaceChildren();
-    unpeek = t?.peek ? t.peek(peekEl) : undefined;
-    if (!t?.peek) peekEl.append(h('p', { class: 't2-empty' }, t ? 'Drag the sheet up for this tab’s tools.' : `${TAB_INFO[id]?.title || id} comes with ${TAB_INFO[id]?.owner}.`));
-    // its remembered height; a tab with nothing to show at peek height (Crop, Layers, Retouch) opens at half rather
-    // than on a line asking for a drag
-    const to = kept(`h.${id}`, o.start || 'peek');
-    setHeight(to === 'peek' && !t?.peek ? 'half' : to, false);
+    // its remembered height; the first time, the height it asks for (Crop, Mask and Heal open at half: more than a row
+    // of each is wanted), else the setting's
+    setHeight(kept(`h.${id}`, t?.opens || o.start || 'peek'), false);
     if (t?.mount) try { t.mount(paneOf(id).el); } catch (e) { console.error(e); }
     body.scrollTop = 0;
     o.onTab?.(id);
   }
-  toolEvents.addEventListener('registered', (e) => { const id = /** @type {CustomEvent} */ (e).detail; if (panes.has(id)) { panes.get(id)?.el.remove(); panes.delete(id); } if (id === tab) { const at = body.scrollTop; tab = ''; show(id); body.scrollTop = at; } });
+  toolEvents.addEventListener('registered', (e) => { const id = /** @type {CustomEvent} */ (e).detail; if (panes.has(id)) { panes.get(id)?.el.remove(); panes.delete(id); } if (id === tab) { const at = body.scrollTop; tab = ''; peeked = ''; show(id); body.scrollTop = at; } });
 
   toolEvents.addEventListener('refresh', () => { if (tab && host.isConnected) refreshHeads(tab); });
 

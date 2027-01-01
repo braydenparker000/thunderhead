@@ -162,7 +162,7 @@ export const controls = once(async () => {
 
 // ---- WP7: the sheet and the slider ----
 /** @typedef {{ id: string, title: string, render: (el: HTMLElement) => void, edited: () => number, reset: () => void, beforeAfter: (on: boolean) => void, hidden?: () => boolean, open?: boolean, bare?: boolean }} Section */
-/** @typedef {{ title: string, icon?: string, sections: Section[], mount?: (el: HTMLElement) => void, unmount?: () => void }} Tool */
+/** @typedef {{ title: string, icon?: string, sections: Section[], mount?: (el: HTMLElement) => void, unmount?: () => void, peek?: (el: HTMLElement) => (() => void) | void, opens?: 'peek' | 'half' }} Tool */
 const tools = /** @type {Map<string, Tool>} */ (new Map());
 const sheet = once(async () => { const m = await maybe(at('ui/editor/sheet.js')); return m && typeof m.registerTool === 'function' ? m : null; });
 /** Registers a tab's tool with WP7's sheet, and keeps it here (`tool`).

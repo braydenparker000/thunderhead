@@ -4,7 +4,7 @@
 // recipes with their own pages, Storage with the backup. Its pages are places (`/…/?settings=<page>`): each slides in
 // from the right inside the screen and Back slides it away; a drag from the left edge or on the bar leaves too
 // (GESTURES §4.4). The page and its scroll come back on return and after a reload (router `uiState`).
-import { h, icon } from '../shell/dom.js';
+import { h, icon, bytes } from '../shell/dom.js';
 import { topbar } from '../shell/topbar.js';
 import { confirmSheet } from '../shell/sheet.js';
 import { registerScreen, go, back } from '../../app/router.js';
@@ -12,7 +12,7 @@ import { reset, setting, changed, ready } from '../../app/settings.js';
 import { openDoc as open, request } from '../../app/db.js';   // (th-editor-doc)
 import { route as moveTo } from '../motion/motion.js';
 import { edgeDrag } from '../motion/edge.js';
-import { CATALOGUE, GROUPS } from './catalogue.js';
+import { CATALOGUE, GROUPS, defOf } from './catalogue.js';
 import { row } from './rows.js';
 import { recipeList, recipePage } from './recipes.js';
 import { storagePart } from './storage.js';
@@ -27,6 +27,18 @@ const loadStyles = async () => {
 const rowOf = (/** @type {Def} */ d) => row(d, d.more === 'styles' ? { options: [['none', 'None'], ...styles] } : {});
 /** The words a search looks in. @param {Def} d */
 const words = (d) => `${d.label} ${d.help} ${d.key} ${GROUPS.find((g) => g.id === d.group)?.title || ''} ${(d.options || []).map(([, t]) => t).join(' ')}`.toLowerCase();
+
+/** How a page stands now, beside its name on the home: a word or a number, or nothing. @param {import('./catalogue.js').GroupId} id */
+function stands(id) {
+  const el = h('span', { class: 'ed-set-now' });
+  const word = (/** @type {string} */ key) => defOf(key)?.options?.find(([v]) => v === setting(key))?.[1] || '';
+  if (id === 'rendering') el.textContent = setting('render.hdrPreview') ? 'HDR' : '';
+  else if (id === 'defaults') el.textContent = word('defaults.look').replace('The camera’s film simulation', 'Film simulation');
+  else if (id === 'interface') el.textContent = word('ui.input').replace('The dial', 'Dial');
+  else if (id === 'export') { const on = /** @type {any[]} */ (setting('export.recipes')).filter((r) => r.on); el.textContent = on.length === 1 ? on[0].name : `${on.length || 'None'} on`; }
+  else if (id === 'storage') void navigator.storage?.estimate?.().then((e) => { el.textContent = bytes(e.usage || 0); }, () => {});
+  return el;
+}
 
 /** Registers the screen under `settings`. */
 export function registerSettings() {
@@ -45,10 +57,9 @@ export function registerSettings() {
       if (!q) {
         list.replaceChildren(h('div', { class: 'ed-set-card' }, ...GROUPS.map((g) => {
           const n = CATALOGUE.filter((d) => d.group === g.id && changed(d.key)).length;
-          const b = h('button', { type: 'button', class: 'ed-set-nav', dataset: { page: g.id } },
-            h('span', { class: 'ed-set-icon' }, icon(g.icon, 24)),
-            h('span', { class: 'ed-set-text' }, h('span', { class: 'ed-set-label' }, g.title), h('span', { class: 'ed-set-help' }, g.line)),
-            n ? h('span', { class: 'ed-set-count', 'aria-label': `${n} changed` }, String(n)) : null, icon('caret-right', 18));
+          const b = h('button', { type: 'button', class: 'ed-set-nav', dataset: { page: g.id }, 'aria-description': g.line },
+            icon(g.icon, 24), h('span', { class: 'ed-set-name' }, g.title, n ? h('span', { class: 'ed-dot', role: 'img', 'aria-label': `${n} changed` }) : null),
+            stands(g.id), icon('caret-right', 18));
           b.addEventListener('click', () => go({ screen: 'settings', page: g.id }));
           return b;
         })));
@@ -69,9 +80,9 @@ export function registerSettings() {
     const g = /** @type {typeof GROUPS[number]} */ (GROUPS.find((x) => x.id === id));
     const defs = CATALOGUE.filter((d) => d.group === id && d.kind !== 'action' && d.kind !== 'recipes');
     const basic = defs.filter((d) => !d.adv), adv = defs.filter((d) => d.adv);
-    const parts = /** @type {(HTMLElement | null)[]} */ ([h('p', { class: 'ed-set-lead' }, g.line)]);
-    if (id === 'export') parts.push(h('h3', { class: 'ed-set-sub' }, 'Recipes'), recipeList(), h('h3', { class: 'ed-set-sub' }, 'Every export'));
-    if (id === 'storage') parts.push(storagePart(), h('h3', { class: 'ed-set-sub' }, 'Settings'));
+    const parts = /** @type {(HTMLElement | null)[]} */ ([]);
+    if (id === 'export') parts.push(recipeList(), h('h3', { class: 'ed-set-sub' }, 'Every export'));
+    if (id === 'storage') parts.push(storagePart());
     if (id === 'diagnostics') parts.push(diagPart());
     if (basic.length) parts.push(h('div', { class: 'ed-set-card' }, ...basic.map(rowOf)));
     if (adv.length || id === 'diagnostics') {

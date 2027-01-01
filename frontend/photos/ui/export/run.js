@@ -13,20 +13,19 @@ import { count, mb } from './recipes.js';
 export function runView(body, foot, bar, o) {
   const R = runner.run, f = runner.figures(), live = R.status === 'running' || R.status === 'paused';
   const saved = R.rows.filter((r) => r.state === 'done'), bad = R.rows.filter((r) => r.state === 'error'), where = [...new Set(saved.map((r) => r.where).filter((w) => w && w !== 'before'))];
-  bar.set({ title: live ? (R.status === 'paused' ? 'Paused' : 'Exporting') : R.status === 'cancelled' ? 'Export stopped' : 'Exported', sub: `${count(new Set(R.rows.map((r) => r.job.photo)).size, 'photo')} · ${count(R.rows.length, 'file')}` });
+  bar.set({ title: live ? (R.status === 'paused' ? 'Paused' : 'Exporting') : R.status === 'cancelled' ? 'Export stopped' : 'Exported', sub: `${count(new Set(R.rows.map((r) => r.job.photo)).size, 'photo')}` });
   const pct = Math.round(f.frac * 100);
   const head = live
     ? h('div', { class: 'xp-big' },
       h('div', { class: 'xp-big-n' }, h('b', {}, String(f.done)), h('span', {}, ` of ${f.of}`)),
-      h('div', { class: 'xp-big-l' }, R.status === 'paused' ? 'Paused · what was made is kept' : f.eta == null ? 'Working out the time…' : `${pct} % · ${deps.left(f.eta)}`),
+      h('div', { class: 'xp-big-l' }, R.status === 'paused' ? 'Paused. What was made is kept.' : f.eta == null ? 'Working out the time…' : deps.left(f.eta)),
       h('div', { class: 'xp-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct), 'aria-label': 'Export progress' }, h('span', { class: 'xp-bar-in' })),
-      deps.setting('export.keepScreenOn') ? h('p', { class: 'xp-sub' }, 'The screen stays on. You can leave this screen; the export carries on.') : h('p', { class: 'xp-sub' }, 'Keep the screen on: a phone that sleeps can stop the export.'))
+      deps.setting('export.keepScreenOn') ? h('p', { class: 'xp-sub' }, 'You can leave this screen. The export carries on.') : h('p', { class: 'xp-sub' }, 'Keep the screen on. A phone that sleeps can stop the export.'))
     : h('div', { class: `xp-big done${bad.length && !saved.length ? ' bad' : ''}` },
-      h('div', { class: 'xp-big-ic' }, icon(saved.length ? 'check' : 'warning-circle', 28)),
       h('div', { class: 'xp-big-n' }, h('b', {}, String(saved.length)), h('span', {}, ` ${saved.length === 1 ? 'file' : 'files'} saved`)),
-      h('div', { class: 'xp-big-l' }, [where.length ? `to ${where.join(', ')}` : '', R.ms ? `in ${secs(R.ms)}` : '', R.status === 'cancelled' ? 'cancelled' : ''].filter(Boolean).join(' · ')));
+      h('div', { class: 'xp-big-l' }, [where.length ? `to ${where.join(', ')}` : '', R.ms ? `in ${secs(R.ms)}` : '', R.status === 'cancelled' ? 'cancelled' : ''].filter(Boolean).join(', ')));
   body.replaceChildren(head,
-    bad.length ? h('div', { class: 'xp-errs', role: 'alert' }, h('b', {}, `${count(bad.length, 'file')} not made`), ...bad.map((r) => h('p', {}, h('span', {}, r.job.file), ` — ${r.why}`))) : '',
+    bad.length ? h('div', { class: 'xp-errs', role: 'alert' }, h('b', {}, `${count(bad.length, 'file')} not made`), ...bad.map((r) => h('p', {}, h('span', {}, r.job.file), `: ${r.why}`))) : '',
     h('ul', { class: 'xp-files', 'aria-label': 'Files' }, ...R.rows.map((r) => fileRow(r))));
   // the bar's width: a custom property set through the CSSOM (the page's CSP allows no style attribute)
   /** @type {HTMLElement | null} */ (body.querySelector('.xp-bar-in'))?.style.setProperty('--p', String(f.frac));
@@ -50,10 +49,10 @@ export function runView(body, foot, bar, o) {
 /** @param {import('./runner.js').Row} r */
 function fileRow(r) {
   const R = runner.run, st = r.state === 'making' ? `${Math.round(R.part * 100)} %` : r.state === 'done' ? (r.where === 'before' ? 'Made before' : 'Saved') : r.state === 'error' ? 'Failed' : r.state === 'stopped' ? 'Not made' : 'Waiting';
-  const size = r.made ? `${r.made.width} × ${r.made.height} · ${mb(r.made.blob.size)}` : `${r.job.w} × ${r.job.h}`;
+  const size = r.made ? `${r.made.width} × ${r.made.height}, ${mb(r.made.blob.size)}` : `${r.job.w} × ${r.job.h}`;
   return h('li', { class: `xp-file ${r.state}` },
     h('img', { class: 'xp-thumb', src: deps.thumb(r.job.photo), alt: '', loading: 'lazy', decoding: 'async' }),
-    h('div', { class: 'xp-file-t' }, h('b', {}, r.job.file), h('span', {}, `${r.job.recipeName} · ${size}`), r.why ? h('span', { class: 'xp-file-why' }, r.why) : null),
+    h('div', { class: 'xp-file-t' }, h('b', {}, r.job.file), h('span', {}, size), r.why ? h('span', { class: 'xp-file-why' }, r.why) : null),
     h('span', { class: `xp-state ${r.state}` }, st));
 }
 const secs = (/** @type {number} */ ms) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`);

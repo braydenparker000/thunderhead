@@ -1,7 +1,7 @@
 // @ts-check
 // The Color tab (docs/design/EDITOR-ARCHITECTURE.md §4.2 row 2; from boards/EditPlate.js's Color, Mixer and Grading
-// faces): White balance (the mode menu with each preset's kelvin, the eyedropper, Auto, Temp, Tint), Vibrance &
-// Saturation (with Color Chrome and Chrome blue), the Color editor (Basic: eight hue bands × hue, saturation, lightness;
+// faces): White balance (the mode menu with each preset's kelvin, the eyedropper, Auto, Temp, Tint), Saturation (Vibrance, Saturation,
+// Color Chrome and Chrome blue), the Color editor (Basic: eight hue bands × hue, saturation, lightness;
 // Advanced: picked colour ranges; Skin tone), Black & white (the switch, the eight colours' mix and Auto: bw.js) and Color
 // grading (the 3-way wheels and Global, Blending, Balance), which tones a black & white photo.
 import { h } from '../controls/h.js';
@@ -47,7 +47,7 @@ registerTool('color', {
   unmount: () => clearRangeView(),
   sections: [
     controlSection({ id: 'wb', title: 'White balance', tab: 'color', paths: WB, also: ['wb.mode'], open: true, before: wbRow, keys: wbKeys }),
-    controlSection({ id: 'presence', title: 'Vibrance & Saturation', tab: 'color', paths: PRESENCE, open: true }),
+    controlSection({ id: 'presence', title: 'Saturation', tab: 'color', paths: PRESENCE, open: true }),
     bwSection(),
     (() => { const b = basicSection(), was = b.hidden; return { ...b, hidden: () => bwOn() || !!was?.() }; })(),   // (while B&W is on its mix stands in for the bands)
     advancedSection(),

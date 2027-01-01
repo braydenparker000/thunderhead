@@ -15,12 +15,12 @@ export function diagPart() {
     try {
       const a = await nav.gpu?.requestAdapter?.();
       const i = a ? a.info || (await a.requestAdapterInfo?.()) : null;
-      gpu.textContent = a ? [i?.vendor, i?.architecture].filter(Boolean).join(' · ') || 'WebGPU' : 'No WebGPU';
+      gpu.textContent = a ? [i?.vendor, i?.architecture].filter(Boolean).join(', ') || 'WebGPU' : 'No WebGPU';
     } catch { gpu.textContent = 'Not known'; }
   })();
   return h('div', {},
     h('div', { class: 'ed-set-card' },
-      action({ label: 'Self-test', help: 'Checks this phone’s pictures against the reference, step by step.', key: 'Open', href: '/lab/selftest/', run: () => {} }),
+      action({ label: 'Self-test', help: 'Compares this phone’s pictures with the reference.', key: 'Open', href: '/lab/selftest/', run: () => {} }),
       readout('Release', BUILD),
       readout('Graphics', gpu),
       readout('Cores', String(nav.hardwareConcurrency || '–')),
@@ -28,7 +28,7 @@ export function diagPart() {
       readout('Threads for RAW files', globalThis.crossOriginIsolated ? 'Yes' : 'No')));
 }
 /** Checks the view against an export of the same place now (ui/viewer/verify.js), under Advanced. */
-export const verifyRow = () => action({ label: 'Check the view now', help: 'Compares the photo on screen with an export of the same place, and says how far apart they are.', key: 'Check', run: async () => {
+export const verifyRow = () => action({ label: 'Check the view now', help: 'Compares the screen with an export of the same place.', key: 'Check', run: async () => {
   const m = /** @type {any} */ (await import('../viewer/verify.js').catch(() => null));
   if (m?.verifyAndShow) await m.verifyAndShow(); } });
 /** The engine's page, under Advanced. */

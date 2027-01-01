@@ -20,7 +20,7 @@
  *   method?: 'best' | 'classic', tta?: 1 | 4, hdr?: boolean, watermark?: any }} Job */
 
 /** The tokens a file-name template may hold, with what each says (shown under the field). */
-export const TOKENS = /** @type {[string, string][]} */ ([['{name}', 'photo name'], ['{date}', 'day taken'], ['{seq}', 'number in this export'], ['{recipe}', 'recipe name'], ['{rating}', 'stars'], ['{w}', 'width'], ['{h}', 'height']]);
+export const TOKENS = /** @type {[string, string][]} */ ([['{name}', 'photo name'], ['{date}', 'date'], ['{seq}', 'number'], ['{recipe}', 'recipe name'], ['{rating}', 'stars'], ['{w}', 'width'], ['{h}', 'height']]);
 /** The engine's largest side (the X-Trans sensor's long edge): sizes asked past it are held to it. */
 export const MOST = 7725;
 

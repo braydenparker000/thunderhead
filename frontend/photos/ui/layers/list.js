@@ -105,6 +105,27 @@ export function renderList(el) {
   const off = store.listen(() => { if (el.isConnected) draw(); else off(); });
 }
 
+/** The sheet at its lowest: one row that scrolls across, of the ways to start a mask, or of the masks there are (the top
+ * one first, the chosen one ringed) after a key for another. @param {HTMLElement} el */
+export function peekMasks(el) {
+  const box = h('div', { class: 'ly-strip' });
+  let was = '', adding = false;
+  const draw = () => {
+    if (box.querySelector('[aria-busy]')) return;
+    const ls = store.layers(), sel = store.chosenId(), key = `${adding}|${store.segmentation()}|${sel}|${ls.map((l) => `${l.id}:${l.name}:${l.on}:${l.mask.items[0]?.kind}`).join('|')}`;
+    if (key === was) return;
+    was = key;
+    if (!ls.length || adding) { box.replaceChildren(tiles(() => { adding = false; was = ''; draw(); })); return; }
+    const tile = (/** @type {HTMLElement} */ pic, /** @type {string} */ words, /** @type {string} */ cls, /** @type {() => void} */ run) => h('button', { type: 'button', class: `ly-tile${cls}`, onclick: run }, h('span', { class: 'ly-tile-pic' }, pic), h('span', { class: 'ly-tile-name' }, words));
+    box.replaceChildren(h('div', { class: 'ly-tiles' }, h('div', { class: 'ly-tiles-row' },
+      tile(h('span', { class: 'ly-tile-new' }, icon('plus', 22)), 'New', '', () => { adding = true; draw(); }),
+      ...[...ls].reverse().map((l) => { const t = tile(scene(l.mask.items[0]?.kind || 'linear'), l.name, `${l.id === sel ? ' on' : ''}${l.on ? '' : ' off'}`, () => store.choose(l.id)); t.setAttribute('aria-pressed', String(l.id === sel)); return t; }))));
+  };
+  draw(); el.append(box);
+  const off = store.listen(draw);
+  return () => { off(); box.remove(); };
+}
+
 /** Renames in place: the name becomes a field; Enter or leaving it keeps the new name, Escape the old. @param {M.Layer} l @param {HTMLElement} name */
 function rename(l, name) {
   const f = h('input', { class: 'ly-rename', type: 'text', value: l.name, maxlength: '40', 'aria-label': 'Mask name' });
