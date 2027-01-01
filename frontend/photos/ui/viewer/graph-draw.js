@@ -21,7 +21,7 @@ const READBACK = new URLSearchParams(location.search).has('readback');
 const note = D.timing;   // (app/timings.js `note`, through the viewer's door)
 const SRGB8 = { space: /** @type {'srgb'} */ ('srgb'), depth: /** @type {8} */ (8), dither: true };
 const STAGE = /** @type {Record<string, string>} */ ({ draft: 'draft', preview: 'preview', full: 'full', best: 'starfish' });
-const MAKING = /** @type {Record<string, string>} */ ({ draft: 'Drawing the change', preview: 'Making the preview', full: 'Making full detail', best: 'Making Starfish' });
+const MAKING = /** @type {Record<string, string>} */ ({ draft: 'Drawing the change', preview: 'Making the preview', full: 'Making full detail', best: 'Making Anvil' });
 const syncBestLabel = (/** @type {string} */ n) => { if (n) MAKING.best = `Making ${n}`; };
 void import(/* computed path: keeps viewer package isolated */ ['/lab/engine', 'neural.js'].join('/')).then((m) => {
   if (m.activeModelName) syncBestLabel(m.activeModelName());
@@ -337,7 +337,7 @@ function make(P, editNow, own) {
     cap(t) { tier = t; if (!paused && vp && view) vp.show(editNow(), graphView(), tier, aids()); },
     stage: () => {
       return { stage: STAGE[info.shown || 'preview'] || 'preview', progress: info.progress, why: info.why,
-        ...(info.making ? { label: MAKING[info.making] } : {}) };   // (what is made, not the rung above what shows: a draft over Full is not "Making Starfish")
+        ...(info.making ? { label: MAKING[info.making] } : {}) };   // (what is made, not the rung above what shows: a draft over Full is not "Making Anvil")
     },
     onStage: (fn) => { heard.add(fn); return () => heard.delete(fn); },
     async altFit(st, o) {

@@ -1,7 +1,8 @@
 // @ts-check
-// The Layers tab (EDITOR-ARCHITECTURE.md §4.2 row 7; Capture One's layers): the layer list with the Background, the
-// chosen layer's mask, and its adjustments (Light, Color, Effects), registered with the sheet (deps.js `registerTool`).
-// On the photo, while the tab is up, the chosen layer's mask shows and its handles work (ui/layers/onphoto.js).
+// The Mask tab (EDITOR-ARCHITECTURE.md §4.2 row 7; its id, and the document's word, is `layers`): with no mask, the tiles
+// that start one; then the masks, the brush or the range in hand, the chosen mask's own adjustments (Light, Color,
+// Effects) and the mask itself. Nothing that needs a mask shows until there is one. On the photo, while the tab is up,
+// the chosen mask shows and its handles work (ui/layers/onphoto.js).
 import * as deps from '../layers/deps.js';
 import * as store from '../layers/store.js';
 import { renderList } from '../layers/list.js';
@@ -12,26 +13,32 @@ import { toast } from '../layers/dom.js';
 
 /** @type {import('../layers/deps.js').Section} */
 const list = {
-  id: 'layers', title: 'Layers',
+  id: 'layers', title: 'Masks', bare: true,
   render: renderList,
   edited: () => store.layers().length,
   /** Every layer taken off, as one step (Undo in the line that follows). */
   reset() {
     const ls = store.layers(); if (!ls.length) return;
     const d = deps.doc();
-    if (d) d.open.batch((/** @type {any} */ e) => ({ ...e, layers: [] }), 'All layers deleted');
-    else store.commit([], 'All layers deleted');
+    if (d) d.open.batch((/** @type {any} */ e) => ({ ...e, layers: [] }), 'All masks deleted');
+    else store.commit([], 'All masks deleted');
     store.choose('bg');
-    toast(`${ls.length} layer${ls.length > 1 ? 's' : ''} deleted`, { label: 'Undo', run: () => store.undo() });
+    toast(`${ls.length} mask${ls.length > 1 ? 's' : ''} deleted`, { label: 'Undo', run: () => store.undo() });
   },
   /** The photo without any layer while held. */
   beforeAfter: (on) => deps.engine.previewLayers(on ? [] : null),
 };
-const mask = maskSection();   // always there: with no layer chosen it says so (mask.js); the sheet adds a section only when its tab is drawn, so one hidden at first never came
+/** What the sections under the list show follows the mask chosen, which is no change to the photo: the sheet is told. */
+let off = () => {}, seen = '';
+const follow = () => { const k = `${store.chosenId()}|${store.chosenItem()?.kind || ''}`; if (k !== seen) { seen = k; deps.refreshSheet(); } };
 
 export const TOOL = {
-  title: 'Layers', icon: 'stack', sections: [list, mask, ...adjustSections()],
-  mount() { store.onRefusal((why) => toast(why)); void deps.docReady(); onPhoto(); },
-  unmount() { offPhoto(); },
+  title: 'Mask', icon: 'circle-dashed', sections: [list, maskSection('tool'), ...adjustSections(), maskSection('mask')],
+  mount() {
+    store.onRefusal((why) => toast(why)); void deps.docReady(); onPhoto();
+    const ls = store.layers(); if (ls.length && !store.chosen()) store.choose(ls[ls.length - 1].id);   // (a photo with masks opens on its top one)
+    seen = ''; follow(); off = store.listen(follow);
+  },
+  unmount() { off(); offPhoto(); },
 };
 void deps.registerTool('layers', TOOL);

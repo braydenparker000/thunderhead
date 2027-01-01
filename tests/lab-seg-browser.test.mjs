@@ -24,12 +24,9 @@ after(async () => { await s?.browser.close(); s?.server.close(); });
 test('the add menu offers Subject and Sky; the networks download into their own cache, sized and removable', opts, async () => {
   const { page } = ed;
   await until(() => page.evaluate(async () => (await import('/photos/ui/layers/store.js')).segmentation()), { message: 'the package was found' });
-  await page.click('.ly-add');
-  const words = await page.locator('.ly-pop-item').allTextContents();
+  await page.waitForSelector('.ly-tile');   // (no mask yet: the tiles stand in the tab)
+  const words = await page.locator('.ly-tile').allTextContents();
   assert.ok(words.some((w) => /Subject/.test(w)) && words.some((w) => /Sky/.test(w)), words.join(' | '));
-  // (Escape closes the menu. A click at the screen's corner came after it until 3 Dec 2026: with the menu already shut it landed on
-  // the editor's own top-left key, and the next test then found no Layers tab, about one run in two on GitHub.)
-  await page.keyboard.press('Escape'); await page.waitForSelector('.ly-pop', { state: 'detached', timeout: 10_000 });
   const r = await page.evaluate(async (SEG) => {
     const seg = await import(SEG), steps = [];
     const before = await seg.ready();
@@ -67,7 +64,7 @@ test('the sky network on WebGPU in the worker agrees with the CPU; the mask is r
 
 test('a Sky layer added from the menu is a frozen raster item, kept beside the photo, drawn by the engine, there after a reload', opts, async () => {
   const { page } = ed;
-  await page.click('.ly-add'); await page.click('.ly-pop-item:has-text("Sky")');
+  await page.click('.ly-tile[data-kind="sky"]');
   const item = await until(() => page.evaluate(async () => {
     const it = (await import('/photos/ui/layers/store.js')).layers().flatMap((l) => l.mask.items).find((m) => m.kind === 'sky');
     return it ? JSON.parse(JSON.stringify(it)) : null;

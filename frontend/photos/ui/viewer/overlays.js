@@ -141,13 +141,14 @@ export function aids(o) {
       for (const [id, name] of opts) { const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(id === now) }, name); b.addEventListener('click', () => { set(id); keep(); apply(); stale(); openMenu(); }); g.append(b); }
       m.append(h('div', { class: 'vw-menu-sub' }, label), g);
     };
-    row('Scopes', a.scope, () => toggle('scope'), 'H: histogram, waveform, vectorscope');
-    row('Clipping', a.clip, () => toggle('clip'), 'J');
+    const keys = !matchMedia('(pointer: coarse)').matches;   // (a key's letter is named only where there are keys)
+    row('Scopes', a.scope, () => toggle('scope'), `Histogram, waveform, vectorscope${keys ? ' · H' : ''}`);
+    row('Clipping', a.clip, () => toggle('clip'), `Lost highlights and shadows${keys ? ' · J' : ''}`);
     if (a.clip) row('Per channel', a.perChannel, () => { a.perChannel = !a.perChannel; keep(); apply(); });
-    row('False color', a.falseColor, () => toggle('falseColor'), 'IRE exposure zones');
-    row('Gamut warning', a.gamut, () => toggle('gamut'), 'Outside sRGB');
-    row('Soft proof (sRGB)', a.proof, () => toggle('proof'));
-    row('Focus mask', a.focus, () => toggle('focus'));
+    row('False color', a.falseColor, () => toggle('falseColor'), 'Exposure by zone');
+    row('Gamut warning', a.gamut, () => toggle('gamut'), 'Colors outside sRGB');
+    row('Soft proof', a.proof, () => toggle('proof'), 'As an sRGB file shows it');
+    row('Focus mask', a.focus, () => toggle('focus'), 'What is sharp, in green');
     row('Probe', a.probe, () => toggle('probe'), 'Press and hold the photo');
     seg('Grid', GRIDS, a.grid, (v) => { a.grid = v; });
     if (a.grid === 'grid' || a.grid === 'square') seg('Cells', [['2', '2'], ['3', '3'], ['4', '4'], ['6', '6'], ['8', '8']], String(a.gridN), (v) => { a.gridN = a.gridM = Number(v); });

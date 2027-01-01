@@ -1,8 +1,10 @@
 // @ts-check
-// The tool sheet (docs/design/EDITOR-ARCHITECTURE.md §4.1, §4.2): under the photo, the fixed row of nine tabs and,
-// under it, the tab's sections. Portrait: three heights, peek (the tab's most-used controls as a row of chips and the
-// active slider), half and full, dragged by the grabber and remembered per tab; the photo gives way above it, never
-// under it. Landscape and wide screens: a panel docked right with the same sections and no heights (§4.5).
+// The tool sheet (docs/design/EDITOR-ARCHITECTURE.md §4.1, §4.2): under the photo, the tools. Five modes stand in a fixed
+// row at the foot of the screen (Edit, Crop, Mask, Heal, Looks), where a thumb rests and where they never move; Edit's
+// own five tabs (Light, Color, Detail, Effects, Lens) and Auto stand over its controls; between the two rows, the tab's
+// sections. Portrait: three heights, peek (the tab's most-used controls as a row of chips and the active slider), half
+// and full, dragged by the grabber and remembered per tab; the photo gives way above it, never under it. Landscape and
+// wide screens: a panel docked right with the same sections and no heights (§4.5), its modes along the top.
 // A section collapses and expands from its header, which carries its edited dot (and count), its reset and its
 // before/after eye (press and hold). Tabs change by a tap only: nothing here listens for a sideways swipe.
 //
@@ -13,25 +15,35 @@ import { icon } from '../controls/icons.js';
 
 /** A part of a tab. `render(el)` fills its body once, the first time it is opened; `edited()` counts the changed controls
  * in it (0: no dot); `reset()` puts them back; `beforeAfter(on)` shows the photo without them while held. Optional:
- * `hidden()` true leaves it out (nothing in it the engine draws yet), `open` (expanded the first time), `peek` (the
+ * `hidden()` true leaves it out (nothing in it the engine draws yet), `open` (expanded the first time), `bare` (no
+ * header, always open: what a tool is for, as Crop's ruler or the new masks' tiles; it offers its own reset), `peek` (the
  * controls this section offers the peek row: [id, label, text()] and `activate(id)`), `refresh()` (the document changed), `keys()` (small keys for its header: Auto, an eyedropper).
  * @typedef {{ id: string, title: string, render: (el: HTMLElement) => void, edited: () => number, reset: () => void, beforeAfter: (on: boolean) => void,
- *   hidden?: () => boolean, open?: boolean, refresh?: () => void, keys?: () => HTMLElement[] }} Section */
+ *   hidden?: () => boolean, open?: boolean, bare?: boolean, refresh?: () => void, keys?: () => HTMLElement[] }} Section */
 /** A tab's tool. `mount(el)` runs each time the tab is shown (el: the tab's own element in the sheet), `unmount()` as
  * it is left: for what a tool puts over the photo (a crop frame, mask handles). `peek(el)`, when given, draws the
  * tab's peek height (else the first open section's first rows show). `icon`: a Phosphor name.
  * @typedef {{ title: string, icon?: string, sections: Section[], mount?: (el: HTMLElement) => void, unmount?: () => void,
  *   peek?: (el: HTMLElement) => (() => void) | void }} Tool */
 
-/** The nine tabs in order (§4.2), their labels and icons. A tab no package has registered shows a line saying so. */
+/** The nine tabs in order (§4.2), their labels and icons. A tab no package has registered shows a line saying so. The ids
+ * are the addresses' and the saved settings' (`layers`, `retouch`, `optics`): only the words the owner reads changed. */
 export const TABS = /** @type {const} */ (['light', 'color', 'detail', 'effects', 'optics', 'crop', 'layers', 'retouch', 'looks']);
 export const TAB_INFO = /** @type {Record<string, { title: string, icon: string, owner: string }>} */ ({
   light: { title: 'Light', icon: 'sun', owner: 'WP7' }, color: { title: 'Color', icon: 'palette', owner: 'WP7' }, detail: { title: 'Detail', icon: 'magnifying-glass-plus', owner: 'WP7' },
-  effects: { title: 'Effects', icon: 'sparkle', owner: 'WP7' }, optics: { title: 'Optics', icon: 'aperture', owner: 'WP7' }, crop: { title: 'Crop', icon: 'crop', owner: 'WP8' },
-  layers: { title: 'Layers', icon: 'stack', owner: 'WP8' }, retouch: { title: 'Retouch', icon: 'bandaids', owner: 'WP8' }, looks: { title: 'Looks', icon: 'film-strip', owner: 'WP7' },
+  effects: { title: 'Effects', icon: 'sparkle', owner: 'WP7' }, optics: { title: 'Lens', icon: 'aperture', owner: 'WP7' }, crop: { title: 'Crop', icon: 'crop', owner: 'WP8' },
+  layers: { title: 'Mask', icon: 'circle-dashed', owner: 'WP8' }, retouch: { title: 'Heal', icon: 'bandaids', owner: 'WP8' }, looks: { title: 'Looks', icon: 'film-strip', owner: 'WP7' },
 });
+/** The five modes at the foot of the screen, and the tabs each holds: Edit has five of its own, the others are one tab. */
+export const MODES = /** @type {{ id: string, title: string, icon: string, tabs: string[] }[]} */ ([
+  { id: 'edit', title: 'Edit', icon: 'sliders-horizontal', tabs: ['light', 'color', 'detail', 'effects', 'optics'] },
+  ...['crop', 'layers', 'retouch', 'looks'].map((id) => ({ id, title: TAB_INFO[id].title, icon: TAB_INFO[id].icon, tabs: [id] })),
+]);
+/** The mode a tab is in. @param {string} tab */
+export const modeOf = (tab) => MODES.find((m) => m.tabs.includes(tab))?.id || 'edit';
 const tools = /** @type {Map<string, Tool>} */ (new Map());
-/** 'registered' { detail: tabId } after a tool is registered (a sheet already up draws it then). */
+/** 'registered' { detail: tabId } after a tool is registered (a sheet already up draws it then); 'refresh' when what a
+ * tool's sections show changed with no change to the photo (another mask chosen). */
 export const toolEvents = new EventTarget();
 /** Puts a tool in a tab (§7.2: WP7 → WP8). A later registration for the same tab replaces the earlier one.
  * @param {string} tabId one of TABS @param {Tool} tool */
@@ -51,19 +63,19 @@ const keep = (/** @type {string} */ k, /** @type {any} */ v) => { try { localSto
 
 /** The sheet in `host`. `start`: the height a tab with none remembered opens at (Settings › Tool sheet opens at).
  * @param {HTMLElement} host @param {{ start?: Height, onHeight?: (h: Height, px: number) => void, onTab?: (tab: string) => void,
- *   docked?: () => boolean, tabsEl: HTMLElement }} o */
+ *   docked?: () => boolean, tabsEl: HTMLElement, subsEl?: HTMLElement }} o */
 export function createSheet(host, o) {
   const grab = h('div', { class: 't2-grab', role: 'separator', 'aria-orientation': 'horizontal', 'aria-label': 'Sheet height', tabindex: '0' }, h('span', { class: 't2-grab-bar' }));
   const body = h('div', { class: 't2-sheet-body' });
   const peekEl = h('div', { class: 't2-peek' });
-  host.append(grab, o.tabsEl, peekEl, body);
+  host.append(grab, o.tabsEl, ...(o.subsEl ? [o.subsEl] : []), peekEl, body);   // (the modes stand last on a phone by CSS order: the keyboard meets them first either way)
   /** @type {Map<string, { el: HTMLElement, built: Set<string>, heads: Map<string, HTMLElement> }>} */
   const panes = new Map();
   let tab = '', height = /** @type {Height} */ ('peek'), unpeek = /** @type {(() => void) | void} */ (undefined);
 
-  /** The px of a height on this screen (§4.1: peek 176 under the tab row, half 40 %, full 88 % of the screen; half was 46 %
+  /** The px of a height on this screen (§4.1: peek 188 over the modes' row, half 40 %, full 88 % of the screen; half was 46 %
    * until the rows went from 56 to 48 px: the same rows show and the photo has 50 px more on a 832 px screen). @param {Height} hh */
-  const px = (hh) => { const H = host.parentElement?.clientHeight || innerHeight; return hh === 'peek' ? 176 + 56 : hh === 'half' ? Math.round(H * 0.40) + 56 : Math.round(H * 0.88); };
+  const px = (hh) => { const H = host.parentElement?.clientHeight || innerHeight; return hh === 'peek' ? 176 + 68 : hh === 'half' ? Math.round(H * 0.40) + 56 : Math.round(H * 0.88); };
   function setHeight(/** @type {Height} */ hh, remember = true) {
     height = hh;
     host.dataset.height = hh;
@@ -98,14 +110,14 @@ export function createSheet(host, o) {
   }
   /** One section: its header (chevron, title, edited dot, eye, reset) and its body. @param {string} tabId @param {Section} s @param {{ el: HTMLElement, built: Set<string>, heads: Map<string, HTMLElement> }} p */
   function sectionEl(tabId, s, p) {
-    const open = kept(`open.${tabId}.${s.id}`, s.open ?? true);
+    const open = s.bare || kept(`open.${tabId}.${s.id}`, s.open ?? true);
     const bodyEl = h('div', { class: 't2-sec-body', id: `t2-sec-${tabId}-${s.id}`, hidden: !open });
     const toggle = h('button', { type: 'button', class: 't2-sec-toggle', 'aria-expanded': String(open), 'aria-controls': bodyEl.id },
       icon('caret-down', 16), h('span', { class: 't2-sec-title' }, s.title), h('span', { class: 't2-sec-dot', 'aria-hidden': 'true' }), h('span', { class: 't2-sec-count' }));
     const eye = h('button', { type: 'button', class: 't2-sec-key t2-sec-eye', 'aria-label': `Hold to see the photo without ${s.title}` }, icon('eye', 18));
     const reset = h('button', { type: 'button', class: 't2-sec-key', 'aria-label': `Reset ${s.title}` }, icon('arrow-counter-clockwise', 18));
     const head = h('div', { class: 't2-sec-head' }, toggle, ...(s.keys?.() || []), eye, reset);
-    const sec = h('section', { class: `t2-sec${open ? ' open' : ''}`, dataset: { section: s.id } }, head, bodyEl);
+    const sec = h('section', { class: `t2-sec${open ? ' open' : ''}${s.bare ? ' bare' : ''}`, dataset: { section: s.id } }, head, bodyEl);
     toggle.addEventListener('click', () => {
       const now = bodyEl.hidden;
       bodyEl.hidden = !now; sec.classList.toggle('open', now); toggle.setAttribute('aria-expanded', String(now)); keep(`open.${tabId}.${s.id}`, now);
@@ -165,6 +177,8 @@ export function createSheet(host, o) {
     o.onTab?.(id);
   }
   toolEvents.addEventListener('registered', (e) => { const id = /** @type {CustomEvent} */ (e).detail; if (panes.has(id)) { panes.get(id)?.el.remove(); panes.delete(id); } if (id === tab) { const at = body.scrollTop; tab = ''; show(id); body.scrollTop = at; } });
+
+  toolEvents.addEventListener('refresh', () => { if (tab && host.isConnected) refreshHeads(tab); });
 
   // the grabber: dragged, the sheet follows the finger and snaps to the nearest height; tapped, it steps up (peek → half → full → peek)
   /** @type {null | { y: number, h0: number, id: number, moved: boolean }} */

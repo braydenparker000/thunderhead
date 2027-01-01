@@ -50,7 +50,7 @@ export async function resetAll() {
   const e = deps.doc().edit();
   if (!e) return;
   const global = deps.GROUPS.filter((g) => g.all).map((g) => g.id);
-  const got = await pickGroups({ title: 'Reset all', groups: [{ id: 'global', label: 'Every global adjustment' }, { id: 'layers', label: 'Also the layers' }, { id: 'retouch', label: 'Also the retouch spots' }, { id: 'geometry', label: 'Also the crop and rotation' }],
+  const got = await pickGroups({ title: 'Reset all', groups: [{ id: 'global', label: 'Every global adjustment' }, { id: 'layers', label: 'Also the masks' }, { id: 'retouch', label: 'Also the retouch spots' }, { id: 'geometry', label: 'Also the crop and rotation' }],
     chosen: ['global'], action: 'Reset', disabled: ['global'] });
   if (!got) return;
   const groups = [...global, ...got.filter((g) => g !== 'global')];
@@ -195,7 +195,7 @@ export function openKeys() {
   pop({ title: 'Keyboard shortcuts', body: (el) => el.append(h('dl', { class: 't2-keys' }, ...KEYS.flatMap(([k, v]) => [h('dt', {}, h('kbd', {}, k)), h('dd', {}, v)]))) });
 }
 
-/** The 5-row menu (plus Scopes when the top bar is narrow). @param {{ histogram: () => void, narrow: boolean }} o */
+/** The menu: five rows, and on a narrow bar the two keys it has no room for (compare, the scopes). @param {{ histogram: () => void, narrow: boolean }} o */
 export function openMenu(o) {
   pop({
     title: 'Photo',
@@ -203,11 +203,12 @@ export function openMenu(o) {
       const go = (/** @type {() => void} */ f) => () => { close(); f(); };
       const c = heldClip();
       el.append(
-        ...(o.narrow ? [row({ label: 'Scopes', icon: 'chart-bar', run: go(o.histogram) })] : []),
-        row({ label: 'Copy & match', line: c ? `Copied: ${c.from?.name || 'Photo'}` : 'Copy, paste, match photo or recipe', icon: 'copy', run: go(openCopyMatch) }),
-        row({ label: 'Versions', line: 'History, snapshots, variants, reset all', icon: 'clock-counter-clockwise', run: go(() => openVersions('history')) }),
-        row({ label: 'Presets & XMP', line: 'Styles, camera defaults, XMP sidecars', icon: 'sliders-horizontal', run: go(openPresetsXmp) }),
-        row({ label: 'Info', line: 'Histogram, EXIF, edit summary, shortcuts', icon: 'info', run: go(() => openInfo({ openKeys })) }),
+        ...(o.narrow ? [row({ label: 'Compare side by side', line: 'This edit beside the original, a snapshot or a variant', icon: 'columns', run: go(() => deps.viewer()?.toggleCompare?.()) }),
+          row({ label: 'Scopes', line: 'Histogram, waveform, vectorscope', icon: 'chart-bar', run: go(o.histogram) })] : []),
+        row({ label: 'Copy & match', line: c ? `Copied from ${c.from?.name || 'a photo'}` : 'Settings from one photo to another', icon: 'copy', run: go(openCopyMatch) }),
+        row({ label: 'Versions', line: 'History, snapshots, variants, start over', icon: 'clock-counter-clockwise', run: go(() => openVersions('history')) }),
+        row({ label: 'Presets & XMP', line: 'Styles, camera defaults, Lightroom files', icon: 'sliders-horizontal', run: go(openPresetsXmp) }),
+        row({ label: 'Info', line: 'Camera, lens, exposure and what was edited', icon: 'info', run: go(() => openInfo({ openKeys })) }),
         row({ label: 'Settings', icon: 'gear-six', run: go(deps.openSettings) }),
       );
     },

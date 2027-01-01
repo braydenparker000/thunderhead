@@ -35,7 +35,7 @@ async function fill(body, close) {
       if (!(await confirm({ title: 'Free up space?', text: `Clears ${bytes(cache)} of kept views, copies and an unfinished export’s bands. They are made again when needed; photos may open a little slower the first time. Originals, tiles and edits stay.`, ok: 'Free up space', safe: 'Keep' }))) return;
       await store.clearCaches().catch(() => {}); snack(`${bytes(cache)} freed`); fill(body, close);
     } }, cache < 1 ? 'Nothing to free up now' : `Free up ${bytes(cache)}`),
-    h('h3.lib-fsec-title', null, 'DELETED LATELY'),
+    h('h3.lib-fsec-title', null, 'Deleted lately'),
     gone.length ? h('p.lib-list-note', null, `${count(gone.length, 'photo')}, ${bytes(goneBytes)}. Each comes back with its edit for ${store.keepDays()} days after it was deleted, then goes for good.`) : h('p.lib-list-note', null, 'None.'),
     gone.length ? h('div.lib-row-end', null,
       h('button.lib-btn', { onclick: async () => { await store.restore().catch(() => {}); snack(`${count(gone.length, 'photo')} back`); fill(body, close); } }, 'Bring all back'),

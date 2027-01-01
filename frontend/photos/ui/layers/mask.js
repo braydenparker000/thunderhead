@@ -1,8 +1,8 @@
 // @ts-check
-// The chosen layer's Mask section: how the mask is shown on the photo (the engine's red overlay, the mask itself in
-// greys, its edges, or nothing; and whether it stays while a slider moves), then the settings of its kind: the brush's
-// size, hardness and flow and whether it paints or erases; a gradient's feather; a range's picked tone, its width and
-// smoothness; Invert. The on-photo handles are the overlays' (overlays.js). Where the engine combines several items in
+// The chosen mask's two sections. The first is the tool in hand, shown only where there is one: the brush (paint or
+// erase, its size, hardness and flow) or a range's picked tone, its width and smoothness. The other, Mask, is the mask
+// itself: its opacity, a gradient's feather, Invert, its density, and how it shows on the photo (the engine's red overlay,
+// the mask in greys, its edges, or nothing; and whether it stays while a slider moves). The on-photo handles are the overlays' (overlays.js). Where the engine combines several items in
 // one mask (deps.js `caps().combine`), the items are listed with their add / subtract / intersect mode and more can be
 // added, "intersect with a range" among them; until then that part is not offered at all.
 import * as deps from './deps.js';
@@ -29,21 +29,25 @@ export function swatch(m) {
   return `rgb(${lin.map(g8).join(',')})`;
 }
 
-/** The Mask section. @returns {Section} */
-export function maskSection() {
+const TOOLS = ['brush', 'luma', 'color'];
+/** The chosen mask's tool in hand ('tool': the brush, a range's pick) or the mask itself ('mask').
+ * @param {'tool' | 'mask'} part @returns {Section} */
+export function maskSection(part) {
+  const inHand = part === 'tool';
   return {
-    id: 'mask', title: 'Mask',
+    id: inHand ? 'mask-tool' : 'mask', title: 'Mask', bare: inHand,
+    hidden: () => { const m = store.chosenItem(); return !m || (inHand && !TOOLS.includes(m.kind)); },
     render(el) {
       let made = '', sliders = /** @type {Record<string, any>} */ ({}), g = '';
       const draw = async () => {
         const l = store.chosen(), m = store.chosenItem();
-        el.classList.toggle('ly-none', !l);
-        if (!l || !m) { el.replaceChildren(h('p', { class: 'ly-empty' }, 'Choose a layer to see its mask.')); made = ''; return; }
+        if (!l || !m) { el.replaceChildren(); made = ''; return; }
         const opsKey = l.mask.items.map((x) => `${x.id}:${x.kind}:${x.op}`).join(',');
         const key = `${l.id}|${m.id}|${m.kind}|${opsKey}|${!!l.mask.invert}|${!!m.invert}|${view.display}|${view.whileAdjusting}|${view.brush.erase}|${!!view.brush.auto}|${!!m.pick}|${m.strokes?.length || 0}|${(m.amount ?? 100) !== 100}`;
         if (key === made) {
           for (const [k, s] of Object.entries(sliders)) {
             if (k === 'size' || k === 'hardness' || k === 'flow') s?.set?.(/** @type {any} */ (view.brush)[k]);
+            else if (k === 'opacity') s?.set?.(l.opacity);
             else if (k === 'layerFeather') s?.set?.(l.mask.feather ?? 0);
             else if (k === 'layerDensity') s?.set?.(l.mask.density ?? 100);
             else s?.set?.(/** @type {any} */ (m)[k] ?? (k === 'amount' ? 100 : k === 'range' ? 30 : 50));
@@ -52,16 +56,16 @@ export function maskSection() {
         }
         made = key; sliders = {};
         const make = await deps.sliderFn();
-        const slide = (/** @type {string} */ k, /** @type {string} */ label, /** @type {number} */ v, /** @type {number} */ def, /** @type {(v: number, g: string) => void} */ put, min = 0, max = 100, unit = '') => {
-          const s = make({ control: { id: `item.${k}`, label, min, max, step: 1, def, fine: 0.1, unit, format: (/** @type {number} */ x) => `${Math.round(x)}${unit}` }, value: v, start: def,
+        const slide = (/** @type {string} */ k, /** @type {string} */ label, /** @type {number} */ v, /** @type {number} */ def, /** @type {(v: number, g: string) => void} */ put, min = 0, max = 100, unit = '', id = `item.${k}`) => {
+          const s = make({ control: { id, label, min, max, step: 1, def, fine: 0.1, unit, format: (/** @type {number} */ x) => `${Math.round(x)}${unit}` }, value: v, start: def,
             onInput: (/** @type {number} */ x) => { g ||= `item:${k}:${Date.now()}`; put(x, g); }, onCommit: (/** @type {number} */ x) => { put(x, g || `item:${k}:${Date.now()}`); g = ''; } });
           sliders[k] = s; return s.el || s;
         };
         const it = (/** @type {Partial<M.MaskItem>} */ p, /** @type {string} */ what, /** @type {string} */ gg = '', text = '') => store.setItem(l.id, m.id, p, what, gg, text);
-        const parts = /** @type {HTMLElement[]} */ ([displayRow()]);
-        if (deps.caps().combine) parts.push(itemsRow(l, m));
-        if (!((m.kind === 'luma' || m.kind === 'color') && m.pick)) parts.push(h('p', { class: 'ly-hint' }, icon(kindIcon(m.kind), 16), HINT[m.kind] || ''));   // (once picked, the swatch's line says it)
-        if (m.kind === 'brush') {
+        const parts = /** @type {HTMLElement[]} */ ([]);
+        if (!inHand) parts.push(slide('opacity', 'Opacity', l.opacity, 100, (x, gg) => store.opacity(l.id, x, gg), 0, 100, '%', 'layer.opacity'));
+        if (inHand ? !((m.kind === 'luma' || m.kind === 'color') && m.pick) : m.kind === 'linear' || m.kind === 'radial') parts.push(h('p', { class: 'ly-hint' }, icon(kindIcon(m.kind), 16), HINT[m.kind] || ''));   // (once picked, the swatch's line says it)
+        if (inHand && m.kind === 'brush') {
           parts.push(h('div', { class: 'ly-seg', role: 'group', 'aria-label': 'Brush' },
             segKey('Paint', !view.brush.erase, () => setView({ brush: { ...view.brush, erase: false } }), 'paint-brush'),
             segKey('Erase', view.brush.erase, () => setView({ brush: { ...view.brush, erase: true } }), 'eraser')));
@@ -70,16 +74,17 @@ export function maskSection() {
           parts.push(slide('flow', 'Flow', view.brush.flow, 60, (x) => setView({ brush: { ...view.brush, flow: Math.round(x) } }), 1));
           // Auto mask (engine/brush-auto.js): a stroke keeps to the colour and tone where it began (each stroke its own)
           if (deps.caps().autoMask) parts.push(h('label', { class: 'ly-check ly-auto' }, h('input', { type: 'checkbox', checked: !!view.brush.auto, onchange: () => setView({ brush: { ...view.brush, auto: !view.brush.auto } }) }),
-            h('span', {}, 'Auto mask', h('small', {}, ' · keeps to the colour where a stroke begins'))));
+            h('span', {}, 'Auto mask', h('small', {}, ' · keeps to the color where a stroke begins'))));
           if (m.strokes?.length) parts.push(h('button', { type: 'button', class: 'ly-text-key', onclick: () => it({ strokes: [] }, 'strokes cleared') }, icon('trash', 16), 'Clear the painting'));
         }
-        if (m.kind === 'linear' || m.kind === 'radial') parts.push(slide('feather', 'Feather', m.feather ?? 50, 50, (x, gg) => it({ feather: Math.round(x) }, '· Feather', gg, String(Math.round(x)))));
-        if (m.kind === 'luma' || m.kind === 'color') {
+        if (!inHand && (m.kind === 'linear' || m.kind === 'radial')) parts.push(slide('feather', 'Feather', m.feather ?? 50, 50, (x, gg) => it({ feather: Math.round(x) }, '· Feather', gg, String(Math.round(x)))));
+        if (inHand && (m.kind === 'luma' || m.kind === 'color')) {
           const sw = h('span', { class: 'ly-swatch', 'aria-hidden': 'true' });
           parts.push(h('div', { class: 'ly-pick' }, sw, h('span', { class: 'ly-pick-words' }, m.pick ? (m.kind === 'luma' ? 'Brightness picked · tap again to change' : 'Color picked · tap again to change') : 'Nothing picked yet: tap the photo')));
           parts.push(slide('range', 'Range', m.range ?? 30, 30, (x, gg) => it({ range: Math.round(x) }, '· Range', gg, String(Math.round(x)))));
           parts.push(slide('feather', 'Smoothness', m.feather ?? 50, 50, (x, gg) => it({ feather: Math.round(x) }, '· Smoothness', gg, String(Math.round(x)))));
         }
+        if (inHand) { el.replaceChildren(...parts); refreshSwatch(m); return; }
         if (l.mask.items.length > 1 || (m.amount ?? 100) !== 100) parts.push(slide('amount', 'Item amount', m.amount ?? 100, 100, (x, gg) => it({ amount: Math.round(x) }, '· Amount', gg, `${Math.round(x)}%`), 0, 100, '%'));
         if (m.kind !== 'all') parts.push(h('label', { class: 'ly-check' }, h('input', { type: 'checkbox', checked: !!m.invert, onchange: () => it({ invert: !m.invert }, m.invert ? 'not inverted' : 'inverted') }), h('span', {}, l.mask.items.length > 1 ? 'Invert item' : 'Invert')));
         // Whole-layer mask refinement (engine/graph/wgsl/layers.js combined + layerAt)
@@ -89,14 +94,15 @@ export function maskSection() {
             slide('layerDensity', 'Mask density', l.mask.density ?? 100, 100, (x, gg) => store.setMask(l.id, 'density', x, gg), 0, 100, '%'),
             ...(l.mask.items.length > 1 || l.mask.invert ? [h('label', { class: 'ly-check' }, h('input', { type: 'checkbox', checked: !!l.mask.invert, onchange: () => store.setMask(l.id, 'invert', !l.mask.invert) }), h('span', {}, 'Invert whole mask'))] : [])));
         }
+        if (deps.caps().combine) parts.push(itemsRow(l, m));
+        parts.push(displayRow());
         el.replaceChildren(...parts);
-        refreshSwatch(m);
       };
       const refreshSwatch = (/** @type {M.MaskItem} */ m) => { const sw = /** @type {HTMLElement | null} */ (el.querySelector('.ly-swatch')); if (sw) { sw.style.background = swatch(m) || 'transparent'; sw.classList.toggle('empty', !m.pick); } };
       void draw();
       const off = store.listen(() => { if (el.isConnected) void draw(); else off(); });
     },
-    edited: () => { const l = store.chosen(), m = store.chosenItem(); return (m ? Number(!!m.invert) + Number((m.feather ?? 50) !== 50) + Number((m.range ?? 30) !== 30) + Number((m.amount ?? 100) !== 100) : 0) + (l ? Number(!!l.mask.invert) + Number((l.mask.feather ?? 0) !== 0) + Number((l.mask.density ?? 100) !== 100) : 0); },
+    edited: () => { if (inHand) return 0; const l = store.chosen(), m = store.chosenItem(); return (m ? Number(!!m.invert) + Number((m.feather ?? 50) !== 50) + Number((m.range ?? 30) !== 30) + Number((m.amount ?? 100) !== 100) : 0) + (l ? Number(!!l.mask.invert) + Number((l.mask.feather ?? 0) !== 0) + Number((l.mask.density ?? 100) !== 100) : 0); },
     reset() { const l = store.chosen(), m = store.chosenItem(); if (l && m) { store.setItem(l.id, m.id, { invert: false, feather: 50, range: 30, amount: 100 }, 'mask reset'); store.setMask(l.id, 'feather', 0); store.setMask(l.id, 'density', 100); store.setMask(l.id, 'invert', false); } },
     beforeAfter(on) { const l = store.chosen(); if (l) store.beforeAfter(l.id, on); },
   };

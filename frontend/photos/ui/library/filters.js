@@ -45,21 +45,21 @@ export function filterSheet() {
   const to = /** @type {HTMLInputElement} */ (h('input.lib-num.date', { type: 'date', value: dayIn(f.to), 'aria-label': 'To the day', onchange: (/** @type {Event} */ e) => { const v = /** @type {HTMLInputElement} */ (e.target).value; set({ to: v ? new Date(`${v}T23:59:59.999`).getTime() : undefined }); } }));
   const listOf = (/** @type {{ name: string, n: number }[]} */ l) => l.map((x) => ({ v: x.name, name: `${x.name} · ${x.n}` }));
   const body = h('div.lib-filters', null,
-    toggles('FLAG', [{ v: 'pick', name: 'Picks' }, { v: 'none', name: 'Unflagged' }, { v: 'reject', name: 'Rejects' }], () => f.flag || [], (v) => set({ flag: v })),
-    toggles('RATING', [{ v: -1, name: 'No stars' }, ...[1, 2, 3, 4, 5].map((n) => ({ v: n, name: `${'★'.repeat(n)}${n < 5 ? '+' : ''}` }))], () => (f.rating ? [f.rating] : []), (v) => set({ rating: v[0] }), false),
-    toggles('COLOUR LABEL', LABELS.map((l) => ({ v: l, name: l[0].toUpperCase() + l.slice(1), ink: LABEL_INK[l] })), () => f.labels || [], (v) => set({ labels: v })),
-    toggles('EDITED', [{ v: true, name: 'Edited' }, { v: false, name: 'Not edited' }], () => (f.edited == null ? [] : [f.edited]), (v) => set({ edited: v[0] }), false),
-    toggles('EXPORTED', [{ v: true, name: 'Exported' }, { v: false, name: 'Not exported' }], () => (f.exported == null ? [] : [f.exported]), (v) => set({ exported: v[0] }), false),
-    toggles('FILE', [{ v: 'raf', name: 'RAF' }, { v: 'jpeg', name: 'JPEG' }, { v: 'stack', name: 'Merged' }], () => f.kind || [], (v) => set({ kind: v })),
-    facets.cameras.length ? toggles('CAMERA', listOf(facets.cameras), () => f.camera || [], (v) => set({ camera: v })) : null,
-    facets.lenses.length ? toggles('LENS', listOf(facets.lenses), () => f.lens || [], (v) => set({ lens: v })) : null,
-    facets.films.length ? toggles('FILM SIMULATION', listOf(facets.films).sort((a, b) => FILMS.indexOf(a.v) - FILMS.indexOf(b.v)), () => f.film || [], (v) => set({ film: v })) : null,
+    toggles('Flag', [{ v: 'pick', name: 'Picks' }, { v: 'none', name: 'Unflagged' }, { v: 'reject', name: 'Rejects' }], () => f.flag || [], (v) => set({ flag: v })),
+    toggles('Rating', [{ v: -1, name: 'No stars' }, ...[1, 2, 3, 4, 5].map((n) => ({ v: n, name: `${'★'.repeat(n)}${n < 5 ? '+' : ''}` }))], () => (f.rating ? [f.rating] : []), (v) => set({ rating: v[0] }), false),
+    toggles('Color label', LABELS.map((l) => ({ v: l, name: l[0].toUpperCase() + l.slice(1), ink: LABEL_INK[l] })), () => f.labels || [], (v) => set({ labels: v })),
+    toggles('Edited', [{ v: true, name: 'Edited' }, { v: false, name: 'Not edited' }], () => (f.edited == null ? [] : [f.edited]), (v) => set({ edited: v[0] }), false),
+    toggles('Exported', [{ v: true, name: 'Exported' }, { v: false, name: 'Not exported' }], () => (f.exported == null ? [] : [f.exported]), (v) => set({ exported: v[0] }), false),
+    toggles('File', [{ v: 'raf', name: 'RAF' }, { v: 'jpeg', name: 'JPEG' }, { v: 'stack', name: 'Merged' }], () => f.kind || [], (v) => set({ kind: v })),
+    facets.cameras.length ? toggles('Camera', listOf(facets.cameras), () => f.camera || [], (v) => set({ camera: v })) : null,
+    facets.lenses.length ? toggles('Lens', listOf(facets.lenses), () => f.lens || [], (v) => set({ lens: v })) : null,
+    facets.films.length ? toggles('Film simulation', listOf(facets.films).sort((a, b) => FILMS.indexOf(a.v) - FILMS.indexOf(b.v)), () => f.film || [], (v) => set({ film: v })) : null,
     between('ISO', /** @type {[number, number] | null} */ (facets.iso), () => f.iso, (v) => set({ iso: v })),
-    between('FOCAL LENGTH (MM)', /** @type {[number, number] | null} */ (facets.focal), () => f.focal, (v) => set({ focal: v })),
-    h('section.lib-fsec', null, h('h3.lib-fsec-title', null, 'TAKEN'), h('div.lib-range', null, from, h('span', null, 'to'), to)),
-    cols.list().length ? toggles('COLLECTION', cols.list().map((c) => ({ v: c.id, name: c.name })), () => (f.collection ? [f.collection] : []), (v) => set({ collection: v[0] }), false) : null,
-    facets.keywords.length ? toggles('KEYWORD', listOf(facets.keywords), () => f.keyword || [], (v) => set({ keyword: v })) : null,
-    toggles('MORE', [{ v: 'burst', name: 'In a burst' }, { v: 'missing', name: 'Original missing' }], () => [...(f.burst ? ['burst'] : []), ...(f.missing ? ['missing'] : [])], (v) => set({ burst: v.includes('burst') || undefined, missing: v.includes('missing') || undefined })));
+    between('Focal length (mm)', /** @type {[number, number] | null} */ (facets.focal), () => f.focal, (v) => set({ focal: v })),
+    h('section.lib-fsec', null, h('h3.lib-fsec-title', null, 'Taken'), h('div.lib-range', null, from, h('span', null, 'to'), to)),
+    cols.list().length ? toggles('Collection', cols.list().map((c) => ({ v: c.id, name: c.name })), () => (f.collection ? [f.collection] : []), (v) => set({ collection: v[0] }), false) : null,
+    facets.keywords.length ? toggles('Keyword', listOf(facets.keywords), () => f.keyword || [], (v) => set({ keyword: v })) : null,
+    toggles('More', [{ v: 'burst', name: 'In a burst' }, { v: 'missing', name: 'Original missing' }], () => [...(f.burst ? ['burst'] : []), ...(f.missing ? ['missing'] : [])], (v) => set({ burst: v.includes('burst') || undefined, missing: v.includes('missing') || undefined })));
   show.addEventListener('click', () => { s.close(); setFilter(f); });
   body.append(h('button.lib-row', { onclick: () => saveSmart(f, () => s.close()) }, icon('plus', 20), h('span.lib-row-text', null, h('span.lib-row-name', null, 'Save as smart collection'), h('span.lib-row-note', null, 'Photos that match now and later'))));
   const s = sheet({ title: 'Filter', body, foot: h('div.lib-row-end', null, h('button.lib-text-btn', { onclick: () => { s.close(); setFilter(f.collection ? { collection: f.collection } : {}); } }, 'Clear all'), show) });
@@ -78,9 +78,9 @@ export function saveSmart(f, after) {
 export function sortSheet() {
   const s = sheet({ title: 'Sort', body: h('div.lib-list', null,
     ...SORTS.map((o) => h(`button.lib-row${S.sort.by === o.by ? '.on' : ''}`, { 'aria-pressed': String(S.sort.by === o.by), onclick: () => { S.sort = { ...S.sort, by: o.by }; deps.setSetting('sort', S.sort); s.close(); redraw(); } }, h('span.lib-row-name', null, o.name), S.sort.by === o.by ? icon('check', 18) : null)),
-    h('p.lib-list-head', null, 'ORDER'),
+    h('p.lib-list-head', null, 'Order'),
     toggles('', [{ v: 'desc', name: S.sort.by === 'name' ? 'Z to A' : S.sort.by === 'rating' ? 'Most stars first' : 'Newest first' }, { v: 'asc', name: S.sort.by === 'name' ? 'A to Z' : S.sort.by === 'rating' ? 'Fewest first' : 'Oldest first' }], () => [S.sort.dir], (v) => { if (v[0]) { S.sort = { ...S.sort, dir: v[0] }; deps.setSetting('sort', S.sort); redraw(); } }, false),
-    S.sort.by === 'taken' ? h('p.lib-list-head', null, 'GROUP BY') : null,
+    S.sort.by === 'taken' ? h('p.lib-list-head', null, 'Group by') : null,
     S.sort.by === 'taken' ? toggles('', [{ v: 'day', name: 'Day taken' }, { v: 'import', name: 'Import' }], () => [S.by], (v) => { if (v[0]) { S.by = v[0]; deps.setSetting('by', S.by); redraw(); } }, false) : null) });
 }
 
@@ -93,8 +93,8 @@ export function collectionSheet() {
   const name = /** @type {HTMLInputElement} */ (h('input.lib-input', { placeholder: 'New album’s name', 'aria-label': 'New album’s name', maxlength: '60' }));
   const manual = cols.list().filter((c) => c.kind === 'manual'), smart = cols.list().filter((c) => c.kind === 'smart');
   const s = sheet({ title: 'Collections', body: h('div.lib-list', null, row(null),
-    manual.length ? h('p.lib-list-head', null, 'ALBUMS') : null, ...manual.map(row),
-    smart.length ? h('p.lib-list-head', null, 'SMART') : null, ...smart.map(row),
+    manual.length ? h('p.lib-list-head', null, 'Albums') : null, ...manual.map(row),
+    smart.length ? h('p.lib-list-head', null, 'Smart collections') : null, ...smart.map(row),
     h('form.lib-new', { onsubmit: async (/** @type {Event} */ e) => { e.preventDefault(); if (!name.value.trim()) { name.focus(); return; } const c = await cols.create(name.value); pick(c.id); snack('Album made · add photos in Select'); } }, name, h('button.lib-btn', { type: 'submit' }, 'New album')),
     isEmpty({ ...S.filter, collection: undefined }) ? null : h('button.lib-row', { onclick: () => { s.close(); saveSmart(S.filter); } }, icon('plus', 20), h('span.lib-row-name', null, 'Save this filter as a smart collection'))) });
 }
@@ -116,5 +116,5 @@ export function moreSheet() {
     h('button.lib-row', { onclick: go(collectionSheet) }, icon('album', 20), h('span.lib-row-name', null, 'Collections')),
     h('button.lib-row', { onclick: go(() => import('./storage.js').then((m) => m.storageSheet())) }, icon('disk', 20), h('span.lib-row-name', null, 'Storage')),
     h('button.lib-row', { onclick: go(() => void deps.openSettings()) }, icon('gear', 20), h('span.lib-row-name', null, 'Settings')),
-    h('p.lib-list-head', null, 'TILE SIZE'), h('div.lib-slider-row', null, h('span', null, 'Small'), size, h('span', null, 'Big'))) });
+    h('p.lib-list-head', null, 'Tile size'), h('div.lib-slider-row', null, h('span', null, 'Small'), size, h('span', null, 'Big'))) });
 }

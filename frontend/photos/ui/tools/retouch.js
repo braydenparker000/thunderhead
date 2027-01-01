@@ -2,7 +2,7 @@
 // The Retouch tab (EDITOR-ARCHITECTURE.md §4.2 row 8): heal, clone and remove spots (engine/heal.js through today's
 // session, or WP5's document over it). The tool section chooses the kind and the size, feather and opacity the next
 // spot takes (the chosen spot takes them too); Show spots and Visualise spots (the photo's fine detail alone, white on black above a threshold, where specks stand out); the
-// Spots section lists them, each deleted alone, with Undo and Clear all. On the photo: ui/layers/spots.js.
+// Spots section, there once there is one, lists them, each deleted alone, with Undo and Clear all. On the photo: ui/layers/spots.js.
 import * as deps from '../layers/deps.js';
 import * as store from '../layers/store.js';
 import * as spots from '../layers/spots.js';
@@ -20,7 +20,7 @@ function sizeOf(/** @type {number} */ i) {
 }
 /** @type {import('../layers/deps.js').Section} */
 const tool = {
-  id: 'spot', title: 'Spot',
+  id: 'spot', title: 'Spot', bare: true,
   render(el) {
     let made = '', sl = /** @type {Record<string, any>} */ ({}), g = '';
     const draw = async () => {
@@ -44,13 +44,12 @@ const tool = {
       const level = () => { const s = make({ control: { id: 'retouch.level', label: 'Threshold', min: 0, max: 100, step: 1, def: 30, fine: 0.1, unit: '%', format: (/** @type {number} */ x) => `${Math.round(x)}` }, value: R.level ?? 30, start: 30,
         onInput: (/** @type {number} */ x) => setView({ retouch: { ...view.retouch, level: Math.round(x) } }), onCommit: (/** @type {number} */ x) => setView({ retouch: { ...view.retouch, level: Math.round(x) } }) }); return s.el || s; };
       el.replaceChildren(
-        h('div', { class: 'ly-seg', role: 'group', 'aria-label': 'Retouch tool' }, ...TOOLS.map(([t, ic]) => h('button', { type: 'button', class: `ly-seg-key${R.tool === t ? ' on' : ''}`, 'aria-pressed': String(R.tool === t),
+        h('div', { class: 'ly-seg', role: 'group', 'aria-label': 'Heal tool' }, ...TOOLS.map(([t, ic]) => h('button', { type: 'button', class: `ly-seg-key${R.tool === t ? ' on' : ''}`, 'aria-pressed': String(R.tool === t),
           onclick: () => { setView({ retouch: { ...view.retouch, tool: t } }); const j = spots.chosen(); if (j >= 0 && spots.list()[j].tool !== t) spots.patch(j, { tool: t }, `Spot · ${t}`); } }, icon(ic, 16), t))),
         // Remove's region: brushed (a stroke, the size wide) or lassoed (drawn round, any shape)
         ...(R.tool === 'Remove' ? [h('div', { class: 'ly-seg', role: 'group', 'aria-label': 'Remove region' }, ...(/** @type {const} */ ([['Brush', 'paint-brush', false], ['Lasso', 'pencil-simple', true]])).map(([t, ic, on]) => h('button', { type: 'button', class: `ly-seg-key${!!R.lasso === on ? ' on' : ''}`, 'aria-pressed': String(!!R.lasso === on),
           onclick: () => setView({ retouch: { ...view.retouch, lasso: on } }) }, icon(ic, 16), t)))] : []),
-        h('p', { class: 'ly-hint' }, icon('crosshair', 16), R.tool === 'Remove' ? (R.lasso ? 'Draw round what to remove: it is filled from what surrounds it' : 'Paint over what to remove: it is filled from what surrounds it')
-          : 'Tap a spot to retouch it · drag across a scratch to paint one · drag a circle to move it'),
+        h('p', { class: 'ly-hint' }, R.tool === 'Remove' ? (R.lasso ? 'Draw round what to remove' : 'Paint over what to remove') : 'Tap a spot, or drag along a scratch'),
         slide('size', 'Size', 8, 300, 'px', 40), slide('feather', 'Feather'), slide('opacity', 'Opacity', 0, 100, '%', 100),
         h('div', { class: 'ly-checks' },
           h('label', { class: 'ly-check' }, h('input', { type: 'checkbox', checked: R.rings, onchange: () => setView({ retouch: { ...view.retouch, rings: !view.retouch.rings } }) }), h('span', {}, 'Show spots')),
@@ -66,7 +65,7 @@ const tool = {
 };
 /** @type {import('../layers/deps.js').Section} */
 const list = {
-  id: 'spots', title: 'Spots',
+  id: 'spots', title: 'Spots', hidden: () => !spots.list().length,
   render(el) {
     let lastKey = '';
     const draw = () => {
@@ -94,5 +93,5 @@ const list = {
   beforeAfter: (on) => deps.engine.previewSpots(on ? [] : null),
 };
 
-export const TOOL = { title: 'Retouch', icon: 'bandaids', sections: [tool, list], mount() { void deps.docReady(); spots.mount(); }, unmount() { spots.unmount(); } };
+export const TOOL = { title: 'Heal', icon: 'bandaids', sections: [tool, list], mount() { void deps.docReady(); spots.mount(); }, unmount() { spots.unmount(); } };
 void deps.registerTool('retouch', TOOL);

@@ -46,7 +46,8 @@ export class Grid {
   later() { if (!this.queued) this.queued = requestAnimationFrame(() => { this.queued = 0; this.draw(); }); }
 
   /** A new view (filter, sort, stacks changed): laid out again, the tiles that stay keep their element. @param {View} view */
-  setView(view) { this.view = view; this.at = new Map(view.rows.map((r, i) => [r.id, i])); this.layout(); this.draw(true); }
+  setView(view) { this.view = view; this.mixed = view.rows.some((r) => r.kind === 'jpeg') && view.rows.some((r) => r.kind !== 'jpeg');   // (a JPEG is marked only among RAWs: alone, it says nothing)
+    this.at = new Map(view.rows.map((r, i) => [r.id, i])); this.layout(); this.draw(true); }
   /** @param {number} cols */
   setCols(cols) { if (cols === this.cols) return; const a = this.anchor(); this.cols = cols; this.layout(); if (!(a && this.scrollTo(a.id, a.offset, true))) this.draw(true); }   // (drawn once: a second draw read the scroll place over the tiles just laid, a layout of them all)
   /** The size changed (a turn of the phone, the screen shown again): laid out again, the same photo at the top. A screen
@@ -120,13 +121,13 @@ export class Grid {
   paintTile(el, r) {
     const c = /** @type {HTMLCanvasElement} */ (el.firstChild), px = this.px || 128, ver = thumbs.verOf(r.p);
     const stOpen = !!(r.stack && r.count > 1 && this.hooks.stackOpen?.(r.stack));
-    const sig = [r.rating, r.flag, r.label, r.edited, r.exported, r.kind, r.count, stOpen ? 1 : 0, r.missing, r.name].join('|');
+    const sig = [r.rating, r.flag, r.label, r.edited, r.exported, r.kind, r.count, stOpen ? 1 : 0, r.missing, r.name, this.mixed ? 1 : 0].join('|');
     if (/** @type {any} */ (el)._sig !== sig) {
       /** @type {any} */ (el)._sig = sig;
       const [, stars, flag, kind, cnt, dots, , miss] = /** @type {HTMLElement[]} */ ([...el.children]);
       stars.textContent = r.rating ? '★'.repeat(r.rating) : '';
-      flag.textContent = r.flag === 'pick' ? '⚑' : r.flag === 'reject' ? '✕' : ''; flag.className = `lib-b-flag ${r.flag}`;
-      kind.textContent = r.kind === 'jpeg' ? 'JPG' : r.kind === 'stack' ? 'STACKED' : '';
+      flag.replaceChildren(...(r.flag === 'pick' ? [icon('flag', 16)] : r.flag === 'reject' ? [icon('x', 16)] : [])); flag.className = `lib-b-flag ${r.flag}`;
+      kind.textContent = r.kind === 'jpeg' && this.mixed ? 'JPG' : r.kind === 'stack' ? 'Merged' : '';
       cnt.textContent = r.count > 1 ? String(r.count) : '';
       cnt.dataset.stack = r.count > 1 ? r.stack : '';
       cnt.classList.toggle('open', stOpen);
@@ -157,7 +158,7 @@ export class Grid {
     if (/** @type {any} */ (el)._sig === sig) return;   // (drawn each frame while scrolling: written only when it changed)
     /** @type {any} */ (el)._sig = sig;
     const [t, n, b] = /** @type {HTMLElement[]} */ ([...el.children]);
-    t.textContent = S.title; n.textContent = S.count.toLocaleString('en-US'); b.dataset.key = S.key; b.setAttribute('aria-label', `Select all of ${S.title.toLowerCase()}`);
+    t.textContent = S.title; n.textContent = S.count.toLocaleString('en-US'); b.dataset.key = S.key; b.setAttribute('aria-label', `Select all of ${S.title}`);
     el.style.transform = `translateY(${this.secY[s]}px)`;
   }
   /** The pinned header: the section at the top, pushed up by the next one. @param {number} top */

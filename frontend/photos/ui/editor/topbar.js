@@ -1,6 +1,6 @@
 // @ts-check
 // The editor's top bar (docs/design/EDITOR-ARCHITECTURE.md §4.1, §4.4): back · the photo's name and shot line · undo ·
-// redo · before/after · histogram · ⋯ · Export (the primary, blue). Undo and redo say what they took back or put on
+// redo · before/after · histogram · ⋯ · Export (the primary, red). Undo and redo say what they took back or put on
 // (the line over the photo); a long press on either opens the History list. Before/after: a tap shows the photo as it
 // was opened until tapped again, holding shows it while held. Under 400 px wide the histogram key moves into ⋯.
 // Slots (`slots.start`, `slots.end`) take other packages' keys (WP10's compare, WP8's done), before ⋯.

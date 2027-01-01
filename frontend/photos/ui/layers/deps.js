@@ -161,7 +161,7 @@ export const controls = once(async () => {
 });
 
 // ---- WP7: the sheet and the slider ----
-/** @typedef {{ id: string, title: string, render: (el: HTMLElement) => void, edited: () => number, reset: () => void, beforeAfter: (on: boolean) => void, hidden?: () => boolean, open?: boolean }} Section */
+/** @typedef {{ id: string, title: string, render: (el: HTMLElement) => void, edited: () => number, reset: () => void, beforeAfter: (on: boolean) => void, hidden?: () => boolean, open?: boolean, bare?: boolean }} Section */
 /** @typedef {{ title: string, icon?: string, sections: Section[], mount?: (el: HTMLElement) => void, unmount?: () => void }} Tool */
 const tools = /** @type {Map<string, Tool>} */ (new Map());
 const sheet = once(async () => { const m = await maybe(at('ui/editor/sheet.js')); return m && typeof m.registerTool === 'function' ? m : null; });
@@ -172,6 +172,8 @@ export async function registerTool(tabId, def) {
   const s = await sheet();
   if (s) s.registerTool(tabId, def);
 }
+/** Tells the sheet that what a tab's sections show changed (another mask chosen). */
+export const refreshSheet = () => void sheet().then((s) => s?.toolEvents?.dispatchEvent(new Event('refresh')));
 /** A tool registered here. @param {string} tabId */
 export const tool = (tabId) => tools.get(tabId) || null;
 /** The slider factory: shared ui/controls/slider.js. */

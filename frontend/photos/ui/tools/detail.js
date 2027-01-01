@@ -88,7 +88,7 @@ registerTool('effects', {
 });
 
 registerTool('optics', {
-  title: 'Optics', icon: 'aperture',
+  title: 'Lens', icon: 'aperture',
   sections: [
     controlSection({ id: 'lens', title: 'Lens corrections', tab: 'optics', paths: LENS, also: ['optics.profile', 'optics.ca'], open: true,
       before: (el) => { switchRow(el, 'optics.profile', 'Lens profile', 'From the RAF'); switchRow(el, 'optics.ca', 'Chromatic aberration', 'Automatic'); } }),

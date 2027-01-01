@@ -1,0 +1,48 @@
+// @ts-check
+// The marks a photo is judged by, as keys for a thumb (the cull view, and the Library's own survey): five stars in a row,
+// the one tapped and those before it lit, tapped again taken off; under them Reject on the left and Pick on the right,
+// each as wide as it can be, tapped again taken off. Nothing here knows which photo it is: `get` reads its marks, `set`
+// puts one on.
+import { h, icon } from './dom.js';
+
+/** @typedef {import('../../app/store.js').Photo} Photo */
+/** @param {{ get: () => Photo | undefined, set: (patch: Partial<Photo>) => void }} o */
+export function markKeys(o) {
+  const star = (/** @type {number} */ n) =>
+    h(
+      'button.lib-mark-star',
+      {
+        'aria-label': `${n} star${n > 1 ? 's' : ''}`,
+        onclick: () => o.set({ rating: (o.get()?.rating || 0) === n ? 0 : n }),
+      },
+      icon('star', 30),
+    );
+  const flag = (/** @type {'pick' | 'reject'} */ f, /** @type {string} */ word) =>
+    h(
+      `button.lib-mark-flag.${f}`,
+      { onclick: () => o.set({ flag: o.get()?.flag === f ? 'none' : f }) },
+      icon(f === 'pick' ? 'flag' : 'x', 22),
+      h('span', null, word),
+    );
+  const stars = [1, 2, 3, 4, 5].map(star);
+  const flags = /** @type {const} */ ([
+    ['reject', flag('reject', 'Reject')],
+    ['pick', flag('pick', 'Pick')],
+  ]);
+  const el = h(
+    'div.lib-marks',
+    null,
+    h('div.lib-mark-stars', { role: 'group', 'aria-label': 'Rating' }, ...stars),
+    h('div.lib-mark-flags', { role: 'group', 'aria-label': 'Flag' }, ...flags.map(([, b]) => b)),
+  );
+  const paint = () => {
+    const p = o.get(),
+      r = p?.rating || 0;
+    stars.forEach((b, k) => {
+      b.classList.toggle('on', k < r);
+      b.setAttribute('aria-pressed', String(k + 1 === r));
+    });
+    for (const [f, b] of flags) b.setAttribute('aria-pressed', String(p?.flag === f));
+  };
+  return { el, paint }; // (the caller paints once its photo is known)
+}

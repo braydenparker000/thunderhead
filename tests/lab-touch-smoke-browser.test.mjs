@@ -83,7 +83,7 @@ test('390×844 real-touch smoke: slider drag, hold-for-Before, pinch+pan+Crop+Ba
   await page.waitForSelector('#t2-tab-looks[aria-selected="true"]');
   await page.click('#t2-tab-looks');
   await page.waitForSelector('.t2-pane[data-tab="looks"]:not([hidden])');
-  await page.click('#t2-tab-light');
+  await page.click('#t2-mode-edit');   // (Light is one of Edit's own: back where Edit was left)
   await page.waitForSelector('#t2-tab-light[aria-selected="true"]');
   await page.click('#t2-tab-light');
   await page.waitForSelector('.t2-pane[data-tab="light"]:not([hidden])');
@@ -98,7 +98,7 @@ test('390×844 real-touch smoke: slider drag, hold-for-Before, pinch+pan+Crop+Ba
 
   // 5. Paint a brush mask stroke with real touch and confirm layer exists
   await page.click('#t2-tab-layers');
-  await page.waitForSelector('.ly-add');
+  await page.waitForSelector('.ly-tile');
   await addLayer(page, 'Brush');
   const pr = await photoRect(page);
   await swipe(cdp, Array.from({ length: 8 }, (_, i) => [pr.left + pr.width * (0.3 + i * 0.05), pr.top + pr.height * 0.5]), 20);

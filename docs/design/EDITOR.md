@@ -7,6 +7,13 @@ same size. Sections marked **[open]** still need the owner's call.
 
 Reference size is 412 × 915 css px (the Galaxy A35 in Chrome). Every layout must also hold at 390 × 844.
 
+**Since 2027-01-01** (the owner: the app "should feel professionally designed and developed") the look is plainer than
+this page first drew it: a flat dark plate (`#131517`, no picture, bevel or engraving), sentence case instead of spaced
+capitals, nothing to read under 12 px, every ink at 4.5:1 or more, red for the tool in hand, the value fill, the changed
+dot and the one primary key, and light keys with dark words for what is chosen. `ui/tokens.css` holds the values that
+ship; the layout that ships is EDITOR-ARCHITECTURE.md §4. What is below about metal, markings and the boards' plates is
+the history those came from.
+
 ## The idea
 
 The bottom of every screen is **the camera's top plate**: matte black, bead-blasted aluminium. A real
@@ -29,18 +36,19 @@ These become `--ed-*` tokens in `frontend/ui/tokens.css` (the feel test bans raw
 
 | Token | Value | Use |
 |---|---|---|
-| plate | `#232525` + `editor/assets/plate.webp` | the deck behind all plate content |
+| plate | `#131517`, flat (until 2027: `#232525` + `editor/assets/plate.webp`) | the deck behind all plate content |
 | window | gradient `#050606` → `#0b0c0d`, inset shadow `0 2px 5px #000f`, 1 px light lip below | the value window |
 | ink-on | `#f2efe8` | active markings, numbers |
-| ink-off | `#9a9ea4` **(boards: `#7d8187`, too low: 3.9:1)** | inactive markings, 5.7:1 on the plate |
-| ink-value | `#8a8e93` **(boards: `#6a6e73`)** | values under markings, 4.7:1 |
+| ink-off | `#a3a8ae` **(boards: `#7d8187`, too low: 3.9:1)** | what is not chosen, 7.6:1 on the plate |
+| ink-value | `#93989e` **(boards: `#6a6e73`)** | counts and values beside a name, 6.3:1 |
 | red | `#e8202a` | fills, bars, rings, dots, primary key |
-| red-text | `#ff5a5f` **(boards use `#e8202a`, 3.4:1)** | red text on the plate, 5.1:1 |
-| red-glow | `rgba(232,32,42,0.55)` 8 px | the value fill |
+| red-text | `#ff6468` **(boards use `#e8202a`, 3.4:1)** | red text on the plate, 6.3:1 |
+| primary | `#e0202a` | the one thing to do on a screen: Export, Import, Edit, Done |
+| red-glow | none since 2027 (`rgba(232,32,42,0.55)` 8 px before) | the value fill |
 | overlay | `rgba(232,32,42,0.5)` | mask overlays |
 | glass | `linear-gradient(180deg, rgba(255,255,255,0.17), rgba(255,255,255,0.06))`, `blur(18px) saturate(1.8)`, 1 px `rgba(255,255,255,0.22)` rim, top highlight | dock, sheets, overlays |
-| key | gradient `#2c2e2f` → `#1b1c1d`, top highlight, 1 px `#0b0c0c` ring, radius 12 | machined keys |
-| engrave | `text-shadow: 0 -1px 0 #000d, 0 1px 0 #ffffff0f` | every marking |
+| key | `#232629`, flat, radius 12 or a pill; on or pressed `#34383c` | keys |
+| engrave | none since 2027 | |
 
 **Type (decided 2026-12-02).** The boards use Inter. The built editor is set in Satoshi, Photos' own face, beside the shell's
 Switzer (`ui/tokens.css`, fetched at build by `scripts/fonts.mjs`); the type sizes below are the boards' and were set in Switzer first. Markings 500 at 10 px with 0.14–0.16 em tracking, values 9 px, the window
@@ -159,7 +167,7 @@ oddities were mapped. *Engine:* our own film simulations, fitted per simulation 
 pairs; parsers for each format; a LUT stage; Adobe-profile references mapped to our simulations; looks
 applied at an amount above 100 %.
 
-**Library** (`LibraryPlate`). Grid grouped by shoot with sticky headers. Tiles show simulation, stars, ⚑,
+**Library** (`LibraryPlate`; what ships since 2027 is EDITOR-ARCHITECTURE.md §4.6). Grid grouped by shoot with sticky headers. Tiles show simulation, stars, ⚑,
 an edited dot, and rejects dimmed. A short plate holds the filters ALL · PICKS · RATED · EDITED · REJECTS
 with counts, plus CULL, sort and size. Culling: a big photo, a neighbour strip, the dial scrubbing the
 roll, and the window marking picks and rejects along the roll; ratings, PICK · UNFLAG · REJECT, SKIP
@@ -208,7 +216,7 @@ the engine. Imports, detection and saving are simulated. Looks needs search and 
 | File | What | Board blob id |
 |---|---|---|
 | `editor/assets/dial-strip.webp` | the dial in its slot, 12 frames | `a0c3786c44b0ef98460647f4fc2dbe4c` |
-| `editor/assets/plate.webp` | the plain plate | `bc712267550fdecbb140e0d1d15fef3f` |
+| `editor/assets/plate.webp` | the plain plate (out of the app since 2027-01-01) | `bc712267550fdecbb140e0d1d15fef3f` |
 | (not kept) | the sample photo | `ebb81bda9f92b6c6da9428edc5304d7b` |
 
 The boards load images by the canvas's `/_blob/<id>` paths and Inter from Google Fonts (the built editor uses neither; its font is Satoshi). They are

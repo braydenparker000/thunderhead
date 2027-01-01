@@ -21,7 +21,7 @@ before(async () => {
 after(async () => { await browser?.close(); server?.close(); });
 
 const tiles = (page) => page.evaluate(() => [...document.querySelectorAll('.lib-tile')].filter((t) => t.dataset.id).map((t) => t.dataset.id));
-const chip = (page, re) => page.locator('.lib-chips .lib-chip').filter({ hasText: re });
+const sortKey = (page, by) => page.getByRole('button', { name: `Sort: ${by}`, exact: true });
 const firstTile = (page) => page.evaluate(() => { const top = document.querySelector('.lib-scroll').getBoundingClientRect().top; return [...document.querySelectorAll('.lib-tile')].filter((t) => t.dataset.id).map((t) => [t.dataset.id, t.getBoundingClientRect()]).filter(([, r]) => r.bottom > top + 44).sort((a, b) => a[1].top - b[1].top || a[1].left - b[1].left)[0]?.[0]; });
 
 test('5,000 photos: a bounded page, a scroll without long tasks, the last photo reached by the scrubber', opts, async () => {
@@ -60,40 +60,42 @@ test('sorts both ways, tile size remembered, Find and the chips', opts, async ()
   await seed(page, 240);
   assert.equal(await firstTile(page), 'p0', 'newest first');
   // capture time, oldest first
-  await chip(page, /^Capture time/).click();
+  await sortKey(page, 'Capture time').click();
   await page.getByRole('button', { name: 'Oldest first' }).click();
   await page.keyboard.press('Escape');
   assert.equal(await firstTile(page), 'p239');
   // by name, A to Z / Z to A
-  await chip(page, /^Capture time/).click();
+  await sortKey(page, 'Capture time').click();
   await page.getByRole('button', { name: 'File name' }).click();
   assert.equal(await firstTile(page), 'p0', 'DSCF1000 first, A to Z');
-  await chip(page, /^Name/).click();
+  await sortKey(page, 'Name').click();
   await page.getByRole('button', { name: 'Z to A' }).click();
   await page.keyboard.press('Escape');
   assert.equal(await firstTile(page), 'p239');
   // rating: most stars first, sections by stars
-  await chip(page, /^Name/).click();
+  await sortKey(page, 'Name').click();
   await page.getByRole('button', { name: 'Rating', exact: true }).click();
-  await chip(page, /^Rating/).click();
+  await sortKey(page, 'Rating').click();
   await page.getByRole('button', { name: 'Most stars first' }).click();
   await page.keyboard.press('Escape');
   const top = await firstTile(page);
   assert.equal(Number(top.slice(1)) % 6, 5, 'a five-star photo first');
   assert.match(await page.textContent('.lib-head'), /★★★★★/);
   // import time
-  await chip(page, /^Rating/).click();
+  await sortKey(page, 'Rating').click();
   await page.getByRole('button', { name: 'Import time' }).click();
-  assert.match(await page.textContent('.lib-head'), /^IMPORTED/);
-  await chip(page, /^Import time/).click();
+  assert.match(await page.textContent('.lib-head'), /^Imported/);
+  await sortKey(page, 'Import time').click();
   await page.getByRole('button', { name: 'Capture time', exact: true }).click();
-  await chip(page, /^Capture time/).click();
+  await sortKey(page, 'Capture time').click();
   await page.getByRole('button', { name: 'Newest first' }).click();
   await page.keyboard.press('Escape');
-  // tile size: the SIZE key, remembered over a reload
+  // tile size: the slider in the menu, remembered over a reload
   const width = () => page.evaluate(() => document.querySelector('.lib-tile').getBoundingClientRect().width);
   const w0 = await width();
-  await page.getByRole('button', { name: 'Tile size' }).click();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('slider', { name: 'Tile size' }).press('ArrowLeft');
+  await page.keyboard.press('Escape');
   const w1 = await width();
   assert.ok(w1 < w0 * 0.8, `denser: ${w0} → ${w1}`);
   await reload(page);
@@ -108,10 +110,15 @@ test('sorts both ways, tile size remembered, Find and the chips', opts, async ()
   assert.match(found, /^16 of 240 photos$/, found);   // i % 3 === 2 and i % 5 === 2: i ≡ 2 (mod 15), 16 of 240
   for (const id of await tiles(page)) { const i = Number(id.slice(1)); assert.ok(i % 15 === 2, id); }
   await page.getByRole('searchbox', { name: 'Find photos' }).fill('');
-  // the quick row and a chip's ×
-  await page.getByRole('button', { name: /^REJECTS/ }).click();
+  // the quick row, and another part of the filter with its ×
+  await page.getByRole('button', { name: /^Rejects/ }).click();
   for (const id of await tiles(page)) assert.equal(Number(id.slice(1)) % 9, 4, id);
-  await page.getByRole('button', { name: 'Rejects: remove' }).click();
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByRole('button', { name: 'green' }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^Green.*: remove$/ }).click();
+  for (const id of await tiles(page)) assert.equal(Number(id.slice(1)) % 9, 4, id);
+  await page.getByRole('button', { name: /^All/ }).click();
   assert.match(await page.textContent('.lib-sub'), /^240 photos$/);
   assert.deepEqual(errors, []);
   await context.close();
@@ -164,7 +171,7 @@ test('coming back: a reload keeps the place and the selection; Back from the edi
   await reload(page);
   await page.waitForFunction((id) => document.querySelector(`.lib-tile[data-id="${id}"]`), was);
   assert.equal(await firstTile(page), was, 'the same photo at the top');
-  assert.match(await page.textContent('.lib-sub'), /^3 photos selected$/);
+  assert.match(await page.textContent('.lib-batch-n'), /^3 photos selected$/);
   assert.equal(await page.evaluate(async () => (await import('/photos/ui/library/index.js')).selection().join()), 'p0,p1,p4');
   await page.getByRole('button', { name: 'Done selecting' }).click();
   // the drawn photo at the bottom: open it, then Back

@@ -1,13 +1,17 @@
 // @ts-check
-// Culling (EDITOR-ARCHITECTURE.md §4.6 "Loupe"): the photos the grid shows, one at a time and big, stepped by a swipe or
-// the arrow keys, rated 0–5, flagged P / X / U, labelled 6–9, with auto-advance after a mark (remembered). Big is the
-// edit's kept view where there is one (kept-view.js), else the camera's JPEG; the next ones are read ahead. 100 % is
-// the viewer's (WP10, deps.js `viewerAt100`) when it is there; until then a double-tap or Z shows the camera's JPEG at
-// its own pixels, panned by the finger. Leaving puts the grid at the photo last seen.
+// Culling (EDITOR-ARCHITECTURE.md §4.6 "Loupe"): the photos the grid shows, one at a time and big, stepped by a swipe, the
+// filmstrip or the arrow keys; five stars, Reject and Pick under the thumb (marks.js), going on to the next by itself after
+// a mark (remembered). The ⋯ menu holds what is used less: the colour labels, going on by itself, 100 %, Info. Keys:
+// 0–5 rate, P / X / U flag, 6–9 label, Z 100 %, I info. Big is the edit's kept view where there is one (kept-view.js),
+// else the camera's JPEG; the next ones are read ahead. 100 % is the viewer's (WP10, deps.js `viewerAt100`) when it is
+// there; until then a double-tap or Z shows the camera's JPEG at its own pixels, panned by the finger. Leaving puts the
+// grid at the photo last seen.
 import * as store from '../../app/store.js';
 import * as deps from './deps.js';
-import { h, icon, layer, sheetOpen } from './dom.js';
+import { h, icon, layer, sheet, sheetOpen } from './dom.js';
 import { LABELS, LABEL_INK, shutter } from './model.js';
+import { markKeys } from './marks.js';
+import { filmstrip } from './filmstrip.js';
 import { ui } from './screen.js';
 
 const LABEL_KEYS = /** @type {Record<string, import('./model.js').Label>} */ ({ 6: 'red', 7: 'yellow', 8: 'green', 9: 'blue' });
@@ -19,14 +23,13 @@ export function cull(at) {
   const urls = /** @type {Map<string, string>} */ (new Map());   // the kept views read as object URLs: revoked as they leave the neighbourhood
   const img = /** @type {HTMLImageElement} */ (h('img.lib-cull-img', { alt: '', draggable: 'false', decoding: 'async' }));
   const stage = /** @type {HTMLElement} */ (h('div.lib-cull-stage', null, img)), name = h('h2.lib-cull-name'), pos = h('span.lib-cull-pos'), shot = h('p.lib-cull-shot');
-  const stars = h('div.lib-cull-stars', { role: 'radiogroup', 'aria-label': 'Rating' }), flags = h('div.lib-cull-flags', { role: 'group', 'aria-label': 'Flag' }), labels = h('div.lib-cull-labels', { role: 'group', 'aria-label': 'Colour label' });
-  const adv = h('button.key.lib-key', { 'aria-pressed': String(advance), onclick: () => { advance = !advance; deps.setSetting('cullAdvance', advance); adv.setAttribute('aria-pressed', String(advance)); } }, h('i.lib-led'), h('span', null, 'AUTO-ADVANCE'));
+  const keysEl = markKeys({ get: () => rec(), set: (patch) => set(patch) });
+  const strip = filmstrip({ ids, photo: (id) => store.photos().find((p) => p.id === id), go: (k) => { if (k !== i) { i = k; show(); } } });
   const el = h('div.lib-cull', { role: 'dialog', 'aria-label': 'Cull', tabindex: '-1' },
     h('header.lib-cull-top', null, h('button.lib-icon-btn', { 'aria-label': 'Back to the grid', onclick: () => close() }, icon('back')), h('div.lib-heading', null, name, shot), pos,
-      h('button.lib-icon-btn', { 'aria-label': '100 %', onclick: () => zoom() }, icon('zoom')), h('button.lib-icon-btn', { 'aria-label': 'Info', onclick: () => import('./info.js').then((m) => m.infoSheet(ids[i])) }, icon('info'))),
-    stage,
-    h('footer.lib-plate.lib-cull-plate', null, stars, flags, labels, h('div.lib-keys', null, h('button.key.lib-key', { onclick: () => close() }, h('span', null, '‹ GRID')), adv,
-      h('button.lib-key.primary', { onclick: () => { const id = ids[i]; close(); const t = ui.grid?.tile(id); deps.openPhoto(id, t); } }, h('span', null, 'EDIT ›')))));
+      h('button.lib-icon-btn', { 'aria-label': 'More', onclick: () => more() }, icon('more')),
+      h('button.lib-pill', { onclick: () => { const id = ids[i]; close(); const t = ui.grid?.tile(id); deps.openPhoto(id, t); } }, 'Edit')),
+    stage, strip.el, h('footer.lib-cull-plate', null, keysEl.el));
   (layer.el || document.body).append(el);
   el.focus({ preventScroll: true });
   let closed = false, dropRoute = /** @type {null | (() => void)} */ (null);
@@ -48,24 +51,33 @@ export function cull(at) {
     unzoom();
     name.textContent = p.name; pos.textContent = `${(i + 1).toLocaleString('en-US')} / ${ids.length.toLocaleString('en-US')}`;
     const s = p.shot; shot.textContent = [s?.mm ? `${Math.round(s.mm)} mm` : '', s?.f ? `f/${+s.f.toFixed(1)}` : '', shutter(s?.time || 0), s?.iso ? `ISO ${s.iso}` : '', p.meta?.film || ''].filter(Boolean).join(' · ');
-    marks();
+    marks(); strip.to(i);
     const u = await big(id);
     if (ids[i] === id && u) img.src = u;
     img.classList.toggle('reject', p.flag === 'reject');
     for (const d of [1, -1, 2]) { const n = ids[i + d]; if (n) big(n).then((x) => { if (x) { const pre = new Image(); pre.decoding = 'async'; pre.src = x; } }); }   // the next ones read ahead
     tidy();
   };
-  const marks = () => {
-    const p = rec(); if (!p) return;
-    stars.replaceChildren(...[0, 1, 2, 3, 4, 5].map((n) => h(`button.eng.lib-cull-star${(p.rating || 0) === n ? '.on' : ''}`, { role: 'radio', 'aria-checked': String((p.rating || 0) === n), 'aria-label': n ? `${n} star${n > 1 ? 's' : ''}` : 'No stars', onclick: () => set({ rating: n }) }, n ? '★'.repeat(n) : '✕')));
-    flags.replaceChildren(...(/** @type {const} */ ([['pick', 'PICK ⚑'], ['none', 'UNFLAG'], ['reject', 'REJECT ✕']])).map(([f, t]) => h(`button.eng.lib-cull-flag${p.flag === f ? '.on' : ''}.${f}`, { 'aria-pressed': String(p.flag === f), onclick: () => set({ flag: f }) }, h('i.lib-q-dot'), t)));
-    labels.replaceChildren(...[...LABELS, 'none'].map((l) => h(`button.lib-cull-label${(p.label || 'none') === l ? '.on' : ''}`, { 'aria-label': l === 'none' ? 'No label' : `${l} label`, 'aria-pressed': String((p.label || 'none') === l), onclick: () => set({ label: /** @type {any} */ (l) }) }, h('i', { style: { background: l === 'none' ? 'transparent' : LABEL_INK[/** @type {import('./model.js').Label} */ (l)] } }))));
+  const marks = () => { keysEl.paint(); strip.mark(i); };
+  /** What is used less while culling: the colour labels, going on after a mark, 100 %, Info. */
+  const more = () => {
+    const now = () => rec()?.label || 'none';
+    const labels = h('div.lib-swatches', { role: 'group', 'aria-label': 'Color label' });
+    const paint = () => labels.replaceChildren(...[...LABELS, 'none'].map((l) => h('button.lib-swatch', { 'aria-label': l === 'none' ? 'No label' : `${l} label`, 'aria-pressed': String(now() === l),
+      onclick: () => { store.update(ids[i], { label: /** @type {any} */ (l) }).catch(() => {}); marks(); paint(); } }, l === 'none' ? icon('x', 18) : h('i', { style: { background: LABEL_INK[/** @type {import('./model.js').Label} */ (l)] } }))));
+    paint();
+    const go = (/** @type {() => void} */ f) => () => { s.close(); f(); };
+    const adv = h('button.lib-row', { role: 'switch', 'aria-checked': String(advance), onclick: () => { advance = !advance; deps.setSetting('cullAdvance', advance); adv.setAttribute('aria-checked', String(advance)); } },
+      icon('right', 20), h('span.lib-row-text', null, h('span.lib-row-name', null, 'Go on by itself'), h('span.lib-row-note', null, 'The next photo after each star or flag')), h('i.lib-switch'));
+    const s = sheet({ title: rec()?.name || 'Photo', body: h('div.lib-list', null, h('p.lib-list-head', null, 'Color label'), labels, adv,
+      h('button.lib-row', { onclick: go(() => void zoom()) }, icon('zoom', 20), h('span.lib-row-text', null, h('span.lib-row-name', null, 'Every pixel'), h('span.lib-row-note', null, 'Or tap the photo twice'))),
+      h('button.lib-row', { onclick: go(() => void import('./info.js').then((m) => m.infoSheet(ids[i]))) }, icon('info', 20), h('span.lib-row-name', null, 'Info'))) });
   };
   /** A mark on the photo on screen (and the next one, with auto-advance). @param {Partial<store.Photo>} patch */
   const set = (patch) => {
     const id = ids[i];
     store.update(id, patch).catch(() => {});   // (the grid hears it: one tile)
-    marks(); img.classList.toggle('reject', rec()?.flag === 'reject');
+    navigator.vibrate?.(8); marks(); img.classList.toggle('reject', rec()?.flag === 'reject');
     if (advance && i < ids.length - 1) setTimeout(() => { if (ids[i] === id) step(1); }, 160);
   };
   /** @param {number} d */
@@ -80,7 +92,7 @@ export function cull(at) {
   const close = () => {
     if (closed) return; closed = true;
     const d = dropRoute; dropRoute = null; try { d?.(); } catch { /* router already popped */ }
-    removeEventListener('keydown', keys, true); el.remove(); for (const u of urls.values()) URL.revokeObjectURL(u); urls.clear(); unzoom();
+    removeEventListener('keydown', keys, true); strip.stop(); el.remove(); for (const u of urls.values()) URL.revokeObjectURL(u); urls.clear(); unzoom();
     ui.grid?.scrollTo(ids[i]);
   };
   /** @param {KeyboardEvent} e */

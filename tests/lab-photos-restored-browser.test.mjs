@@ -207,6 +207,7 @@ test('the fitted photo has no seam: a regular chequer stays regular across the v
   evenSquares(await edgesAcross(page), 'Light');
   await shown(page, '#t2-tab-crop').tap();
   await sheetAt(page, 'half');
+  await shown(page, '.t2-pane[data-tab="crop"] .t2-sec-toggle:has-text("Frame options")').tap();   // (the guides' choice is kept there, closed)
   await shown(page, '.t2-sheet-body button:text-is("None")').tap();   // (the thirds guides are lines of their own)
   await until(page, async (S) => { const s = await import(S); return s.ready && !s.busy(); }, SESSION);
   evenSquares(await edgesAcross(page), 'Crop');

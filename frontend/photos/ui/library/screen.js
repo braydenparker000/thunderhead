@@ -1,6 +1,8 @@
 // @ts-check
-// The Library screen (EDITOR-ARCHITECTURE.md §3, §4.6): a top bar with the way home, the title and search, the filter
-// chips, the virtualised grid, and the plate at the bottom (quick filters and keys; in select mode, the batch keys).
+// The Library screen (EDITOR-ARCHITECTURE.md §3, §4.6): a top bar with the way home, what is shown (a tap picks another
+// collection), search, select and the menu; one row of what to show (all, picks, rated, edited, rejects, with their
+// counts, and the other parts of a filter as chips) with the filter and sort keys at its end; the virtualised grid; and
+// Cull and Import under the thumb (in select mode, the batch keys).
 // One state for the screen (`S`): what it shows (filter, sort, sections, tile size, the collection) and the selection;
 // kept across a trip to the editor and a reload (§3.4: scroll anchored on the photo just left, the selection if in
 // select mode). Photos come from app/store.js through the in-memory index (model.js); a change to some photos
@@ -62,7 +64,6 @@ export function redraw(ids) {
 /** The selection changed: marks, the count, the batch bar (not the chips: a paint calls this at every move). */
 export function selected() {
   ui.grid?.marks();
-  if (els.sub) els.sub.textContent = S.selecting ? `${count(S.sel.size, 'photo')} selected` : els.sub.textContent;
   if (els.batch && S.selecting) batchKeys(els.batch);
   clearTimeout(persistT); persistT = /** @type {any} */ (setTimeout(persist, 300));
 }
@@ -75,41 +76,41 @@ export function setFilter(f) { S.filter = f; redraw(); ui.grid?.scroll.scrollTo(
 // ---- the top bar and the plate ----
 const els = /** @type {Record<string, HTMLElement>} */ ({});
 function top() {
-  els.title = h('h1.lib-title', null, 'Photos'); els.sub = h('p.lib-sub', { 'aria-live': 'polite' });
+  els.title = h('span', null, 'Photos'); els.sub = h('p.lib-sub', { 'aria-live': 'polite' });
   els.find = h('input.lib-find', { type: 'search', placeholder: 'Find · a lens, a camera, ISO 3200, a name', 'aria-label': 'Find photos', enterkeyhint: 'search', autocomplete: 'off', spellcheck: 'false',
     oninput: (/** @type {Event} */ e) => { const t = /** @type {HTMLInputElement} */ (e.target).value; S.filter = { ...S.filter, text: t }; if (!t) delete S.filter.text; redraw(); persist(); } });
   els.findRow = h('div.lib-find-row', { hidden: true }, icon('search', 18), els.find);
-  els.chips = h('div.lib-chips', { role: 'toolbar', 'aria-label': 'Filters' });
+  els.quick = h('nav.lib-quick', { 'aria-label': 'Show' }); els.chips = h('div.lib-chips', { role: 'toolbar', 'aria-label': 'Filters' });
+  els.filter = h('button.lib-icon-btn', { onclick: () => filterSheet() }, icon('filter', 20), h('b.lib-chip-n'));
+  els.sort = h('button.lib-icon-btn', { onclick: () => sortSheet() }, icon('sort', 20));
   els.selBtn = h('button.lib-icon-btn', { 'aria-label': 'Select', 'aria-pressed': 'false', onclick: () => selectMode(!S.selecting) }, icon('select'));
+  els.titleBtn = h('button.lib-title-btn', { 'aria-haspopup': 'dialog', onclick: () => collectionSheet() }, els.title, icon('caret', 18));
   return h('header.lib-top', null,
     h('div.lib-top-row', null,
-      h('button.lib-home', { 'aria-label': 'Home', onclick: () => { persist(); deps.home(); } }, icon('back'), h('span', null, 'Home')),
-      h('div.lib-heading', null, els.title, els.sub),
+      h('button.lib-home.lib-icon-btn', { 'aria-label': 'Home', onclick: () => { persist(); deps.home(); } }, icon('back')),
+      h('div.lib-heading', null, h('h1.lib-title', null, els.titleBtn), els.sub),
       h('button.lib-icon-btn', { 'aria-label': 'Find', 'aria-expanded': 'false', onclick: (/** @type {Event} */ e) => search(/** @type {HTMLElement} */ (e.currentTarget)) }, icon('search')),
       els.selBtn,
       h('button.lib-icon-btn', { 'aria-label': 'Menu', onclick: () => moreSheet() }, icon('more'))),
-    els.findRow, els.chips);
+    els.findRow, h('div.lib-show', null, h('div.lib-show-row', null, els.quick, els.chips), els.filter, els.sort));
 }
 /** @param {HTMLElement} btn */
 function search(btn) {
   S.searching = !S.searching; els.findRow.hidden = !S.searching; btn.setAttribute('aria-expanded', String(S.searching));
   if (S.searching) /** @type {HTMLInputElement} */ (els.find).focus(); else if (S.filter.text) { const f = { ...S.filter }; delete f.text; /** @type {HTMLInputElement} */ (els.find).value = ''; setFilter(f); }
 }
-const QUICK = /** @type {[string, Filter][]} */ ([['ALL', {}], ['PICKS', { flag: ['pick'] }], ['RATED', { rating: 1 }], ['EDITED', { edited: true }], ['REJECTS', { flag: ['reject'] }]]);
+const QUICK = /** @type {[string, Filter][]} */ ([['All', {}], ['Picks', { flag: ['pick'] }], ['Rated', { rating: 1 }], ['Edited', { edited: true }], ['Rejects', { flag: ['reject'] }]]);
 const quickOf = (/** @type {Filter} */ f) => { const g = { ...f }; delete g.flag; delete g.rating; delete g.edited; return g; };
 function plate() {
-  els.quick = h('nav.lib-quick', { 'aria-label': 'Show' });
   els.keys = h('div.lib-keys', null,
-    h('button.key.lib-key', { onclick: () => import('./cull.js').then((m) => m.cull(ui.view.rows[0]?.id)) }, icon('cull', 18), h('span', null, 'CULL')),
-    h('button.key.lib-key', { 'aria-label': `Tile size`, onclick: () => resize(1, true) }, icon('grid', 18), h('span', null, 'SIZE')),
-    h('button.lib-key.primary', { onclick: () => import('./import.js').then((m) => m.importSheet()) }, icon('import', 18), h('span', null, 'IMPORT')));
+    h('button.lib-key', { onclick: () => import('./cull.js').then((m) => m.cull(ui.view.rows[0]?.id)) }, icon('cull', 20), 'Cull'),
+    h('button.lib-key.primary', { onclick: () => import('./import.js').then((m) => m.importSheet()) }, icon('import', 20), 'Import'));
   els.batch = h('div.lib-batch', { hidden: true });
-  return h('footer.lib-plate', null, els.quick, els.keys, els.batch);
+  return h('footer.lib-plate', null, els.keys, els.batch);
 }
-/** One step denser (1) or sparser (-1), remembered; `cycle` goes round from the densest to the biggest (the SIZE key). @param {number} d @param {boolean} [cycle] */
-export function resize(d, cycle = false) {
-  const n = S.size + d;
-  S.size = cycle && n >= TARGET.length ? 0 : Math.max(0, Math.min(TARGET.length - 1, n));
+/** `d` steps denser (sparser when under 0), remembered: a pinch on the grid, the slider in the menu. @param {number} d */
+export function resize(d) {
+  S.size = Math.max(0, Math.min(TARGET.length - 1, S.size + d));
   deps.setSetting('size', S.size); colsNow();
 }
 const colsFor = (/** @type {number} */ w) => Math.max(2, Math.min(12, Math.round(w / TARGET[S.size])));
@@ -122,27 +123,29 @@ export function bars() {
   const titleText = c ? c.name : 'Photos';
   if (els.title.textContent !== titleText) els.title.textContent = titleText;
   ui.root?.classList.toggle('none', !n);
-  const subText = !n ? 'Kept on this phone' : S.selecting ? `${count(S.sel.size, 'photo')} selected` : isEmpty(S.filter) ? count(n, 'photo') : `${shown.toLocaleString('en-US')} of ${count(n, 'photo')}`;
+  const subText = !n ? 'Kept on this phone' : isEmpty(S.filter) ? count(n, 'photo') : `${shown.toLocaleString('en-US')} of ${count(n, 'photo')}`;
   if (els.sub.textContent !== subText) els.sub.textContent = subText;
   const selStr = String(S.selecting);
   if (els.selBtn.getAttribute('aria-pressed') !== selStr) els.selBtn.setAttribute('aria-pressed', selStr);
-  // chips: the filter sheet, sort, the collection, and each part of the filter with its × (rebuilt only when changed)
+  els.titleBtn.setAttribute('aria-label', `Collection: ${titleText}`);
+  const base = quickOf(S.filter), curFilter = JSON.stringify(S.filter), baseStr = JSON.stringify(base);
+  const quickOn = QUICK.find(([name, f]) => JSON.stringify({ ...base, ...f }) === curFilter || (name === 'All' && baseStr === curFilter))?.[1];
+  // the filter and sort keys, and each other part of the filter with its × (rebuilt only when changed; what a quick key says is not said twice)
   const chipsKey = JSON.stringify([S.sort.by, S.sort.dir, c?.name || '', S.filter]);
   if (chipsKey !== chipsSig) {
     chipsSig = chipsKey;
-    const parts = chips(S.filter, (id) => cols.get(id)?.name || 'Collection').filter((p) => p.key !== 'text' && p.key !== 'collection');
-    const sortName = { taken: 'Capture time', added: 'Import time', name: 'Name', rating: 'Rating' }[S.sort.by];
-    els.chips.replaceChildren(
-      h('button.lib-chip.lead', { onclick: () => filterSheet(), 'aria-label': `Filters${parts.length ? `, ${parts.length} on` : ''}` }, icon('filter', 16), 'Filter', parts.length ? h('b.lib-chip-n', null, String(parts.length)) : null),
-      h('button.lib-chip', { onclick: () => sortSheet() }, icon('sort', 16), `${sortName} ${S.sort.dir === 'desc' ? '↓' : '↑'}`),
-      h(`button.lib-chip${c ? '.on' : ''}`, { onclick: () => collectionSheet() }, icon('album', 16), c ? c.name : 'All photos'),
-      ...parts.map((p) => h('button.lib-chip.on', { onclick: () => setFilter(p.without), 'aria-label': `${p.text}: remove` }, p.text, icon('x', 14))));
+    const all = chips(S.filter, (id) => cols.get(id)?.name || 'Collection').filter((p) => p.key !== 'text' && p.key !== 'collection');
+    const parts = quickOn ? all.filter((p) => !(p.key in quickOn)) : all, sortName = { taken: 'Capture time', added: 'Import time', name: 'Name', rating: 'Rating' }[S.sort.by];
+    els.filter.setAttribute('aria-label', `Filters${all.length ? `, ${all.length} on` : ''}`); els.filter.classList.toggle('on', !!parts.length);
+    /** @type {HTMLElement} */ (els.filter.lastChild).textContent = parts.length ? String(parts.length) : '';
+    els.sort.setAttribute('aria-label', `Sort: ${sortName}`);
+    els.chips.replaceChildren(...parts.map((p) => h('button.lib-chip.on', { onclick: () => setFilter(p.without), 'aria-label': `${p.text}: remove` }, p.text, icon('x', 16))));
   }
-  // the quick row's counts: skipped while hidden in select mode, updated in place when changed
-  if (!S.selecting) {
-    const base = quickOf(S.filter), rows = [...index.rows.values()], curFilter = JSON.stringify(S.filter), baseStr = JSON.stringify(base);
+  // the quick row's counts, updated in place when changed
+  {
+    const rows = [...index.rows.values()];
     const items = QUICK.map(([name, f]) => {
-      const want = { ...base, ...f }, on = JSON.stringify(want) === curFilter || (name === 'ALL' && baseStr === curFilter), t = compile(want, ctx);
+      const want = { ...base, ...f }, on = f === quickOn, t = compile(want, ctx);
       let k = 0; for (const r of rows) if (t(r)) k++;
       return { name, want, on, k };
     });
@@ -160,7 +163,7 @@ export function bars() {
         });
       } else {
         els.quick.replaceChildren(...items.map((q) => {
-          const btn = /** @type {HTMLElement & { _want?: Filter }} */ (h(`button.eng.lib-q${q.on ? '.on' : ''}`, { 'aria-current': String(q.on), onclick: () => setFilter(btn._want || q.want) }, h('i.lib-q-dot'), h('span.lib-q-name', null, q.name), h('span.lib-q-n', null, q.k.toLocaleString('en-US'))));
+          const btn = /** @type {HTMLElement & { _want?: Filter }} */ (h(`button.lib-chip${q.on ? '.on' : ''}`, { 'aria-current': String(q.on), onclick: () => setFilter(btn._want || q.want) }, h('span', null, q.name), h('span.lib-q-n', null, q.k.toLocaleString('en-US'))));
           btn._want = q.want;
           return btn;
         }));
@@ -168,7 +171,7 @@ export function bars() {
     }
   }
   // select mode: the batch keys in the plate
-  els.quick.hidden = S.selecting; els.keys.hidden = S.selecting; els.batch.hidden = !S.selecting;
+  els.keys.hidden = S.selecting; els.batch.hidden = !S.selecting;
   if (S.selecting) batchKeys(els.batch);
   empty();
 }

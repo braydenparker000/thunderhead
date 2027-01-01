@@ -1,7 +1,7 @@
 // @ts-check
 // The editor screen (docs/design/EDITOR-ARCHITECTURE.md §4.1, §4.5): the top bar; the photo (hosted: WP10's viewer, or
-// today's slot); the tab row and the sheet under it in portrait, a 360 px panel docked right on wide or landscape
-// screens. Registered as the shell's `editor` screen (WP6: ui/shell/start.js imports this module). Its keys (§4.5)
+// today's slot); the sheet under it with the five modes at its foot in portrait, a 360 px panel docked right on wide or
+// landscape screens. Registered as the shell's `editor` screen (WP6: ui/shell/start.js imports this module). Its keys (§4.5)
 // work whenever it shows and no field or sheet has them.
 import { h } from '../controls/h.js';
 import * as deps from './deps.js';
@@ -43,10 +43,10 @@ export async function mountEditor(el, o = {}) {
     menu: () => openMenu({ histogram: () => setHist(!histOn), narrow: root.clientWidth < 420 }),
     exportIt: () => deps.openExport(),
   });
-  const tabs = tabRow({ onPick: (id) => show(id), onAgain: () => sheet.toggle() });
+  const tabs = tabRow({ onPick: (id) => show(id), onAgain: () => sheet.toggle(), auto: () => { deps.engine.auto(); deps.tick('end'); } });
   const docked = () => root.dataset.layout === 'docked';
   const sheet = createSheet(sheetEl, {
-    tabsEl: tabs.el, docked, start: deps.setting('ui.sheetStart', 'peek'),
+    tabsEl: tabs.el, subsEl: tabs.subs, docked, start: deps.setting('ui.sheetStart', 'peek'),
     onTab: (id) => { tabs.select(id); try { sessionStorage.setItem(TAB_KEY, id); } catch { /* not kept */ } },
   });
   sheetEl.append(dialSlot);

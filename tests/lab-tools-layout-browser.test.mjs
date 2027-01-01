@@ -1,6 +1,6 @@
 // The new editor's layout (frontend/photos/ui/editor; docs/design/EDITOR-ARCHITECTURE.md §4.1, §4.5):
-// at 390 × 844 with touch nothing is clipped sideways and every key, tab, chip and slider row is at least 44 px; the nine
-// tabs are in order (WP8's three registered through `registerTool`); landscape docks the panel right; on a desktop the
+// at 390 × 844 with touch nothing is clipped sideways and every key, tab, chip and slider row is at least 44 px; the five
+// tools are in order, Edit's own tabs over them; landscape docks the panel right; on a desktop the
 // keys of §4.5 work; with less motion asked for the sheet does not glide.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,11 +31,12 @@ async function tools(o = {}) {
 }
 const screen = (page, fn) => page.evaluate(`(async () => { const s = (await import('/photos/ui/editor/screen.js')).editorNow(); return (${fn})(s); })()`);
 
-test('390 × 844: nothing clipped, every target 44 px or more, the nine tabs in order', opts, async () => {
+test('390 × 844: nothing clipped, every target 44 px or more, the five tools and Edit’s own tabs in order', opts, async () => {
   const { context, page, errors } = await tools({ viewport: { width: 390, height: 844 } });
-  assert.deepEqual(await page.locator('.t2-tab').evaluateAll((els) => els.map((e) => e.dataset.tab)), ['light', 'color', 'detail', 'effects', 'optics', 'crop', 'layers', 'retouch', 'looks']);
+  assert.deepEqual(await page.locator('.t2-tabs button').allTextContents(), ['Edit', 'Crop', 'Mask', 'Heal', 'Looks']);
+  assert.deepEqual(await page.locator('.t2-sub-tab').evaluateAll((els) => els.map((e) => e.dataset.tab)), ['light', 'color', 'detail', 'effects', 'optics']);
   const small = [], clipped = [];
-  for (const tab of ['light', 'color', 'detail', 'effects', 'optics', 'looks']) {
+  for (const tab of ['light', 'color', 'detail', 'effects', 'optics', 'crop', 'layers', 'retouch', 'looks']) {
     await screen(page, `(s) => { s.route({ tool: '${tab}' }); s.setHeight('${tab === 'light' ? 'peek' : 'full'}'); }`);
     await page.waitForTimeout(500);
     const r = await page.evaluate(() => {
@@ -47,9 +48,7 @@ test('390 × 844: nothing clipped, every target 44 px or more, the nine tabs in 
         const b = el.getBoundingClientRect();
         if (b.width === 0) continue;
         const box = el.closest('.t2-sl') && el.matches('[role=slider]') ? el.closest('.t2-sl').getBoundingClientRect() : b;   // a slider is touched on its whole row
-        // a tab is a ninth of the row: 43.3 px at 390 (nine must fit, §4.2), 56 tall
-        const minW = el.matches('.t2-tab') ? W / 9 - 0.5 : 43.5;
-        if (box.height < 43.5 || box.width < minW) out.small.push(`${el.className || el.tagName} ${el.getAttribute('aria-label') || el.textContent.trim().slice(0, 20)} ${Math.round(box.width)}×${Math.round(box.height)}`);
+        if (box.height < 43.5 || box.width < 43.5) out.small.push(`${el.className || el.tagName} ${el.getAttribute('aria-label') || el.textContent.trim().slice(0, 20)} ${Math.round(box.width)}×${Math.round(box.height)}`);
         const inStrip = el.closest('.t2-chips, .t2-strip, .t2-bands');   // (rows that scroll sideways on purpose)
         if (!inStrip && (b.right > W + 0.5 || b.left < -0.5)) out.clipped.push(`${el.className} ${Math.round(b.left)}..${Math.round(b.right)}`);
       }

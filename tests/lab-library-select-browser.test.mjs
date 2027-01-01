@@ -46,7 +46,7 @@ test('select: paint a run, a section, a range; rate, flag, label with Undo; albu
   await until(page, async () => (await import('/photos/app/store.js')).photos().find((p) => p.id === 'p5').rating === 5);
   assert.equal((await rec(page, 'p8')).rating, 2);
   // flag, label
-  await key(page, 'Flag').click(); await page.getByRole('button', { name: 'Reject' }).click();
+  await key(page, 'Flag').click(); await key(page, 'Reject').click();
   await key(page, 'Label').click(); await page.getByRole('button', { name: 'green' }).click();
   await until(page, async () => (await import('/photos/app/store.js')).photos().find((p) => p.id === 'p9').label === 'green');
   assert.equal((await rec(page, 'p2')).flag, 'reject');
@@ -57,9 +57,9 @@ test('select: paint a run, a section, a range; rate, flag, label with Undo; albu
   await until(page, async () => (await import('/photos/ui/library/collections.js')).list().some((c) => c.name === 'Harbour walk' && c.ids.length === 9));
   // the section's Select: all of the day; again: none of it
   await key(page, 'None').click();
-  await page.getByRole('button', { name: /^Select all of tue, oct 20/ }).first().click();
+  await page.getByRole('button', { name: /^Select all of Tue, Oct 20/ }).first().click();
   assert.equal((await sel(page)).length, 40);
-  await page.getByRole('button', { name: /^Select all of tue, oct 20/ }).first().click();
+  await page.getByRole('button', { name: /^Select all of Tue, Oct 20/ }).first().click();
   assert.equal((await sel(page)).length, 0);
   // stack p10 … p12 (one tile, a count of 3), then unstack
   for (const id of ['p10', 'p11', 'p12']) await page.click(`.lib-tile[data-id="${id}"]`);
@@ -71,13 +71,13 @@ test('select: paint a run, a section, a range; rate, flag, label with Undo; albu
   await page.waitForSelector('.lib-tile[data-id="p11"]');
   await key(page, 'Done selecting').click();
   // the album as the view; a filter saved as a smart collection
-  await page.locator('.lib-chips .lib-chip').filter({ hasText: 'All photos' }).click();
+  await page.getByRole('button', { name: 'Collection: Photos' }).click();
   await page.getByRole('button', { name: /^Harbour walk/ }).click();
   assert.match(await page.textContent('.lib-sub'), /^9 of 120 photos$/);
   assert.equal(await page.textContent('.lib-title'), 'Harbour walk');
-  await page.locator('.lib-chips .lib-chip').filter({ hasText: 'Harbour walk' }).click();
+  await page.getByRole('button', { name: 'Collection: Harbour walk' }).click();
   await page.getByRole('button', { name: /^All photos/ }).click();
-  await page.getByRole('button', { name: /^PICKS/ }).click();
+  await page.getByRole('button', { name: /^Picks/ }).click();
   await page.getByRole('button', { name: /^Filters/ }).click();
   await page.getByRole('button', { name: /^Save as smart collection/ }).click();
   await page.getByRole('textbox', { name: 'Smart collection’s name' }).fill('Keepers');
@@ -130,7 +130,7 @@ test('compare and delete: library:survey with the chosen photos; delete asks pla
 test('cull: keys rate, flag and label, auto-advance steps on, arrows go back, Escape returns to the grid', opts, async () => {
   const { context, page, errors } = await openLibrary(browser, base, { viewport: PHONES.a15 });
   await seed(page, 30);
-  await key(page, 'CULL').click();
+  await key(page, 'Cull').click();
   await page.waitForSelector('.lib-cull');
   assert.equal(await page.textContent('.lib-cull-pos'), '1 / 30');
   await page.keyboard.press('3');
@@ -140,8 +140,24 @@ test('cull: keys rate, flag and label, auto-advance steps on, arrows go back, Es
   await page.keyboard.press('x'); await page.waitForFunction(() => document.querySelector('.lib-cull-pos')?.textContent === '4 / 30');
   await page.keyboard.press('7'); await page.waitForFunction(() => document.querySelector('.lib-cull-pos')?.textContent === '5 / 30');
   assert.deepEqual([(await rec(page, 'p1')).flag, (await rec(page, 'p2')).flag, (await rec(page, 'p3')).label], ['pick', 'reject', 'yellow']);
-  // auto-advance off: a mark stays on the photo
-  await page.getByRole('button', { name: /AUTO-ADVANCE/ }).click();
+  // the keys for a thumb: a star tapped again comes off; Reject and Pick likewise; the filmstrip goes to a photo
+  const at = (/** @type {number} */ n) => page.waitForFunction((t) => document.querySelector('.lib-cull-pos')?.textContent === t, `${n} / 30`);
+  assert.equal(await page.locator('.lib-strip-cell[aria-selected="true"]').count(), 1, 'the photo on screen is ringed in the strip');
+  await page.locator('.lib-strip-cell').nth(0).click(); await at(1);
+  assert.equal(await page.locator('.lib-mark-star.on').count(), 3, 'p0’s three stars lit');
+  await page.getByRole('button', { name: '3 stars' }).click(); await at(2);
+  assert.equal((await rec(page, 'p0')).rating, 0, 'tapped again: no stars');
+  await page.locator('.lib-strip-cell').nth(0).click(); await at(1);
+  await page.getByRole('button', { name: '3 stars' }).click(); await at(2);
+  assert.equal(await key(page, 'Pick').getAttribute('aria-pressed'), 'true');
+  await key(page, 'Pick').click(); await at(3);
+  assert.equal((await rec(page, 'p1')).flag, 'none', 'Pick tapped again: no flag');
+  await key(page, 'Reject').click(); await at(4);
+  await page.keyboard.press('ArrowRight'); await at(5);
+  // auto-advance off (the ⋯ menu, which opens over the cull view): a mark stays on the photo
+  await page.locator('.lib-cull').getByRole('button', { name: 'More' }).click();
+  await page.getByRole('switch', { name: /^Go on by itself/ }).click();
+  await page.keyboard.press('Escape');
   await page.keyboard.press('u');
   await outlast(page, 300);   // the 160 ms advance timer, had there been one, has run
   assert.equal(await page.textContent('.lib-cull-pos'), '5 / 30');

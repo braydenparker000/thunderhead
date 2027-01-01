@@ -366,7 +366,7 @@ export async function setDetail(d) { await set('export.tta', d === 'ultra' ? 4 :
  * @param {string[] | PhotoInfo[] | 'open' | null} [photos] */
 export async function starfish(photos = null) {
   const last = mine('export.noBest', null);
-  if (save.netWhy() !== 'on') return { can: false, why: 'Starfish is off in this browser’s Photos settings.' };
+  if (save.netWhy() !== 'on') return { can: false, why: 'The neural network is off in this browser’s Photos settings.' };
   const all = store.photos();
   const ids = Array.isArray(photos) ? photos.map((x) => (typeof x === 'string' ? x : x.id)) : photos === 'open' ? null : scopeIds;
   let hasRaw = false, hasJpeg = false;
@@ -381,10 +381,10 @@ export async function starfish(photos = null) {
     else if (p) hasRaw = true;
   }
   if (hasJpeg && !hasRaw) {
-    return { can: false, why: (ids?.length || 0) > 1 ? 'Starfish works on RAW files; these photos are JPEGs, so they are made at full detail.' : 'Starfish works on RAW files; this photo is a JPEG, so it is made at full detail.' };
+    return { can: false, why: (ids?.length || 0) > 1 ? 'The neural network works on RAW files; these photos are JPEGs, so they are made at full detail.' : 'The neural network works on RAW files; this photo is a JPEG, so it is made at full detail.' };
   }
   if (last?.why && Date.now() - last.at < 7 * 864e5) return { can: true, why: `Last time it could not run here: ${last.why}.` };
-  if (hasJpeg && hasRaw) return { can: true, why: 'Starfish runs on RAW files in this batch; JPEGs are made at full detail.' };
+  if (hasJpeg && hasRaw) return { can: true, why: 'The neural network runs on the RAW files in this batch; JPEGs are made at full detail.' };
   return { can: true, why: '' };
 }
 /** Keeps the engine's reason when Starfish was refused, for the screen to say next time. @param {any} err */

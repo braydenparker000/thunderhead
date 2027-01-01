@@ -1,46 +1,45 @@
 /* The editor's tokens (docs/design/EDITOR.md "Tokens"; EDITOR-ARCHITECTURE.md §4.13): the values the old boards drew
    with, named once so new UI (ui/**) uses names, not numbers. Editor-local, so they move with the editor.
-   Owned by WP6 from wave 1. Defining a token changes nothing on screen; using one is each package's change.
-   EDITOR.md's proposed accessible inks (ink-off #9a9ea4, ink-value #8a8e93, red text #ff5a5f) are noted beside the
-   values in use: switching to them is a visible change for the package that makes it. */
+   2027-01-01 (the owner: the app should feel professionally designed): the plate went flat and darker, keys lost their
+   bevels and labels their engraving, every ink passes 4.5:1 on every surface here, the words grew a size, and one accent
+   is left, Fuji red (the blue primary key and links went). */
 :root{
   /* type: Satoshi, Photos' own face (§4.13; declared in ui/shell/shell.css). Every screen, the name sheet and the undo line
      read var(--ed-font). */
   --ed-font:Satoshi,system-ui,sans-serif;
   /* the plate */
-  --ed-plate:#232525;
-  --ed-plate-image:url(/photos/assets/plate.webp);
-  --ed-plate-shadow:0 -10px 24px rgba(0,0,0,0.7);
+  --ed-plate:#131517;
+  --ed-plate-shadow:inset 0 1px 0 rgba(255,255,255,0.09);
   --ed-bg:#000;
   /* inks */
   --ed-ink:#eceff4;            /* text over the photo and in headers */
   --ed-ink-2:#a6b0bc;          /* secondary text in headers */
   --ed-ink-on:#f2efe8;         /* active markings, numbers */
-  --ed-ink-off:#7d8187;        /* inactive markings (EDITOR.md proposes #9a9ea4) */
-  --ed-ink-value:#6a6e73;      /* values under markings, the window's centre mark (EDITOR.md proposes #8a8e93) */
-  --ed-ink-key:#dedbd4;        /* a key's label */
-  --ed-ink-muted:#80848a;      /* engraved captions */
+  --ed-ink-off:#a3a8ae;        /* what is not chosen (7.6:1 on the plate) */
+  --ed-ink-value:#93989e;      /* counts and values beside a name (6.3:1) */
+  --ed-ink-key:#e2e4e7;        /* a key's label */
+  --ed-ink-muted:#a3a8ae;      /* captions */
   /* Fuji red */
   --ed-red:#e8202a;
-  --ed-red-text:#e8202a;       /* red text on the plate (EDITOR.md proposes #ff5a5f) */
-  --ed-red-glow:0 0 8px rgba(232,32,42,0.55);
+  --ed-red-text:#ff6468;       /* red words on a dark surface (6.3:1 on the plate) */
+  --ed-red-glow:0 0 0 transparent;
   --ed-overlay:rgba(232,32,42,0.5);
-  /* the primary key in the header */
-  --ed-primary:#2468d8;
-  --ed-link:#6aa2ff;
-  --ed-link-hover:#9cc0ff;
+  /* the one thing to do on a screen: Export, Import, Done */
+  --ed-primary:#e0202a;
+  --ed-link:#ff6468;
+  --ed-link-hover:#ff8d90;
   /* materials (as ui/base.css .glass and .key, the value window) */
   --ed-glass-fill:linear-gradient(180deg,rgba(255,255,255,0.17),rgba(255,255,255,0.06));
   --ed-glass-blur:blur(18px) saturate(1.8);
   --ed-glass-rim:1px solid rgba(255,255,255,0.22);
   --ed-glass-shadow:inset 0 1px 0 rgba(255,255,255,0.38),inset 0 -1px 1px rgba(255,255,255,0.06),0 14px 34px rgba(0,0,0,0.55);
   --ed-glass-drafting:rgba(34,36,38,0.92);
-  --ed-key-fill:linear-gradient(180deg,#2c2e2f,#1b1c1d);
-  --ed-key-shadow:inset 0 1px 0 rgba(255,255,255,0.12),inset 0 -1px 0 rgba(0,0,0,0.5),0 0 0 1px #0b0c0c,0 2px 4px rgba(0,0,0,0.7);
+  --ed-key-fill:#232629;
+  --ed-key-on:#34383c;          /* a key that is on, or under the finger */
+  --ed-key-shadow:0 0 0 transparent;
   --ed-key-radius:12px;
-  --ed-engrave:0 -1px 0 rgba(0,0,0,0.85),0 1px 0 rgba(255,255,255,0.06);
-  --ed-window-fill:linear-gradient(180deg,rgba(8,9,10,0.55),rgba(8,9,10,0.32));
-  --ed-window-shadow:inset 0 0 0 1px rgba(255,255,255,0.10),inset 0 2px 6px rgba(0,0,0,0.55);
+  --ed-window-fill:#0a0b0c;
+  --ed-window-shadow:inset 0 0 0 1px rgba(255,255,255,0.08);
   --ed-focus:2px solid rgba(232,32,42,0.9);
   /* motion */
   --ed-ease-plate:cubic-bezier(0.2,0.85,0.2,1);
@@ -63,23 +62,23 @@
   --ed-line:rgba(255,255,255,0.08);
   --ed-line-strong:rgba(255,255,255,0.16);
   --ed-scrim:rgba(0,0,0,0.5);
-  /* the accessible inks EDITOR.md proposes, for new UI on dark surfaces (contrast on --ed-surface-2: 5.9, 4.9, 5.0:1) */
-  --ed-ink-3:#9a9ea4;
-  --ed-ink-4:#8a8e93;
-  --ed-red-ink:#ff5a5f;
+  /* second and third inks for words on those surfaces (on --ed-surface-3: 6.5, 5.3, 5.4:1) */
+  --ed-ink-3:#a3a8ae;
+  --ed-ink-4:#93989e;
+  --ed-red-ink:#ff6468;
   --ed-on-red:#fff;
   /* type: a ramp in px, in the Satoshi face (the owner, 2026: "bold and modern"): weights by role, 800 titles, 700 values, 500 labels, 400 text */
   --ed-w-title:800; --ed-w-value:700; --ed-w-label:500; --ed-w-body:400;
-  --ed-fs-micro:10px;          /* engraved markings, tab labels (spaced capitals) */
-  --ed-fs-label:12px;          /* explanations under a row, badges */
-  --ed-fs-small:13px;          /* secondary lines, values */
-  --ed-fs-body:15px;           /* rows, buttons */
+  --ed-fs-micro:12px;          /* the modes' labels, a tile's tag */
+  --ed-fs-label:13px;          /* explanations under a row, badges */
+  --ed-fs-small:14px;          /* a slider's name and value, keys, tabs */
+  --ed-fs-body:16px;           /* rows, buttons */
   --ed-fs-input:16px;          /* fields (16: no zoom on focus) */
-  --ed-fs-title:17px;          /* the top bar's title */
-  --ed-fs-heading:22px;        /* a page's title */
+  --ed-fs-title:18px;          /* the top bar's title */
+  --ed-fs-heading:24px;        /* a page's title */
   --ed-lh-tight:1.2;
   --ed-lh-body:1.4;
-  --ed-track-caps:0.14em;
+  --ed-track-caps:0;            /* (no spaced capitals any more: kept for what still asks for it) */
   /* space: the 4/8 scale (DESIGN-SYSTEM §3) */
   --ed-s-1:4px;
   --ed-s-2:8px;
@@ -101,7 +100,7 @@
   --ed-e3:0 24px 50px -22px #000;
   /* the bands of the new frame (EDITOR-ARCHITECTURE.md §4.1, §4.5) */
   --ed-bar-h:52px;
-  --ed-tabs-h:56px;
+  --ed-tabs-h:60px;
   --ed-peek:176px;
   --ed-half:40vh;
   --ed-full:88vh;

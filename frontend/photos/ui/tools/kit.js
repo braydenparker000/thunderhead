@@ -117,8 +117,8 @@ export function controlSection(o) {
   };
 }
 
-/** The peek height of a tab (§4.1): its most-used controls as chips (label and value; a dot when changed), the active
- * one's slider under them; a tap on a chip makes it the active one. `labels`: a fuller name where the control's own is
+/** The peek height of a tab (§4.1): its most-used controls as chips (the name; a dot when changed), the active one's
+ * slider under them with its value, said once; a tap on a chip makes it the active one. `labels`: a fuller name where the control's own is
  * ambiguous out of its section (two Amounts). @param {string} tab @param {string[]} paths @param {Record<string, string>} [labels]
  * @returns {(el: HTMLElement) => () => void} */
 export function peekFor(tab, paths, labels = {}) {
@@ -132,7 +132,7 @@ export function peekFor(tab, paths, labels = {}) {
     const byPath = new Map();
     for (const p of list) {
       const c = /** @type {any} */ (deps.controlAt(p));
-      const v = h('span', { class: 't2-chip-v' }), b = h('button', { type: 'button', role: 'tab', class: 't2-chip', 'aria-selected': 'false', dataset: { path: p } }, h('span', { class: 't2-chip-l' }, labels[p] || c.label), v);
+      const b = h('button', { type: 'button', role: 'tab', class: 't2-chip', 'aria-selected': 'false', dataset: { path: p } }, h('span', { class: 't2-chip-l' }, labels[p] || c.label), h('span', { class: 't2-chip-dot', 'aria-hidden': 'true' }));
       b.addEventListener('click', () => setActive(tab, p));
       chips.append(b); byPath.set(p, b);
     }
@@ -140,9 +140,9 @@ export function peekFor(tab, paths, labels = {}) {
     const fill = () => {
       const d = deps.doc();
       for (const [p, b] of byPath) {
-        const c = /** @type {any} */ (deps.controlAt(p)), on = p === active(tab);
-        /** @type {HTMLElement} */ (b.querySelector('.t2-chip-v')).textContent = c.format(Number(d.get(p)));
-        b.classList.toggle('edited', d.edited(p)); b.setAttribute('aria-selected', String(on)); b.classList.toggle('on', on);
+        const c = /** @type {any} */ (deps.controlAt(p)), on = p === active(tab), edited = d.edited(p);
+        b.setAttribute('aria-label', `${labels[p] || c.label}${edited ? `, ${c.format(Number(d.get(p)))}` : ''}`);
+        b.classList.toggle('edited', edited); b.setAttribute('aria-selected', String(on)); b.classList.toggle('on', on);
       }
     };
     const showActive = () => {

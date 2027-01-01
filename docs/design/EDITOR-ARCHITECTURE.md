@@ -935,14 +935,19 @@ would break when the folder moves); the editor's own paths come from one constan
 
 | Band | Height | Holds |
 |---|---|---|
-| Top bar | 52 | back · title (name + shot line) · undo · redo · before/after · histogram · ⋯ · **Export** (primary, blue as now) |
+| Top bar | 52 | back · title (name + shot line) · undo · redo · before/after · histogram · ⋯ · **Export** (primary, red) |
 | Photo | the rest above the sheet | the viewer; overlays (histogram, badges, grid, crop frame, mask overlay) |
-| Tab row | 56 | nine tool tabs, icon over a 10 px label |
-| Sheet | peek 176 / half 46 % of screen / full 88 % | the tab's sections; photo shrinks to fit above it (never under it) |
+| Tab row | 60 | five tools, icon over a 12 px label: **Edit · Crop · Mask · Heal · Looks** (2027-01-01; nine small tabs before) |
+| Edit's row | 44 | while Edit is in hand: Light · Color · Detail · Effects · Lens, and **Auto** at its end |
+| Sheet | peek 244 with the tab row / half 46 % of screen / full 88 % | the tab's sections; photo shrinks to fit above it (never under it) |
 
 At < 400 px width the histogram toggle moves into ⋯. The tab row is part of the sheet (it rises with it).
 
 ### 4.2 The tool tabs (final list and order)
+
+Tabs 1 to 5 are Edit's own, in its row; 6 to 9 are tools beside it (`ui/editor/sheet.js` `MODES`, `ui/editor/tabs.js`). Edit
+opens where it was left. Ids and addresses are unchanged (`light` … `looks`). A section marked `bare` has no header and is
+always open: the one thing its tab is for.
 
 | # | Tab | Sections (collapsible, each with an edited dot, a section reset and a section before/after eye) |
 |---|---|---|
@@ -950,10 +955,10 @@ At < 400 px width the histogram toggle moves into ⋯. The tab row is part of th
 | 2 | **Color** | White balance (mode menu, picker, Temp, Tint, Auto) · Vibrance & Saturation (+ Chrome, Chrome blue) · Color editor (Basic: 8-colour HSL · Advanced: colour ranges with picker · Skin tone) · Color grading (3-way wheels + Global, Blending, Balance) |
 | 3 | **Detail** | Sharpening (Amount, Radius, Detail, Masking; hold Masking to see the mask) · Noise (Luminance, Color, Method: Auto/Classic/Starfish, Starfish strength) |
 | 4 | **Effects** | Vignette (Amount, Midpoint, Roundness, Feather, Highlights) · Grain (Amount, Size, Roughness) |
-| 5 | **Optics** | Lens profile (on/off, from the RAF) · Distortion · Lens vignetting · Chromatic aberration (auto) · Defringe (Purple amount + hue, Green amount + hue, picker) |
+| 5 | **Lens** (`optics`) | Lens profile (on/off, from the RAF) · Distortion · Lens vignetting · Chromatic aberration (auto) · Defringe (Purple amount + hue, Green amount + hue, picker) |
 | 6 | **Crop** | Crop & aspect presets (Original, Free, 1:1, 4:5, 5:4, 3:2, 2:3, 16:9, 65:24, 7:5, custom) · Straighten (+ Auto level) · Rotate & flip · Keystone (Vertical, Horizontal, Scale, Aspect) · Upright (later) |
-| 7 | **Layers** | layer list (add, reorder by drag handle, on/off, opacity, rename, duplicate, delete) · the selected layer's mask items (Brush, Linear, Radial, Luminance, Color, Subject, Sky; add/subtract/intersect, invert, feather, density) · the layer's adjustments (Light, Color, Effects, Detail, all `LocalAdjust`) |
-| 8 | **Retouch** | Heal · Clone · Remove; Size, Feather, Opacity; source drag; Visualize spots; Undo spot; Clear all |
+| 7 | **Mask** (`layers`) | with no mask yet, or behind **New mask**: big tiles, one tap each (Select for me: Subject, Sky, People, Background · Draw on the photo: Object, Brush, Linear, Radial · By tone or color · Parts of people) · the mask list (reorder by drag handle, on/off, opacity, rename, duplicate, delete) · the selected layer's mask items (Brush, Linear, Radial, Luminance, Color, Subject, Sky; add/subtract/intersect, invert, feather, density) · the mask's adjustments (Light, Color, Effects), there only while a mask is chosen: the photo's own are Edit's |
+| 8 | **Heal** (`retouch`) | Heal · Clone · Remove; Size, Feather, Opacity; source drag; Visualize spots; Undo spot; Clear all |
 | 9 | **Looks** | Profiles (camera profiles and film simulations, amount) · Styles (mine, packs, recipes; partial apply) · LUTs (.cube, amount) · Import |
 
 Tapping a tab changes the sheet's content and keeps its height; tapping the active tab toggles peek ↔ half.
@@ -1007,8 +1012,11 @@ only. Library: grid left, an info/filter column right (≥ 1024).
 
 ### 4.6 The Library
 
-- **Header:** back arrow "Home" (§3.7) · "Photos" · search · filter · ⋯ (Settings, Import, Collections, Storage).
-- **Grid:** grouped by day (sticky headers), sizes S/M/L (3/4/6 columns portrait), tiles from L3 thumbnails;
+- **Header:** back arrow "Home" (§3.7) · the collection shown ("Photos ⌄"; a tap picks another) with its count · search ·
+  select · ⋯ (Import, Select, Cull, Collections, Storage, Settings, Tile size). Under it one row: All · Picks · Rated ·
+  Edited · Rejects with their counts, each other part of a filter as a chip with ×, and the filter and sort keys.
+- **Foot:** **Cull** and **Import**; in select mode the batch keys.
+- **Grid:** grouped by day (sticky headers), five tile sizes (a pinch, or ⋯ › Tile size), tiles from L3 thumbnails;
   badges: rating, flag, colour label, edited dot, variant count, JPEG/stack kind.
 - **Filters** (chips + sheet): rating ≥ n, flags (pick/reject/unflagged), colour labels, edited/unedited, kind,
   camera, lens, ISO range, focal range, date range, collection; text search over name and shot data
@@ -1019,8 +1027,10 @@ only. Library: grid left, an info/filter column right (≥ 1024).
   match exposure, export with recipes, survey, stack (existing), delete (to the 7-day bin, `store.remove`).
 - **Import:** Choose files (RAF, JPEG, `.zip` packs go to Looks), from a card (same picker); progress and
   "Recovered" photos as now; on import: apply Settings › Defaults › Style on import.
-- **Culling** (today's): becomes "Loupe" — the editor's viewer at fit with ratings/flags keys and ← → stepping,
-  entered by a double-tap in the Library; the dial-scrubbed roll is retired.
+- **Culling** (`cull.js`): the photos the grid shows, one at a time; under the photo a filmstrip of the run (a tap goes
+  there, `filmstrip.js`), five stars (the same star again takes them off) and two wide keys, **Reject** and **Pick**
+  (`marks.js`; again takes the flag off). It goes on to the next photo after a mark; that switch, the color labels, 100 %
+  and Info are in ⋯. **Edit** opens the editor. On its side the marks stand beside the photo.
 
 ### 4.7 Compare (a mode of the editor)
 
@@ -1100,8 +1110,8 @@ attributes move to classes using editor tokens.
 
 ### 4.13 Visual language
 
-A layout change, not a restyle: the plate (`assets/plate.webp`), keys, engraved markings, glass over the photo,
-Fuji red `#e8202a` / red text `#ff5a5f`, ink `#f2efe8` / `#9a9ea4`, motion tokens from `ui/tokens.css`. Wave 0
+Restyled 2027-01-01 (EDITOR.md, "Since 2027-01-01"): a flat dark plate and keys, sentence case, 12 px and up, glass over the
+photo, one accent, Fuji red `#e8202a` / red text `#ff6468`, motion tokens from `ui/tokens.css`. Wave 0
 writes EDITOR.md's `--ed-*` tokens into `frontend/photos/ui/tokens.css` (editor-local, so they move with it)
 and sets the type in **Satoshi**, Photos' own face (the owner, 2026-12-02: "bold and modern"), fetched at build with
 `scripts/fonts.mjs` beside Switzer, which stays the shell's (`ui/shell/shell.css` declares it); the earlier Inter files are gone.

@@ -41,16 +41,16 @@ export async function infoSheet(id) {
       h('button.lib-btn.danger', { onclick: () => { sh.close(); import('./batch.js').then((b) => b.del([id])); } }, 'Remove from the Library')) : null,
     h('div.lib-info-top', null, hist, h('div.lib-info-marks', null, h('span.lib-info-stars', null, p.rating ? '★'.repeat(p.rating) : 'No stars'), h('span', null, p.flag === 'pick' ? '⚑ Pick' : p.flag === 'reject' ? '✕ Reject' : 'Unflagged'),
       p.label && p.label !== 'none' ? h('span.lib-info-label', null, h('i', { style: { background: LABEL_INK[p.label] } }), p.label) : null)),
-    h('h3.lib-fsec-title', null, 'SHOT'),
+    h('h3.lib-fsec-title', null, 'Shot'),
     h('dl.lib-kvs', null, kv('Taken', when(p.taken)), kv('Camera', s?.camera), kv('Lens', s?.lens), kv('Focal length', s?.mm ? `${Math.round(s.mm)} mm` : ''), kv('Aperture', s?.f ? `f/${+s.f.toFixed(1)}` : ''),
       kv('Shutter', shutter(s?.time || 0)), kv('ISO', s?.iso), kv('Film simulation', m?.film), kv('Frame', m?.seq || ''), kv('Burst', row?.burst ? 'Yes, shot in a run' : '')),
-    h('h3.lib-fsec-title', null, 'FILE'),
+    h('h3.lib-fsec-title', null, 'File'),
     h('dl.lib-kvs', null, kv('Name', p.name), kv('Kind', kind), kv('Size', bytes(p.size)), kv('Pixels', m?.w && m?.h ? `${m.w} × ${m.h} (${((m.w * m.h) / 1e6).toFixed(1)} MP)` : ''),
       kv('Kept', missing ? 'Original missing' : 'On this phone, in Photos’ private storage'), kv('Imported', when(p.added)), kv('From', p.source || ''), kv('Exported', p.exported ? when(p.exported) : '')),
-    h('h3.lib-fsec-title', null, 'TITLE AND CAPTION'), title, caption,
-    h('h3.lib-fsec-title', null, 'KEYWORDS'), kws,
-    h('h3.lib-fsec-title', null, 'EDIT'), edit,
-    inCols.length ? h('h3.lib-fsec-title', null, 'IN ALBUMS') : null, inCols.length ? colRows : null);
+    h('h3.lib-fsec-title', null, 'Title and caption'), title, caption,
+    h('h3.lib-fsec-title', null, 'Keywords'), kws,
+    h('h3.lib-fsec-title', null, 'Edit'), edit,
+    inCols.length ? h('h3.lib-fsec-title', null, 'In albums') : null, inCols.length ? colRows : null);
   const sh = sheet({ title: p.name.replace(/\.(raf|jpe?g)$/i, ''), label: `Info for ${p.name}`, body, foot: h('div.lib-row-end', null, h('button.lib-btn', { onclick: () => { sh.close(); deps.openPhoto(id); } }, 'Edit'), h('button.lib-btn.primary', { onclick: () => { save(); sh.close(); } }, 'Done')) });
   sh.el.classList.add('tall');
   if (p.edited) deps.editSummary(id).then((r) => { edit.textContent = r.lines.length ? `${r.lines.join(' · ')}${r.steps ? ` · ${r.steps} step${r.steps === 1 ? '' : 's'} of history` : ''}` : 'Edited'; }, () => { edit.textContent = 'Edited'; });

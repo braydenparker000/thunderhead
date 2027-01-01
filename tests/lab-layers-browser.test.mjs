@@ -6,7 +6,7 @@
 // opens again exactly; and with the switch off the old Masks board is unchanged.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { start, opened, sample, lum, photoRect, typeValue, swipe, tap, pinch, saved, shot, layersNow, undo, redo, addLayer, settled, until } from './helpers/layers.mjs';
+import { start, opened, sample, lum, photoRect, typeValue, swipe, tap, pinch, saved, shot, layersNow, undo, redo, addLayer, settled, until, openSections } from './helpers/layers.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 600_000 };
 let env;
@@ -34,9 +34,9 @@ test('radial, linear, opacity, on/off, reorder and undo on the real engine', opt
   assert.ok(lum(half[0]) > lum(before0[0]) + 5 && lum(half[0]) < lum(radial[0]) - 5, `half: ${lum(before0[0])} < ${lum(half[0])} < ${lum(radial[0])}`);
 
   // hidden: as before; shown: as it was
-  await page.click('.ly-row:not(.bg) .ly-eye'); await settled(page);
+  await page.click('.ly-row .ly-eye'); await settled(page);
   assert.ok(Math.abs(lum((await sample(page, [C]))[0]) - lum(before0[0])) < 1.5, 'hidden draws nothing');
-  await page.click('.ly-row:not(.bg) .ly-eye'); await settled(page);
+  await page.click('.ly-row .ly-eye'); await settled(page);
   assert.ok(Math.abs(lum((await sample(page, [C]))[0]) - lum(half[0])) < 1.5, 'shown again draws the same');
 
   // a linear gradient: darker at the top, the bottom untouched
@@ -62,7 +62,7 @@ test('radial, linear, opacity, on/off, reorder and undo on the real engine', opt
   void r;
 
   // reorder by the handle: the top row (Linear) dragged below the Radial
-  const rows = page.locator('.ly-row:not(.bg)');
+  const rows = page.locator('.ly-row');
   await rows.nth(1).scrollIntoViewIfNeeded();
   const g0 = await rows.nth(0).locator('.ly-grip').boundingBox(), h = (await rows.nth(0).boundingBox()).height;
   await swipe(cdp, Array.from({ length: 10 }, (_, i) => [g0.x + g0.width / 2, g0.y + g0.height / 2 + (i * h * 1.1) / 9]));
@@ -72,13 +72,13 @@ test('radial, linear, opacity, on/off, reorder and undo on the real engine', opt
   assert.deepEqual((await layersNow(page)).map((l) => l.name), ['Radial gradient', 'Linear gradient'], 'undo puts the order back');
 
   // delete with undo (click the Undo toast before waiting for the software GPU render so its timer never expires)
-  await page.locator('.ly-row:not(.bg) .ly-more').first().click(); await page.click('.ly-pop-item:has-text("Delete")');
+  await page.locator('.ly-row .ly-more').first().click(); await page.click('.ly-pop-item:has-text("Delete")');
   assert.equal((await layersNow(page)).length, 1);
   await page.click('.ly-toast-act'); await settled(page);
   assert.equal((await layersNow(page)).length, 2, 'Undo in the line brings it back');
 
   // rename
-  await page.locator('.ly-row:not(.bg) .ly-more').first().click(); await page.click('.ly-pop-item:has-text("Rename")');
+  await page.locator('.ly-row .ly-more').first().click(); await page.click('.ly-pop-item:has-text("Rename")');
   await page.fill('.ly-rename', 'Sky'); await page.press('.ly-rename', 'Enter'); await settled(page);
   assert.ok((await layersNow(page)).some((l) => l.name === 'Sky'));
 
@@ -130,6 +130,7 @@ test('a luminance range picks the brightness under a tap; mask display modes dra
   const s1 = await sample(page, [pts[hi], pts[lo]]);
   assert.ok(lum(s1[0]) < li[hi] - 15, `the picked brightness changed: ${li[hi]} → ${lum(s1[0])}`);
   assert.ok(lum(s1[1]) > lum(s1[0]) - 60 && Math.abs(lum(s1[1]) - li[lo]) < Math.abs(lum(s1[0]) - li[hi]), 'the far brightness changed less');
+  await openSections(page);
   const modes = [];
   for (const mode of ['Mask', 'Edges', 'Overlay']) {
     await page.click(`.ly-display .ly-seg-key:has-text("${mode}")`); await settled(page);

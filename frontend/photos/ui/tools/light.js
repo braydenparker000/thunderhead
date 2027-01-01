@@ -1,13 +1,14 @@
 // @ts-check
 // The Light tab (docs/design/EDITOR-ARCHITECTURE.md §4.2 row 1; from boards/EditPlate.js's Light and Curve faces):
-// Exposure (Exposure, Brightness, Contrast, Highlights, Shadows, Whites, Blacks, and Auto), Presence (Texture, Clarity, Dehaze),
+// Exposure (Exposure, Brightness, Contrast, Highlights, Shadows, Whites, Blacks; Auto stands over every Edit tab,
+// editor/tabs.js), Presence (Texture, Clarity, Dehaze),
 // Curves (RGB, Luma, R, G, B), Levels (input black, midtone and white, output black and white, over the histogram).
 // Every slider is generated from the document's control table; a section with nothing the engine draws yet is left out.
 import { h } from '../controls/h.js';
 import { segmented } from '../controls/basic.js';
 import { registerTool } from '../editor/sheet.js';
 import * as deps from '../editor/deps.js';
-import { controlSection, peekFor, key, wip, sliders, onRefresh } from './kit.js';
+import { controlSection, peekFor, wip, sliders, onRefresh } from './kit.js';
 import { curvesSection } from './curves.js';
 
 const EXPOSURE = ['light.exposure', 'light.brightness', 'light.contrast', 'light.highlights', 'light.shadows', 'light.whites', 'light.blacks'];
@@ -57,7 +58,6 @@ registerTool('light', {
   title: 'Light', icon: 'sun',
   sections: [
     controlSection({ id: 'exposure', title: 'Exposure', tab: 'light', paths: EXPOSURE, also: ['light.tonemap', 'light.agxPreserve'], open: true,
-      keys: () => [key('Auto: set the light from the photo', () => deps.engine.auto(), { icon: 'magic-wand', text: 'Auto', cls: 't2-key-auto t2-key-head' })],
       after: tonemapRow }),
     controlSection({ id: 'presence', title: 'Presence', tab: 'light', paths: PRESENCE, open: true }),
     curvesSection(),

@@ -101,7 +101,7 @@ export async function review(files) {
   const grid = h('div.lib-imp-grid', null, ...tiles);
   const s = sheet({ title: 'Import', wide: true, body: h('div.lib-imp-body', null, note,
     h('div.lib-tog-row', null, h('button.lib-tog', { onclick: () => all(true) }, 'All'), h('button.lib-tog', { onclick: () => all(false) }, 'None'), found.some((f) => f.dupe) ? skipBtn : null, styleBtn),
-    h('div.lib-imp-dest', null, h('label.lib-fsec-title', null, 'PUT THEM IN'), dest, newName), grid), foot: h('div.lib-row-end', null, go) });
+    h('div.lib-imp-dest', null, h('label.lib-fsec-title', null, 'Put them in'), dest, newName), grid), foot: h('div.lib-row-end', null, go) });
   tally();
   thumbsFor(tiles, grid);
   go.addEventListener('click', async () => {

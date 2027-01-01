@@ -13,7 +13,7 @@
 
 /** The pages, in order, with what each holds in a line (the Settings home lists them). */
 export const GROUPS = /** @type {{ id: GroupId, title: string, line: string, icon: string }[]} */ ([
-  { id: 'rendering', title: 'Rendering', line: 'Quality at 100 %, Starfish, HDR preview', icon: 'aperture' },
+  { id: 'rendering', title: 'Rendering', line: 'How the photo is shown on this screen', icon: 'aperture' },
   { id: 'defaults', title: 'Defaults', line: 'How a photo starts the first time it opens', icon: 'magic-wand' },
   { id: 'interface', title: 'Interface', line: 'Sliders or dial, haptics, histogram, gestures', icon: 'hand-pointing' },
   { id: 'export', title: 'Export recipes', line: 'Sizes, formats and sharpening you export with', icon: 'export' },
@@ -106,7 +106,7 @@ export const CATALOGUE = [
   { key: 'defaults.lensProfile', group: 'defaults', kind: 'bool', def: true,
     label: 'Correct the lens', help: 'Distortion and vignetting from the lens profile in the RAW file.', reads: 'WP5/WP3 (optics.profile)' },
   { key: 'defaults.ca', group: 'defaults', kind: 'bool', def: true,
-    label: 'Remove colour fringes', help: 'Takes out the red and blue edges lenses leave near the corners.', reads: 'WP5/WP3 (optics.ca)' },
+    label: 'Remove color fringes', help: 'Takes out the red and blue edges lenses leave near the corners.', reads: 'WP5/WP3 (optics.ca)' },
   { key: 'defaults.styleOnImport', group: 'defaults', kind: 'choice', def: 'none', open: true, more: 'styles', options: [['none', 'None']],
     label: 'Style on import', help: 'A style put on each photo once, as it comes in. Your styles show here once you have some.', reads: 'WP9 (import) with WP5 applyStyle' },
   { key: 'defaults.cameraStarts', group: 'defaults', kind: 'bool', def: true,
@@ -137,8 +137,8 @@ export const CATALOGUE = [
   // Export
   { key: 'export.recipes', group: 'export', kind: 'recipes', def: startRecipes(),
     label: 'Recipes', help: 'Each recipe makes one file. Turn on several to export them all at once.', reads: 'WP4 (Export screen, recipesToJobs)' },
-  { key: 'export.tta', group: 'export', kind: 'choice', def: 1, options: [[1, 'Off'], [4, 'Ultra 4×']], adv: true,
-    label: 'Starfish Ultra', help: 'Looks four times and keeps what agrees: cleaner, about four times as long.', reads: 'WP4' },
+  { key: 'export.tta', group: 'export', kind: 'choice', def: 1, options: [[1, 'Off'], [4, 'On']], adv: true,
+    label: 'Ultra detail', help: 'The neural network looks at each photo four times and keeps what agrees: cleaner still, about four times as long.', reads: 'WP4' },
   { key: 'export.hdr', group: 'export', kind: 'bool', def: false,
     label: 'HDR (Ultra HDR JPEG)', help: 'JPEGs carry a gain map: on an HDR screen the bright parts glow up to 2 stops past white, as the photo holds them; everywhere else the file looks as it does now.', reads: 'app/hdr.js (the gain map), graph/nodes/develop.js output.hdr', wired: 'ui/export/deps.js exportPhoto' },
   { key: 'export.author', group: 'export', kind: 'text', def: '', max: 120, placeholder: 'Photographer name',
@@ -164,7 +164,7 @@ export const CATALOGUE = [
   { key: 'diag.zoomVerify', group: 'diagnostics', kind: 'bool', def: false, adv: true,
     label: 'Check 100 % against export', help: 'At rest, compares the view with an export of the same place and marks the badge.', reads: 'WP10/WP1 (verify.js viewEqualsExport)' },
   { key: 'diag.methods', group: 'diagnostics', kind: 'bool', def: false, adv: true,
-    label: 'Methods in compare', help: 'Adds classic, Starfish, Difference and Blind to compare.', reads: 'WP10 (compare)' },
+    label: 'Methods in compare', help: 'Adds the classic method, the neural network, Difference and Blind to compare.', reads: 'WP10 (compare)' },
   { key: 'diag.engineBench', group: 'diagnostics', kind: 'action', def: null, adv: true,
     label: 'Engine test page', help: 'The engine’s own benchmarks and checks.', reads: '–', wired: 'opens /lab/engine/' },
 ];

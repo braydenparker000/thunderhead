@@ -75,7 +75,7 @@ test('earlier masks, spots and a crop draw exactly as before once the new tabs o
   await page.click('#t2-tab-crop'); await settled(page);
   await shot(page, 'landscape-crop');
   await page.click('#t2-tab-layers'); await settled(page);
-  await page.locator('.ly-row:not(.bg)').first().click(); await settled(page);
+  await page.locator('.ly-row').first().click(); await settled(page);
   await shot(page, 'landscape-layers');
   const px1 = await sample(page, pts), s1 = await saved(page);
   assert.deepEqual(s1, s0, 'saved as before');

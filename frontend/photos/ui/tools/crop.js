@@ -1,10 +1,10 @@
 // @ts-check
-// The Crop tab (EDITOR-ARCHITECTURE.md §4.2 row 6): the frame's shape (presets, a ratio typed, lock, swap, its overlay,
-// the size it leaves in pixels), straighten (a ruler dragged like a dial, fine when held first, Auto from the
-// picture's own lines, or a horizon drawn on the photo), quarter turns and flips, and keystone (Vertical, Horizontal,
-// Scale, and guided: two lines drawn along what should stand upright). The crop is the edit's (engine/crop.js maths,
-// unchanged); the photo shows whole while the tab is up (ui/layers/cropframe.js). Keystone Aspect is not offered:
-// the engine does not draw it yet.
+// The Crop tab (EDITOR-ARCHITECTURE.md §4.2 row 6). What a crop is made with stands together and always open: straighten
+// (a ruler dragged like a dial, fine when held first, Auto from the picture's own lines, or a horizon drawn on the
+// photo), the frame's shape (presets in one row), quarter turns, flips and the shape's swap, and the size it leaves in
+// pixels. Under them, closed until wanted: Perspective (Vertical, Horizontal, Scale, Aspect, and guided: two lines drawn
+// along what should stand upright) and Frame options (a ratio typed, the lock, the overlay). The crop is the edit's
+// (engine/crop.js maths); the photo shows whole while the tab is up (ui/layers/cropframe.js).
 import * as deps from '../layers/deps.js';
 import * as store from '../layers/store.js';
 import { geo, setGeo, tools, mount as onPhoto, unmount as offPhoto, draw as redraw } from '../layers/cropframe.js';
@@ -21,13 +21,32 @@ function shaped(c, aspect, portrait) {
 }
 const sizeText = () => { const c = geo(), [uw, uh] = deps.engine.uncropped(), [w, hh] = outSize(c, uw, uh, deps.engine.cell()); return `${w.toLocaleString('en-US')} × ${hh.toLocaleString('en-US')} px · ${((w * hh) / 1e6).toFixed(1)} MP`; };
 const key = (/** @type {string} */ words, /** @type {boolean} */ on, /** @type {() => void} */ run, /** @type {string} */ ic = '', /** @type {string} */ label = '') => h('button', { type: 'button', class: `ly-chip${on ? ' on' : ''}`, 'aria-pressed': String(on), 'aria-label': label || null, onclick: run }, ic ? icon(ic, 16) : null, words);
+/** A key with its word under its icon. @param {string} words @param {string} ic @param {string} label @param {() => void} run */
+const act = (words, ic, label, run) => h('button', { type: 'button', class: 'ly-act', 'aria-label': label, 'aria-pressed': null, onclick: run }, icon(ic, 22), h('span', {}, words));
 const setOn = (/** @type {HTMLElement} */ b, /** @type {boolean} */ on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); };
+
+/** The frame back to the whole picture, unturned and upright. */
+const resetCrop = () => setGeo({ ...geo(), quarter: 0, flipH: false, flipV: false, angle: 0, vertical: 0, horizontal: 0, scale: 0, keystoneAspect: 0, rect: null, aspect: 'Original', portrait: false }, 'reset');
+const cropped = () => { const c = geo(); return !!(c.rect || c.quarter || c.flipH || c.flipV || c.angle || c.vertical || c.horizontal || c.scale || /** @type {any} */ (c).keystoneAspect); };
 
 /** @type {import('../layers/deps.js').Section} */
 const aspect = {
-  id: 'aspect', title: 'Crop',
+  id: 'aspect', title: 'Shape', bare: true,
   render(el) {
     const presetBtns = PRESETS.map((a) => /** @type {[string, HTMLButtonElement]} */ ([a, key(a, false, () => setGeo(shaped(geo(), a, a === 'Original' ? !!geo().portrait : false), a))]));
+    el.replaceChildren(h('div', { class: 'ly-chips line', role: 'group', 'aria-label': 'Shape' }, ...presetBtns.map(([, b]) => b)));
+    const sync = () => { const aNow = geo().aspect || 'Original'; for (const [a, b] of presetBtns) setOn(b, aNow === a); };
+    sync();
+    const off = store.listen(() => { if (el.isConnected) sync(); else off(); });
+  },
+  edited: () => Number(!!geo().rect),
+  reset: () => setGeo({ ...geo(), rect: null, aspect: 'Original', portrait: false }, 'frame reset'),
+  beforeAfter: (on) => document.querySelector('.ly-crop')?.classList.toggle('noframe', on),
+};
+/** @type {import('../layers/deps.js').Section} */
+const frame = {
+  id: 'frame', title: 'Frame options', open: false,
+  render(el) {
     const wIn = h('input', { class: 'ly-num', type: 'text', inputmode: 'decimal', 'aria-label': 'Ratio width', placeholder: 'W' });
     const hIn = h('input', { class: 'ly-num', type: 'text', inputmode: 'decimal', 'aria-label': 'Ratio height', placeholder: 'H' });
     const apply = () => { const p = parseRatio(`${wIn.value}:${hIn.value}`); if (!p) { toast('Type two numbers, like 7 and 5'); return; } setGeo(shaped(geo(), `${p[0]}:${p[1]}`, false), `${p[0]}:${p[1]}`); };
@@ -38,41 +57,32 @@ const aspect = {
       if (!on) setGeo({ ...geo(), aspect: 'Free' }, 'Free');
       else { const g = geo(), [uw, uh] = deps.engine.uncropped(), [bw, bh] = boxOf(g, uw, uh), r = rectOf(g, bw, bh); setGeo({ ...g, aspect: `${+(r.w / r.h).toFixed(3)}:1`, portrait: false }, 'locked'); }
     }, 'lock-simple-open', 'Shape free');
-    const swapBtn = key('', false, () => setGeo(shaped(geo(), geo().aspect || 'Original', !geo().portrait), 'swapped'), 'swap', 'Swap orientation');
     const gridBtns = /** @type {[string, HTMLButtonElement][]} */ ([['thirds', 'Thirds'], ['golden', 'Golden'], ['diagonal', 'Diagonal'], ['grid', 'Grid'], ['none', 'None']].map(([k, w]) => [k, key(w, false, () => { setView({ cropGrid: k }); redraw(); })]));
-    const sizeSpan = h('span', { 'aria-live': 'polite' }, '');
-    const resetBtn = h('button', { type: 'button', class: 'ly-text-key', onclick: () => setGeo({ ...geo(), quarter: 0, flipH: false, flipV: false, angle: 0, vertical: 0, horizontal: 0, scale: 0, keystoneAspect: 0, rect: null, aspect: 'Original', portrait: false }, 'reset') }, icon('arrow-counter-clockwise', 16), 'Reset crop');
     el.replaceChildren(
-      h('div', { class: 'ly-chips', role: 'group', 'aria-label': 'Aspect' }, ...presetBtns.map(([, b]) => b)),
-      h('div', { class: 'ly-ratio' }, h('span', { class: 'ly-ratio-label' }, 'Custom'), wIn, h('span', { class: 'ly-ratio-colon', 'aria-hidden': 'true' }, ':'), hIn, h('button', { type: 'button', class: 'ly-text-key', onclick: apply }, 'Set'), lockBtn, swapBtn),
-      h('div', { class: 'ly-chips small', role: 'group', 'aria-label': 'Overlay' }, h('span', { class: 'ly-chips-label' }, 'Overlay'), ...gridBtns.map(([, b]) => b)),
-      h('div', { class: 'ly-size' }, icon('crop', 16), sizeSpan, resetBtn),
+      h('div', { class: 'ly-ratio' }, h('span', { class: 'ly-ratio-label' }, 'Own shape'), wIn, h('span', { class: 'ly-ratio-colon', 'aria-hidden': 'true' }, ':'), hIn, h('button', { type: 'button', class: 'ly-text-key', onclick: apply }, 'Set'), lockBtn),
+      h('div', { class: 'ly-chips-label' }, 'Lines over the photo'),
+      h('div', { class: 'ly-chips line', role: 'group', 'aria-label': 'Overlay' }, ...gridBtns.map(([, b]) => b)),
     );
     let lastLocked = /** @type {boolean | null} */ (null);
     const sync = () => {
       const c = geo(), aNow = c.aspect || 'Original', locked = !!(view.cropLocked && c.aspect !== 'Free');
-      for (const [a, b] of presetBtns) setOn(b, aNow === a);
       setOn(lockBtn, locked);
       if (locked !== lastLocked) {
         lastLocked = locked;
         lockBtn.setAttribute('aria-label', locked ? 'Shape locked' : 'Shape free');
-        lockBtn.replaceChildren(icon(locked ? 'lock-simple' : 'lock-simple-open', 16));
+        lockBtn.replaceChildren(icon(locked ? 'lock-simple' : 'lock-simple-open', 18));
       }
-      setOn(swapBtn, !!c.portrait);
       for (const [k, b] of gridBtns) setOn(b, view.cropGrid === k);
       const typing = document.activeElement === wIn || document.activeElement === hIn;
       if (!typing) {
         const pc = !PRESETS.includes(aNow) ? parseRatio(aNow) : null;
         wIn.value = pc ? String(pc[0]) : ''; hIn.value = pc ? String(pc[1]) : '';
       }
-      sizeSpan.textContent = sizeText();
     };
     sync();
     const off = store.listen(() => { if (el.isConnected) sync(); else off(); });
   },
-  edited: () => Number(!!geo().rect),
-  reset: () => setGeo({ ...geo(), rect: null, aspect: 'Original', portrait: false }, 'frame reset'),
-  beforeAfter: (on) => document.querySelector('.ly-crop')?.classList.toggle('noframe', on),
+  edited: () => 0, reset: () => {}, beforeAfter: () => {},
 };
 
 /** The straighten ruler: ticks every degree (long every 5°), the angle under the red mark; a drag moves it by the finger's
@@ -80,7 +90,7 @@ const aspect = {
 function ruler() {
   const c = geo(), track = h('div', { class: 'ly-ruler-ticks' }), el = h('div', { class: 'ly-ruler', role: 'slider', tabindex: '0', 'aria-label': 'Straighten', 'aria-valuemin': '-45', 'aria-valuemax': '45', 'aria-valuenow': String(c.angle), 'aria-valuetext': `${c.angle.toFixed(2)}°` },
     track, h('span', { class: 'ly-ruler-mark', 'aria-hidden': 'true' }));
-  for (let d = -45; d <= 45; d++) track.append(h('span', { class: `ly-tick${d % 5 ? '' : ' long'}${d === 0 ? ' zero' : ''}` }, d % 15 ? '' : `${d}°`));
+  for (let d = -45; d <= 45; d++) track.append(h('span', { class: `ly-tick${d % 5 ? '' : ' long'}${d === 0 ? ' zero' : ''}` }, d % 5 ? '' : h('span', { class: 'ly-tick-l' }, `${d}`)));
   const place = (/** @type {number} */ a) => { track.style.transform = `translateX(${-(a + 45) * 12}px)`; el.setAttribute('aria-valuenow', String(a)); el.setAttribute('aria-valuetext', `${a.toFixed(2)}°`); };
   place(c.angle);
   let g = /** @type {any} */ (null), last = 0;
@@ -99,7 +109,7 @@ function ruler() {
 }
 /** @type {import('../layers/deps.js').Section} */
 const straighten = {
-  id: 'straighten', title: 'Straighten',
+  id: 'straighten', title: 'Straighten', bare: true,
   render(el) {
     const val = h('span', { class: 'ly-angle-value', 'aria-hidden': 'true' }, '');
     const rl = ruler();
@@ -112,8 +122,8 @@ const straighten = {
       });
     }, 'magic-wand', 'Straighten from the photo’s own lines');
     const horizonBtn = key('Draw horizon', tools.line === 'horizon', () => { tools.line = tools.line === 'horizon' ? '' : 'horizon'; tools.lines = []; tools.onDone = () => store.tell(); store.tell(); redraw(); }, 'ruler');
-    const hint = h('p', { class: 'ly-hint' }, icon('line-segment', 16), 'Draw along something level: the photo turns to match');
-    el.replaceChildren(h('div', { class: 'ly-angle' }, val), rl.el, h('div', { class: 'ly-chips' }, autoBtn, horizonBtn), hint);
+    const hint = h('p', { class: 'ly-hint' }, icon('line-segment', 16), 'Draw along something level and the photo turns to match');
+    el.replaceChildren(h('div', { class: 'ly-angle' }, autoBtn, val, horizonBtn), rl.el, hint);
     const sync = () => {
       const c = geo();
       val.textContent = `${c.angle > 0 ? '+' : c.angle < 0 ? '−' : ''}${Math.abs(c.angle).toFixed(2)}°`;
@@ -132,16 +142,17 @@ const straighten = {
 
 /** @type {import('../layers/deps.js').Section} */
 const rotate = {
-  id: 'rotate', title: 'Rotate & flip',
+  id: 'rotate', title: 'Turn and flip', bare: true,
   render(el) {
     const turn = (/** @type {number} */ d) => { const g = geo(); setGeo(shaped({ ...g, quarter: (g.quarter + d + 4) % 4 }, g.aspect || 'Original', g.aspect && g.aspect !== 'Original' && g.aspect !== 'Free' ? !g.portrait : !!g.portrait), d > 0 ? 'rotated right' : 'rotated left'); };
-    const flipH = key('Flip', false, () => setGeo({ ...geo(), flipH: !geo().flipH }, 'flipped across'), 'flip-horizontal', 'Flip horizontally');
-    const flipV = key('Flip', false, () => setGeo({ ...geo(), flipV: !geo().flipV }, 'flipped down'), 'flip-vertical', 'Flip vertically');
-    el.replaceChildren(h('div', { class: 'ly-chips' },
-      key('Left', false, () => turn(-1), 'arrow-counter-clockwise', 'Rotate left 90°'),
-      key('Right', false, () => turn(1), 'arrow-clockwise', 'Rotate right 90°'),
-      flipH, flipV));
-    const sync = () => { const c = geo(); setOn(flipH, !!c.flipH); setOn(flipV, !!c.flipV); };
+    const flipH = act('Mirror', 'flip-horizontal', 'Flip horizontally', () => setGeo({ ...geo(), flipH: !geo().flipH }, 'flipped across'));
+    const flipV = act('Flip', 'flip-vertical', 'Flip vertically', () => setGeo({ ...geo(), flipV: !geo().flipV }, 'flipped down'));
+    const swap = act('Swap', 'swap', 'Swap orientation', () => setGeo(shaped(geo(), geo().aspect || 'Original', !geo().portrait), 'swapped'));
+    const size = h('span', { 'aria-live': 'polite' }, ''), reset = h('button', { type: 'button', class: 'ly-text-key', onclick: resetCrop }, 'Reset');
+    el.replaceChildren(
+      h('div', { class: 'ly-acts' }, act('Left', 'arrow-counter-clockwise', 'Rotate left 90°', () => turn(-1)), act('Right', 'arrow-clockwise', 'Rotate right 90°', () => turn(1)), flipH, flipV, swap),
+      h('div', { class: 'ly-size' }, size, reset));
+    const sync = () => { const c = geo(); setOn(flipH, !!c.flipH); setOn(flipV, !!c.flipV); setOn(swap, !!c.portrait); size.textContent = sizeText(); reset.disabled = !cropped(); };
     sync();
     const off = store.listen(() => { if (el.isConnected) sync(); else off(); });
   },
@@ -152,7 +163,7 @@ const rotate = {
 
 /** @type {import('../layers/deps.js').Section} */
 const keystone = {
-  id: 'keystone', title: 'Keystone',
+  id: 'keystone', title: 'Perspective', open: false,
   render(el) {
     let made = false, sl = /** @type {Record<string, any>} */ ({}), g = '';
     const draw = async () => {
@@ -167,7 +178,7 @@ const keystone = {
         sl[k] = s; rows.push(s.el || s);
       }
       const guide = h('button', { type: 'button', class: `ly-chip ly-guided${tools.line === 'guided' ? ' on' : ''}`, onclick: () => { tools.line = tools.line === 'guided' ? '' : 'guided'; tools.lines = []; tools.onDone = () => store.tell(); store.tell(); redraw(); } }, icon('perspective', 16), 'Guided');
-      el.replaceChildren(...rows, h('div', { class: 'ly-chips' }, guide, h('span', { class: 'ly-note' }, 'Draw two lines along what should stand upright')));
+      el.replaceChildren(...rows, h('div', { class: 'ly-chips' }, guide), h('p', { class: 'ly-hint' }, 'Guided: draw two lines along what should stand upright'));
     };
     void draw();
     const off = store.listen(() => { if (el.isConnected) void draw(); else off(); });
@@ -184,5 +195,5 @@ for (const sec of [straighten, rotate, keystone]) {
   };
 }
 
-export const TOOL = { title: 'Crop', icon: 'crop', sections: [aspect, straighten, rotate, keystone], mount() { void deps.docReady(); onPhoto(); }, unmount() { offPhoto(); } };
+export const TOOL = { title: 'Crop', icon: 'crop', sections: [straighten, aspect, rotate, keystone, frame], mount() { void deps.docReady(); onPhoto(); }, unmount() { offPhoto(); } };
 void deps.registerTool('crop', TOOL);

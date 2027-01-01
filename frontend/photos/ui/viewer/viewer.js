@@ -180,7 +180,7 @@ export async function mount(el) {
   const options = () => {
     const top = !cmp.active();
     deps.Z.options({ doubleTap: String(deps.setting('ui.doubleTap', '100')), top: top ? 'starfish' : 'full', external: dr.kind === 'graph',
-      why: cmp.active() ? 'Starfish off in compare' : '', detailFrom: cmp.active() ? 0.999 : 0.37 });
+      why: cmp.active() ? 'Full detail only while comparing' : '', detailFrom: cmp.active() ? 0.999 : 0.37 });
     dr.cap(top ? 'best' : 'full');
   };
   if (!released) bindDrawer(true); else options();

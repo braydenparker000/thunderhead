@@ -1,66 +1,63 @@
 // @ts-check
-// The Layers section: the photo's layers top first (as Capture One lists them), the Background row at the foot (the
-// photo's own adjustments), and under them the chosen layer's opacity. A row: its drag handle (hold and move to
-// reorder), its kind, its name (a double tap renames it), its eye (on/off), and ⋯ (rename, duplicate, copy to other
-// photos, delete — Undo in the line that follows). "Add" opens the menu of kinds. A layer the engine cannot draw as it
-// is (pasted from a newer editor) says so on its row instead of being drawn wrong.
+// The Mask tab's first part. With no mask on the photo: the tiles that start one (add.js). Once there is one: the masks,
+// top first, and "New mask", which brings the tiles back. A row: its drag handle (hold and move to reorder), its kind,
+// its name (a double tap renames it), its eye (on/off), and ⋯ (rename, duplicate, copy to other photos, delete; Undo in
+// the line that follows). A mask the engine cannot draw as it is (pasted from a newer editor) says so on its row
+// instead of being drawn wrong. (The document calls a mask with its adjustments a layer; the owner reads "mask".)
 import * as deps from './deps.js';
 import * as store from './store.js';
 import * as M from './model.js';
 import { h, toast } from './dom.js';
 import { icon } from './icons.js';
-import { openAdd } from './add.js';
+import { tiles } from './add.js';
 
 /** The icon of a kind. @param {string} kind */
-export const kindIcon = (kind) => ({ brush: 'paint-brush', linear: 'gradient', radial: 'circle-dashed', luma: 'sun', color: 'drop', all: 'square', subject: 'person', sky: 'mountains' })[kind] || 'stack';
+export const kindIcon = (kind) => ({ brush: 'paint-brush', linear: 'gradient', radial: 'circle-dashed', luma: 'sun-dim', color: 'drop', all: 'square', subject: 'selection-foreground', sky: 'cloud-sun' })[kind] || 'stack';
 
 /** @param {HTMLElement} el */
 export function renderList(el) {
-  let slider = /** @type {any} */ (null), sliderFor = '', gesture = '', drag = /** @type {any} */ (null), lastListKey = '', lastHeadKey = '';
-  const rows = h('div', { class: 'ly-list', role: 'listbox', 'aria-label': 'Layers' });
+  let drag = /** @type {any} */ (null), lastListKey = '', lastHeadKey = '', lastTilesKey = '', adding = false;
+  const rows = h('div', { class: 'ly-list', role: 'listbox', 'aria-label': 'Masks' });
   const head = h('div', { class: 'ly-list-head' });
-  const foot = h('div', { class: 'ly-list-foot' });
-  el.replaceChildren(head, rows, foot);
+  const start = h('div', {});
+  el.replaceChildren(head, start, rows);
+  const setAdding = (/** @type {boolean} */ on) => { if (adding === on) return; adding = on; draw(); };
 
   const subTextOf = (/** @type {M.Layer} */ l) => {
     const kind = l.mask.items[0]?.kind || 'linear', why = M.renders(l, deps.caps(), store.segmentation());
     if (why.length) return 'Shows after the engine update';
     const done = Object.entries(l.adjust).filter(([, v]) => typeof v === 'number' && v !== 0).sort((a, b) => Math.abs(Number(b[1])) / (b[0] === 'exposure' ? 1 : 100) - Math.abs(Number(a[1])) / (a[0] === 'exposure' ? 1 : 100))
       .slice(0, 2).map(([k, v]) => `${k[0].toUpperCase()}${k.slice(1)} ${Number(v) > 0 ? '+' : '−'}${k === 'exposure' ? Math.abs(Number(v)).toFixed(2) : Math.abs(Math.round(Number(v)))}`);
-    return [`${M.NAMES[kind]}${l.mask.items.length > 1 ? ` + ${l.mask.items.length - 1}` : ''}`, ...(done.length ? done : ['no adjustments yet']), ...(l.opacity < 100 ? [`${l.opacity}%`] : [])].join(' · ');
+    const more = l.mask.items.length - 1, own = l.name.startsWith(M.NAMES[kind]);   // (a mask still called by its kind does not say it twice)
+    return [...(own && !more ? [] : [`${own ? '' : M.NAMES[kind]}${more ? `${own ? '' : ' '}+ ${more} part${more > 1 ? 's' : ''}` : ''}`]), ...(done.length ? done : ['No adjustments yet']), ...(l.opacity < 100 ? [`${l.opacity}%`] : [])].join(' · ');
   };
 
-  const draw = async () => {
+  const draw = () => {
     if (drag || rows.querySelector('.ly-rename')) return;   // a row is being moved or renamed: the list stays as it is until it lands
-    const ls = store.layers(), sel = store.chosenId(), c = deps.caps(), full = ls.length >= c.layers;
-    const headKey = `${ls.length}|${c.layers}|${full}`;
+    const ls = store.layers(), sel = store.chosenId(), c = deps.caps(), fresh = adding || !ls.length;
+    if (!ls.length) adding = false;
+    head.hidden = !ls.length; rows.hidden = fresh; start.hidden = !fresh;
+    const headKey = `${ls.length}|${adding}`;
     if (headKey !== lastHeadKey) {
       lastHeadKey = headKey;
-      const add = h('button', { type: 'button', class: 'ly-add', 'aria-haspopup': 'menu', onclick: (/** @type {MouseEvent} */ e) => openAdd(/** @type {HTMLElement} */ (e.currentTarget)) }, icon('plus', 18), 'Add');
-      head.replaceChildren(...[h('span', { class: 'ly-count' }, `${ls.length} of ${c.layers}`), full ? h('span', { class: 'ly-note' }, `${c.layers} layers is the most for now`) : null, add].filter((x) => !!x).map((x) => /** @type {Node} */ (x)));
+      head.replaceChildren(h('span', { class: 'ly-count' }, adding ? 'New mask' : `${ls.length} mask${ls.length > 1 ? 's' : ''}`),
+        h('button', { type: 'button', class: 'ly-add', 'aria-expanded': String(adding), onclick: () => setAdding(!adding) }, adding ? null : icon('plus', 18), adding ? 'Cancel' : 'New mask'));
+    }
+    const tilesKey = fresh ? `${store.segmentation()}|${c.kinds.join()}|${ls.length >= c.layers}|${ls.length}` : '';
+    if (tilesKey !== lastTilesKey && !start.querySelector('[aria-busy]')) {
+      lastTilesKey = tilesKey;
+      start.replaceChildren(...(fresh ? [tiles(() => { adding = false; lastTilesKey = ''; draw(); })] : []));
     }
     const listKey = `${sel}|${ls.map((l) => `${l.id}:${l.name}:${l.on}:${l.mask.items[0]?.kind || ''}:${l.mask.items.length}:${M.renders(l, c, store.segmentation()).length}`).join('|')}`;
     if (listKey !== lastListKey) {
       lastListKey = listKey;
-      rows.replaceChildren(...[...ls].reverse().map((l, k) => row(l, ls.length - 1 - k, l.id === sel)), bgRow(sel === 'bg'));
+      rows.replaceChildren(...[...ls].reverse().map((l, k) => row(l, ls.length - 1 - k, l.id === sel)));
     } else {
       for (const l of ls) {
         const sub = rows.querySelector(`.ly-row[data-id="${l.id}"] .ly-row-sub`);
         if (sub) { const next = subTextOf(l); if (sub.textContent !== next) sub.textContent = next; }
       }
     }
-    // the chosen layer's opacity, under the list
-    const l = store.chosen();
-    if (!l) { foot.replaceChildren(); slider = null; sliderFor = ''; return; }
-    if (sliderFor !== l.id) {
-      const make = await deps.sliderFn();
-      sliderFor = l.id;
-      slider = make({ control: { id: 'layer.opacity', label: 'Opacity', min: 0, max: 100, step: 1, def: 100, fine: 0.1, unit: '%', format: (/** @type {number} */ v) => `${Math.round(v)}%` },
-        value: l.opacity, start: 100,
-        onInput: (/** @type {number} */ v) => { gesture ||= `opacity:${l.id}:${Date.now()}`; store.opacity(l.id, v, gesture); },
-        onCommit: (/** @type {number} */ v) => { store.opacity(l.id, v, gesture || `opacity:${l.id}:${Date.now()}`); gesture = ''; } });
-      foot.replaceChildren(slider.el || slider);
-    } else slider?.set?.(l.opacity);
   };
 
   /** A layer's row. @param {M.Layer} l @param {number} at its place, bottom 0 @param {boolean} on chosen */
@@ -79,15 +76,11 @@ export function renderList(el) {
     grip.addEventListener('pointerdown', (e) => startDrag(e, l, at, r));
     return r;
   };
-  const bgRow = (/** @type {boolean} */ on) => h('div', { class: `ly-row bg${on ? ' chosen' : ''}`, role: 'option', 'aria-selected': String(on), tabindex: '0', dataset: { id: 'bg' },
-    onclick: () => store.choose('bg'), onkeydown: (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); store.choose('bg'); } } },
-  h('span', { class: 'ly-grip none', 'aria-hidden': 'true' }), h('span', { class: 'ly-kind k-bg', 'aria-hidden': 'true' }, icon('image-square', 18)),
-  h('span', { class: 'ly-row-text' }, h('span', { class: 'ly-row-name' }, 'Background'), h('span', { class: 'ly-row-sub' }, 'The whole photo’s own adjustments')));
 
   /** Reorders by the handle: the row follows the finger, the others make room, and it lands where it was let go. */
   const startDrag = (/** @type {PointerEvent} */ e, /** @type {M.Layer} */ l, /** @type {number} */ at, /** @type {HTMLElement} */ r) => {
     e.stopPropagation(); e.preventDefault();
-    const all = /** @type {HTMLElement[]} */ ([...rows.querySelectorAll('.ly-row:not(.bg)')]), hgt = r.getBoundingClientRect().height, i0 = all.indexOf(r), n = all.length;
+    const all = /** @type {HTMLElement[]} */ ([...rows.querySelectorAll('.ly-row')]), hgt = r.getBoundingClientRect().height, i0 = all.indexOf(r), n = all.length;
     drag = { id: e.pointerId, y: e.clientY, i: i0 };
     r.classList.add('lifted'); /** @type {Element} */ (e.currentTarget).setPointerCapture?.(e.pointerId);
     const grip = /** @type {HTMLElement} */ (e.currentTarget);
@@ -102,18 +95,18 @@ export function renderList(el) {
       grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up);
       const to = drag.i; drag = null;
       for (const x of all) x.style.transform = ''; r.classList.remove('lifted');
-      if (ev.type === 'pointerup' && to !== i0) store.moveLayer(l.id, n - 1 - to); else void draw();   // shown top first: the list's place k is the stack's n − 1 − k
+      if (ev.type === 'pointerup' && to !== i0) store.moveLayer(l.id, n - 1 - to); else draw();   // shown top first: the list's place k is the stack's n − 1 − k
     };
     grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
     void at;
   };
   draw();
-  const off = store.listen(() => { if (el.isConnected) void draw(); else off(); });
+  const off = store.listen(() => { if (el.isConnected) draw(); else off(); });
 }
 
 /** Renames in place: the name becomes a field; Enter or leaving it keeps the new name, Escape the old. @param {M.Layer} l @param {HTMLElement} name */
 function rename(l, name) {
-  const f = h('input', { class: 'ly-rename', type: 'text', value: l.name, maxlength: '40', 'aria-label': 'Layer name' });
+  const f = h('input', { class: 'ly-rename', type: 'text', value: l.name, maxlength: '40', 'aria-label': 'Mask name' });
   name.replaceWith(f); f.focus(); f.select();
   let gone = false;
   const done = (/** @type {boolean} */ keep) => { if (gone) return; gone = true; f.replaceWith(name); if (keep) store.rename(l.id, f.value); store.tell(); };
@@ -124,7 +117,7 @@ function rename(l, name) {
 
 /** A layer's actions. @param {M.Layer} l @param {HTMLElement} from */
 function menu(l, from) {
-  const close = popover(from, 'Layer actions', [
+  const close = popover(from, 'Mask actions', [
     ['pencil-simple', 'Rename', () => { const n = /** @type {HTMLElement | null} */ (document.querySelector(`.ly-row[data-id="${l.id}"] .ly-row-name`)); store.choose(l.id); if (n) rename(l, n); }],
     ['copy', 'Duplicate', () => store.duplicate(l.id)],
     ['clipboard-text', 'Copy to other photos', () => copyLayer(l)],

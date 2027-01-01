@@ -31,7 +31,7 @@ const P = /** @type {Record<string, string>} */ ({
   copy: 'M8 8h11v11H8zM5 16V5h11', paste: 'M9 4h6v3H9zM7 5H5v15h14V5h-2', sync: 'M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4', style: 'M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1-1.7-.6-1 .1-2.3 1.3-2.3H17a4 4 0 0 0 4-4c0-5-4-10-9-10zM7.5 11h.01M10 7.5h.01M14.5 7.5h.01',
   export: 'M12 15V3M7 8l5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', stack: 'M4 9l8-4 8 4-8 4zM4 13l8 4 8-4M4 17l8 4 8-4',
   compare: 'M4 5h7v14H4zM13 5h7v14h-7', info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01', grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
-  sort: 'M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4', import: 'M12 3v12M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4', cull: 'M3 6h18v12H3zM8 18v3M16 18v3',
+  sort: 'M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4', import: 'M12 3v12M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4', cull: 'M4 4h16v11H4zM4 19h3M10.5 19h3M17 19h3', caret: 'M7 10l5 5 5-5',
   disk: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3', album: 'M5 4h14v16H5zM9 4v6l2-1.5L13 10V4',
   zoom: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20M8 10.5h5M10.5 8v5', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
   card: 'M7 3h8l4 4v14H7zM10 7v3M13 7v3M16 9v1', match: 'M3 6h8v12H3zM13 6h8v12h-8zM6 10.5h2M6 13.5h2M16 10.5h2M16 13.5h2', warn: 'M12 3l10 18H2zM12 10v5M12 18h.01', select: 'M5 12a7 7 0 1 0 14 0 7 7 0 0 0-14 0zM9 12l2 2 4-4',

@@ -37,8 +37,11 @@ export async function sample(page, at) {
 export const lum = (c) => (c[0] + c[1] + c[2]) / 3;
 /** The photo's rectangle on screen (client pixels). @param {any} page */
 export const photoRect = (page) => page.evaluate(async () => (await import('/photos/ui/layers/deps.js')).viewer.transform());
+/** Opens the closed sections of the tab on screen. @param {any} page */
+export const openSections = (page) => page.evaluate(() => { for (const t of document.querySelectorAll('.t2-pane:not([hidden]) .t2-sec:not([hidden]) .t2-sec-toggle[aria-expanded="false"]')) /** @type {HTMLElement} */ (t).click(); });
 /** Types a value into a slider by its control id (either package's slider: its value key opens a field). @param {any} page @param {string} id @param {number} v */
 export async function typeValue(page, id, v) {
+  if (!(await page.locator(`[data-control="${id}"]`).count())) await openSections(page);   // (a closed section is not built yet)
   const row = page.locator(`[data-control="${id}"]`).first();
   await row.scrollIntoViewIfNeeded();
   await row.locator('button[class$="-value"]').click();
@@ -72,9 +75,10 @@ export const layersNow = (page) => page.evaluate(async () => JSON.parse(JSON.str
 /** Undo / redo as the editor's top bar does. @param {any} page */
 export const undo = (page) => page.click('.t2-ed [aria-label^="Undo"]').then(() => settled(page));
 export const redo = (page) => page.click('.t2-ed [aria-label^="Redo"]').then(() => settled(page));
-/** Adds a layer from the Add menu. @param {any} page @param {string} words */
+/** Adds a mask by its tile (behind New mask once there is one). @param {any} page @param {keyof typeof TILE} words */
 export async function addLayer(page, words) {
-  await page.click('.ly-add'); await page.click(`.ly-pop-item:has-text("${words}")`);
+  if (!(await page.locator('.ly-tile').count())) await page.click('.ly-add');
+  await page.click(`.ly-tile[data-kind="${TILE[words]}"]`);
   // a gradient is drawn on the photo with one drag (onphoto.js `drawNew`): a radial one from the middle out a quarter of
   // the picture's width, a linear one down from full effect near the top to none at the middle
   const how = DRAWN[words];
@@ -86,4 +90,5 @@ export async function addLayer(page, words) {
   }
   await settled(page);
 }
+const TILE = { Brush: 'brush', 'Radial gradient': 'radial', 'Linear gradient': 'linear', 'Luminance range': 'luma', Sky: 'sky' };
 const DRAWN = /** @type {Record<string, number[][]>} */ ({ 'Radial gradient': [[0.5, 0.5], [0.75, 0.5]], 'Linear gradient': [[0.5, 0.15], [0.5, 0.5]] });

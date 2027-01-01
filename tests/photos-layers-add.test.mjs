@@ -1,25 +1,24 @@
-// The Layers tab's add menu and new gradients (frontend/photos/ui/layers/model.js `addGroups`, `drawn`, `pinOf`): the
-// menu groups what this engine offers under "Found for you" (the AI's kinds) and "Drawn by hand", inventing none; a
+// The Mask tab's new-mask tiles and new gradients (frontend/photos/ui/layers/model.js `addGroups`, `drawn`, `pinOf`): the
+// tiles group what this engine offers (what the AI finds, what is drawn, ranges, parts of people), inventing none; a
 // gradient drawn with one drag is the drag (linear: full effect where it starts, none where it stops; radial: round
 // where it starts); and each layer with a place on the picture has a pin there. Pure: no page.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../frontend/photos/ui/layers/model.js';
 
-const AI = ['object', 'subject', 'background', 'sky', 'people', 'hair'];
-
-test('the add menu: found kinds, then hand-drawn ones, then the rest; only kinds offered', () => {
-  const g = M.addGroups(['brush', 'linear', 'radial', 'luma', 'color', 'all', 'object', 'subject', 'background', 'sky', 'people'], AI);
+test('the new-mask tiles: what the AI finds first, then what is drawn, then ranges, then parts of people; only kinds offered', () => {
+  const g = M.addGroups(['brush', 'linear', 'radial', 'luma', 'color', 'all', 'object', 'subject', 'background', 'sky', 'people', 'hair']);
   assert.deepEqual(g, [
-    { caption: 'Found for you', kinds: ['object', 'subject', 'background', 'sky', 'people'] },
-    { caption: 'Drawn by hand', kinds: ['linear', 'radial', 'brush', 'luma', 'color'] },
-    { caption: '', kinds: ['all'] },
+    { caption: 'Select for me', kinds: ['subject', 'sky', 'people', 'background'] },
+    { caption: 'Draw on the photo', kinds: ['object', 'brush', 'linear', 'radial'] },
+    { caption: 'By tone or color', kinds: ['luma', 'color', 'all'] },
+    { caption: 'Parts of people', kinds: ['hair'] },
   ]);
-  // without the AI package on the site: no empty "Found for you"
-  assert.deepEqual(M.addGroups(['brush', 'linear', 'radial', 'luma', 'color', 'all'], AI).map((x) => x.caption), ['Drawn by hand', '']);
+  // without the AI package on the site: no empty "Select for me"
+  assert.deepEqual(M.addGroups(['brush', 'linear', 'radial', 'luma', 'color', 'all']).map((x) => x.caption), ['Draw on the photo', 'By tone or color']);
   // an engine that offers fewer kinds: only those, none made up
-  assert.deepEqual(M.addGroups(['radial', 'sky'], AI), [{ caption: 'Found for you', kinds: ['sky'] }, { caption: 'Drawn by hand', kinds: ['radial'] }]);
-  const all = M.addGroups(['brush', 'linear', 'subject'], AI).flatMap((x) => x.kinds);
+  assert.deepEqual(M.addGroups(['radial', 'sky']), [{ caption: 'Select for me', kinds: ['sky'] }, { caption: 'Draw on the photo', kinds: ['radial'] }]);
+  const all = M.addGroups(['brush', 'linear', 'subject']).flatMap((x) => x.kinds);
   assert.deepEqual(all.sort(), ['brush', 'linear', 'subject'], 'every kind offered is listed once');
 });
 

@@ -96,16 +96,16 @@ export function bursts(rows) {
 
 const DAY_TITLE = (/** @type {number} */ t, /** @type {number} */ now) => {
   const d = new Date(t), same = (/** @type {Date} */ x) => x.toDateString() === d.toDateString(), today = new Date(now), y = new Date(now - 864e5);
-  if (same(today)) return 'TODAY';
-  if (same(y)) return 'YESTERDAY';
-  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(today.getFullYear() === d.getFullYear() ? {} : { year: 'numeric' }) }).toUpperCase();
+  if (same(today)) return 'Today';
+  if (same(y)) return 'Yesterday';
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(today.getFullYear() === d.getFullYear() ? {} : { year: 'numeric' }) });
 };
 /** The view's sections: days by capture time, imports by import time, star counts by rating, one for names.
  * @param {Row[]} rows sorted @param {Sort} sort @param {'day' | 'import'} by @param {number} [now] @returns {Section[]} */
 export function sectionsOf(rows, sort, by = 'day', now = Date.now()) {
   const out = /** @type {Section[]} */ ([]);
   const keyOf = sort.by === 'name' ? () => 'all' : sort.by === 'rating' ? (/** @type {Row} */ r) => `r${r.rating}` : sort.by === 'added' || by === 'import' ? (/** @type {Row} */ r) => r.batch || `a${dayOf(r.added)}` : (/** @type {Row} */ r) => r.day;
-  const titleOf = (/** @type {Row} */ r) => sort.by === 'name' ? 'BY NAME' : sort.by === 'rating' ? (r.rating ? `${'★'.repeat(r.rating)}` : 'NO STARS') : sort.by === 'added' || by === 'import' ? `IMPORTED ${DAY_TITLE(r.added, now)}` : DAY_TITLE(r.taken, now);
+  const titleOf = (/** @type {Row} */ r) => sort.by === 'name' ? 'By name' : sort.by === 'rating' ? (r.rating ? `${'★'.repeat(r.rating)}` : 'No stars') : sort.by === 'added' || by === 'import' ? `Imported ${DAY_TITLE(r.added, now).replace(/^[TY](?=oday|esterday)/, (c) => c.toLowerCase())}` : DAY_TITLE(r.taken, now);
   rows.forEach((r, i) => { const k = keyOf(r), last = out[out.length - 1]; if (last && last.key === k) last.count++; else out.push({ key: k, title: titleOf(r), start: i, count: 1 }); });
   return out;
 }

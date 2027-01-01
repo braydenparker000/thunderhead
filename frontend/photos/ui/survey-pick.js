@@ -7,6 +7,7 @@ import * as store from '../app/store.js';
 import * as deps from './library/deps.js';
 import { h, icon, sheet, snack, layer, sheetOpen } from './library/dom.js';
 import * as thumbs from './library/thumbs.js';
+import { markKeys } from './library/marks.js';
 
 export const MIN = 2, MAX = 8;
 /** Asks which photos to compare when there are more than eight (or picks all when they fit); null when cancelled.
@@ -42,12 +43,11 @@ export async function surveyFrom(ids) {
 /** The Library's own survey (until WP10's): fitted panes, one chosen. @param {string[]} ids */
 export function showSurvey(ids) {
   let list = [...ids], cur = 0;
-  const panes = h('div.lib-survey-panes'), line = h('p.lib-cull-shot', { role: 'status' });
+  const panes = h('div.lib-survey-panes'), line = h('p.lib-cull-shot', { role: 'status' }), marks = markKeys({ get: () => rec(), set: (patch) => set(patch) });
   const el = h('div.lib-cull.lib-survey', { role: 'dialog', 'aria-label': 'Compare', tabindex: '-1' },
-    h('header.lib-cull-top', null, h('button.lib-icon-btn', { 'aria-label': 'Back to the grid', onclick: () => close() }, icon('back')), h('div.lib-heading', null, h('h2.lib-cull-name', null, 'Compare'), line)),
-    panes,
-    h('footer.lib-plate.lib-cull-plate', null, h('div.lib-cull-stars', { role: 'radiogroup', 'aria-label': 'Rating' }), h('div.lib-cull-flags', { role: 'group', 'aria-label': 'Flag' }),
-      h('div.lib-keys', null, h('button.key.lib-key', { onclick: () => close() }, h('span', null, '‹ GRID')), h('button.lib-key.primary', { onclick: () => { const id = list[cur]; close(); deps.openPhoto(id); } }, h('span', null, 'EDIT ›')))));
+    h('header.lib-cull-top', null, h('button.lib-icon-btn', { 'aria-label': 'Back to the grid', onclick: () => close() }, icon('back')), h('div.lib-heading', null, h('h2.lib-cull-name', null, 'Compare'), line),
+      h('button.lib-pill', { onclick: () => { const id = list[cur]; close(); deps.openPhoto(id); } }, 'Edit')),
+    panes, h('footer.lib-cull-plate', null, marks.el));
   (layer.el || document.body).append(el); el.focus({ preventScroll: true });
   const rec = () => store.photos().find((p) => p.id === list[cur]);
   const draw = () => {
@@ -59,10 +59,9 @@ export function showSurvey(ids) {
         h('span.lib-pane-marks', null, `${p?.rating ? '★'.repeat(p.rating) : ''}${p?.flag === 'pick' ? ' ⚑' : p?.flag === 'reject' ? ' ✕' : ''}`),
         h('button.lib-icon-btn.lib-pane-x', { 'aria-label': `Take ${p?.name || 'it'} out`, onclick: (/** @type {Event} */ e) => { e.stopPropagation(); list.splice(k, 1); if (list.length < MIN) { close(); return; } cur = Math.min(cur, list.length - 1); draw(); } }, icon('x', 18)));
     }));
-    const p = rec(), [stars, flags] = /** @type {HTMLElement[]} */ ([...el.querySelectorAll('.lib-cull-stars, .lib-cull-flags')]);
+    const p = rec();
     line.textContent = p ? `${p.name} · ${cur + 1} of ${list.length}` : '';
-    stars.replaceChildren(...[0, 1, 2, 3, 4, 5].map((n) => h(`button.eng.lib-cull-star${(p?.rating || 0) === n ? '.on' : ''}`, { role: 'radio', 'aria-checked': String((p?.rating || 0) === n), 'aria-label': n ? `${n} stars` : 'No stars', onclick: () => set({ rating: n }) }, n ? '★'.repeat(n) : '✕')));
-    flags.replaceChildren(...(/** @type {const} */ ([['pick', 'PICK ⚑'], ['none', 'UNFLAG'], ['reject', 'REJECT ✕']])).map(([f, t]) => h(`button.eng.lib-cull-flag${p?.flag === f ? '.on' : ''}.${f}`, { 'aria-pressed': String(p?.flag === f), onclick: () => set({ flag: f }) }, h('i.lib-q-dot'), t)));
+    marks.paint();
   };
   /** @param {Partial<store.Photo>} patch */
   const set = (patch) => { store.update(list[cur], patch).catch(() => {}).then(draw); };

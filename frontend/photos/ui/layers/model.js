@@ -53,16 +53,19 @@ export function newLayer(layers, kind, item = {}) {
   return { id: nextId(layers, 'L'), name: nameFor(layers, kind), on: true, opacity: 100, mask: { items: [newItem(kind, item)], invert: false, feather: 0, density: 100 }, adjust: {} };
 }
 
-// ---- the add menu, drawing a new gradient, and each layer's pin on the photo ----
-/** The kinds drawn by hand, in the add menu's order. */
-export const HAND = /** @type {const} */ (['linear', 'radial', 'brush', 'luma', 'color']);
-/** The add menu's groups: the kinds the AI finds, the kinds drawn by hand, then the rest (Fill) under no caption. Only
- * kinds in `kinds` (what this engine and site offer), in their order; an empty group is left out.
- * @param {string[]} kinds @param {string[]} ai the AI kinds @returns {{ caption: string, kinds: string[] }[]} */
-export function addGroups(kinds, ai) {
-  const found = kinds.filter((k) => ai.includes(k)), hand = HAND.filter((k) => kinds.includes(k)), rest = kinds.filter((k) => !found.includes(k) && !hand.includes(/** @type {any} */ (k)));
-  return [{ caption: 'Found for you', kinds: found }, { caption: 'Drawn by hand', kinds: hand }, { caption: '', kinds: rest }].filter((g) => g.kinds.length);
-}
+// ---- the tiles that start a mask, drawing a new gradient, and each layer's pin on the photo ----
+/** A person's parts, offered once the high quality is chosen. */
+export const PARTS = ['hair', 'skin', 'face', 'body', 'clothes', 'brows', 'eyes', 'iris', 'sclera', 'lips', 'teeth'];
+/** The tiles' groups: what the networks find with one tap, what is drawn on the photo, what goes by tone or covers it all. */
+const GROUPS = /** @type {[string, string[]][]} */ ([
+  ['Select for me', ['subject', 'sky', 'people', 'background']],
+  ['Draw on the photo', ['object', 'brush', 'linear', 'radial']],
+  ['By tone or color', ['luma', 'color', 'all']],
+  ['Parts of people', PARTS],
+]);
+/** The groups of tiles for the kinds this engine and site offer, in their order; an empty group is left out.
+ * @param {string[]} kinds @returns {{ caption: string, kinds: string[] }[]} */
+export const addGroups = (kinds) => GROUPS.map(([caption, ks]) => ({ caption, kinds: ks.filter((k) => kinds.includes(k)) })).filter((g) => g.kinds.length);
 /** A gradient drawn with one drag, in mask units: linear from full effect where it started to none where it stopped
  * (feather 100: the fade is the whole of the drag); radial round where it started, `to` being its two radii.
  * @param {'linear' | 'radial'} kind @param {number[]} from @param {number[]} to @returns {Partial<MaskItem>} */

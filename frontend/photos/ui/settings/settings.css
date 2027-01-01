@@ -1,5 +1,5 @@
 /* WP6 the editor's settings pages (EDITOR-ARCHITECTURE.md §5, §7.1): an opaque page (no blur: DESIGN-SYSTEM §6), groups
-   of rows as flat cards, the plate's engraved capitals for sub-heads, Fuji red for what is on (EDITOR.md: one accent). */
+   of rows as flat cards, a plain line over each group, Fuji red for what is on (EDITOR.md: one accent). */
 .ed-settings{background:var(--ed-surface-1)}
 .ed-settings>.ed-bar{background:var(--ed-surface-1)}
 .ed-set-pages{position:relative;flex:1;min-height:0;overflow:hidden}
@@ -8,7 +8,7 @@
 .ed-set-scroll::-webkit-scrollbar{display:none}
 .ed-set-inner{max-width:640px;margin:0 auto;padding:var(--ed-s-1) var(--ed-s-4) calc(var(--ed-s-7) + env(safe-area-inset-bottom))}
 .ed-set-lead{margin:var(--ed-s-1) var(--ed-s-1) var(--ed-s-4);color:var(--ed-ink-3);font-size:var(--ed-fs-small)}
-.ed-set-sub{margin:var(--ed-s-6) var(--ed-s-4) var(--ed-s-2);font-size:var(--ed-fs-micro);font-weight:600;letter-spacing:var(--ed-track-caps);text-transform:uppercase;color:var(--ed-ink-3);text-shadow:var(--ed-engrave)}
+.ed-set-sub{margin:var(--ed-s-6) var(--ed-s-1) var(--ed-s-2);font-size:var(--ed-fs-body);font-weight:600;color:var(--ed-ink)}
 .ed-set-card{margin-bottom:var(--ed-s-3);border-radius:var(--ed-r-row);background:var(--ed-surface-2);box-shadow:var(--ed-e1);overflow:hidden}
 .ed-set-card[hidden]{display:none}
 .ed-set-card>*+*,.ed-set-rows>*+*{box-shadow:inset 0 1px 0 var(--ed-line)}
@@ -31,7 +31,7 @@
 .ed-set-row.stack{flex-direction:column;align-items:stretch;gap:var(--ed-s-2)}
 .ed-set-row:has(.ed-set-where){flex-wrap:wrap}
 .ed-set-row.stack:has(.ed-set-where){flex-wrap:nowrap}
-.ed-set-where{flex-basis:100%;margin-bottom:-6px;font-size:var(--ed-fs-micro);font-weight:600;letter-spacing:var(--ed-track-caps);text-transform:uppercase;color:var(--ed-ink-4)}
+.ed-set-where{flex-basis:100%;margin-bottom:-6px;font-size:var(--ed-fs-label);font-weight:500;color:var(--ed-ink-4)}
 .ed-set-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .ed-set-label{display:flex;align-items:center;gap:6px;font-size:var(--ed-fs-body);font-weight:500;color:var(--ed-ink)}
 .ed-set-help{margin:0;font-size:var(--ed-fs-small);line-height:var(--ed-lh-body);color:var(--ed-ink-3)}
@@ -76,7 +76,7 @@
 .ed-link-btn{display:inline-flex;align-items:center;gap:var(--ed-s-2);min-height:48px;padding:0 var(--ed-s-1);color:var(--ed-red-ink);font-size:var(--ed-fs-body);font-weight:500}
 
 /* the Advanced fold */
-.ed-fold{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:48px;margin-top:var(--ed-s-2);padding:0 var(--ed-s-4);box-sizing:border-box;color:var(--ed-ink-3);font-size:var(--ed-fs-small);font-weight:600;letter-spacing:var(--ed-track-caps);text-transform:uppercase}
+.ed-fold{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:48px;margin-top:var(--ed-s-2);padding:0 var(--ed-s-4);box-sizing:border-box;color:var(--ed-ink-2);font-size:var(--ed-fs-body);font-weight:600}
 .ed-fold .ed-i{transition:transform var(--ed-d-fast) var(--ed-ease-out)}
 .ed-fold[aria-expanded=true] .ed-i{transform:rotate(90deg)}
 

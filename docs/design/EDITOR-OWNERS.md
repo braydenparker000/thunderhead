@@ -83,7 +83,7 @@ Paths are under `frontend/lab/`.
 | `editor/assets/inter-500.woff2` | **unowned in §7.1** → WP6 proposed |  | dropped (gone) |
 | `editor/assets/inter-600.woff2` | **unowned in §7.1** → WP6 proposed |  | dropped (gone) |
 | `editor/assets/inter-700.woff2` | **unowned in §7.1** → WP6 proposed |  | dropped (gone) |
-| `editor/assets/plate.webp` | **unowned in §7.1** → WP7 proposed |  |  |
+| `editor/assets/plate.webp` | **unowned in §7.1** → WP7 proposed | gone 2027-01-01: the plate is flat (EDITOR.md) |  |
 | `editor/assets/sample.jpg` | **unowned in §7.1** → WP6 proposed |  | the boards' demo photo; also compare.js SAMPLE |
 | `editor/assets/weekly-fuji-recipes.json` | **unowned in §7.1** → WP5 proposed |  | read by recipes.js |
 | `editor/boards/Barrel.js` | WP7 |  | deleted |

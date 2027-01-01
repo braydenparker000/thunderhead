@@ -30,7 +30,7 @@ export function bwSection() {
   const all = [ON, ...MIX];
   return {
     id: 'bw', title: 'Black & white', open: false,
-    keys: () => [key('Auto: a black & white mix from the photo\'s colours', () => void auto(), { icon: 'magic-wand', text: 'Auto', cls: 't2-key-auto t2-key-head' })],
+    keys: () => [key('Auto: a black & white mix from the photo\'s colors', () => void auto(), { icon: 'magic-wand', text: 'Auto', cls: 't2-key-auto t2-key-head' })],
     hidden: () => !deps.renders(ON),
     render(el) {
       const sw = toggle({ label: 'Black & white', hint: 'Toning: Color grading', on: bwOn(), onChange: (on) => deps.doc().commit(ON, on, '', `Black & white ${on ? 'on' : 'off'}`) });

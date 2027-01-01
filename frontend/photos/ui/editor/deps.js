@@ -62,6 +62,8 @@ export const ready = (async () => {
   env.sensitivity = () => Number(setting('ui.sliderSensitivity', 1)) || 1;
   env.draft = (on) => { try { S?.setDraft?.(on); } catch { /* none */ } };
   env.absolute = () => setting('ui.sliderAbsolute', false) === true;
+  // (changed on the Settings screen with a photo open: heard here too, or "Adjust with" waited for the next photo)
+  settingsMod?.events?.addEventListener?.('change', (/** @type {any} */ e) => settingEvents.dispatchEvent(new CustomEvent('change', { detail: e.detail || {} })));
 })();
 
 /** Whether the tools read and write the edit document: the open photo's document is open (the session opens it). */

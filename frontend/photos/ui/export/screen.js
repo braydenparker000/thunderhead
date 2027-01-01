@@ -17,7 +17,7 @@ import { runView } from './run.js';
 /** @typedef {import('./runner.js').Dest} Dest */
 
 const recipes = () => /** @type {Recipe[]} */ (deps.setting('export.recipes'));
-let netName = 'Starfish';
+let netName = 'Anvil';   // (until the phone says which network it runs)
 const syncModel = (/** @type {string} */ n) => { if (n && n !== netName) { netName = n; if (S.body && runner.run.status === 'idle') soon(); } };
 void import(/* computed path: keeps export package isolated */ ['/lab/engine', 'neural.js'].join('/')).then((m) => {
   if (m.activeModelName) syncModel(m.activeModelName());
@@ -27,8 +27,8 @@ globalThis.addEventListener?.('th-model', (e) => syncModel(/** @type {CustomEven
 // (Until 2026-12-12 a first row offered 'Classic (Fast)', an export without the network. The owner tried it: "It wasn't
 // fast at all. Super noisy." It is gone; a photo is exported the way it is shown.)
 const detailRows = () => /** @type {['full' | 'starfish' | 'ultra', string, string][]} */ ([
-  ['starfish', netName, 'The neural network: the finest detail and the least noise. Best.'],
-  ['ultra', 'Ultra', `${netName} looking four ways and keeping what agrees: cleaner still, about four times as long.`],
+  ['starfish', netName, 'The neural network: the finest detail and the least noise.'],
+  ['ultra', 'Ultra', 'The same, looking four times and keeping what agrees: cleaner still, about four times as long.'],
 ]);
 
 /** The screen's state while it is shown. */
@@ -120,7 +120,7 @@ function summaryCard(sum, ms, best, sensor) {
   return h('div', { class: 'xp-card xp-sum' },
     h('div', { class: 'xp-eq' }, num(sum.photos, sum.photos === 1 ? 'photo' : 'photos'), h('span', { class: 'xp-op' }, '×'), num(sum.recipes, sum.recipes === 1 ? 'recipe' : 'recipes'), h('span', { class: 'xp-op' }, '='), num(sum.files, sum.files === 1 ? 'file' : 'files', true)),
     h('div', { class: 'xp-per' }, ...sum.per.map((p) => h('div', { class: 'xp-per-row' }, h('span', { class: 'xp-per-n' }, p.name), h('span', { class: 'xp-per-v' }, `${p.varies ? 'up to ' : ''}${p.w} × ${p.h}`), h('span', { class: 'xp-per-f' }, `${p.format.toUpperCase()} ${p.bits}-bit · ${p.space === 'srgb' ? 'sRGB' : 'P3'}`)))),
-    h('div', { class: 'xp-tot' }, stat('Size', `≈ ${mb(sum.bytes)}`), stat('Time', ms === null ? 'Timed after the first' : deps.about(ms).replace('about ', '≈ '), ms === null), stat('Free', S.room === null ? '—' : mb(S.room))),
+    h('div', { class: 'xp-tot' }, stat('Size', `≈ ${mb(sum.bytes)}`), stat('Time', ms === null ? 'After the first' : deps.about(ms).replace('about ', '≈ '), ms === null), stat('Free', S.room === null ? '—' : mb(S.room))),
     S.made >= 0.01 ? h('p', { class: 'xp-note' }, icon('info', 16), h('span', {}, `${Math.round(S.made * 100)} % of this photo’s export is made already: it carries on from there.`)) : null,
     tight ? h('p', { class: 'xp-note warn' }, icon('warning-circle', 16), h('span', {}, `Space is tight: about ${mb(/** @type {number} */ (S.room))} free, and this export needs about ${mb(need)} while it works. Free some space or export fewer files.`)) : null);
 }

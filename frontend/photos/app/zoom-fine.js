@@ -41,7 +41,7 @@ export function starfish(z) {
     // Never hang the "Loading Starfish" badge during a long GPU-reset cooldown (gentle.js)
     if (level('starfish')) {
       const ms = waitIn('starfish');
-      if (ms > 15_000) { setStage('full', 1, 'Starfish: resting after a GPU reset'); if (!coolSaid) { coolSaid = true; tell('Starfish is resting after a GPU reset; showing standard detail'); } return; }
+      if (ms > 15_000) { setStage('full', 1, 'Starfish: resting after a GPU reset'); if (!coolSaid) { coolSaid = true; tell('The phone’s graphics chip is resting; showing standard detail'); } return; }
       if (ms > 0) { await wait('starfish'); if (!mine() || photo.whole() !== big) return; }
     }
     const cw = Math.min(CAP, Math.max(8, Math.round(w))), ch = Math.min(CAP, Math.max(8, Math.round(h)));
@@ -53,7 +53,7 @@ export function starfish(z) {
         letFine(); if (!room(viewMem(cw, ch, true))) z.drop();
         if (!room(viewMem(cw, ch, true))) {
           note('fine', 0, { left: 1, memory: 1 }); setStage('full', 1, 'Starfish: not enough memory now');
-          if (!memSaid) { memSaid = true; tell('Not enough GPU memory for Starfish at this zoom'); }
+          if (!memSaid) { memSaid = true; tell('Not enough memory for the best detail at this zoom'); }
           return;
         }
         const p = (async () => {

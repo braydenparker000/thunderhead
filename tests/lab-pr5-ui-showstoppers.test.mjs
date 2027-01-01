@@ -84,7 +84,7 @@ test('PR 5 Track A source invariants: dial, graph-draw, pick, screen, tools, lay
   assert.match(mask, /\$\{x\.id\}:\$\{x\.kind\}:\$\{x\.op\}/);
 
   const adjust = read('frontend/photos/ui/layers/adjust.js');
-  assert.match(adjust, /tSig !== targetSig/);
+  assert.match(adjust, /key === made/);   // (the same mask and controls: the sliders are moved, never made again under a finger)
 
   const list = read('frontend/photos/ui/layers/list.js');
   assert.match(list, /closeActivePop\?\.\(\)/);
