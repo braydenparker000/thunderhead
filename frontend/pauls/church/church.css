@@ -1,0 +1,18 @@
+/* The church's own page (index.html), a frame under home: its two canvases, the words while it opens, and the small line
+   at the top that tells how it runs, opens to the phone's own test, and holds the credits. */
+@font-face{font-family:"EB Garamond";font-style:normal;font-weight:400 700;font-display:swap;src:url("/worlds/fonts/eb-garamond.woff2") format("woff2")}
+html,body{margin:0;height:100%;background:#050403;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#rest{visibility:hidden}
+#wait{position:fixed;inset:0;display:grid;place-items:center;padding:0 24px;color:#d9b46a;font:500 21px/1.5 "EB Garamond",Georgia,serif;letter-spacing:.02em;text-align:center;pointer-events:none}
+#line{position:fixed;left:6px;top:calc(6px + env(safe-area-inset-top,0px));max-width:calc(100% - 12px);box-sizing:border-box;padding:8px 10px;border-radius:8px;color:rgba(217,201,168,.62);font:11px/1.45 ui-monospace,Menlo,monospace;text-align:left;white-space:pre-wrap;text-shadow:0 1px 3px #000}
+#line b{font-weight:400}
+[data-under] #line{visibility:hidden}
+#line.open{color:#d9c9a8;background:rgba(6,5,3,.88);font-size:12px;max-height:calc(100% - 12px);overflow:auto;overscroll-behavior:contain;user-select:text;-webkit-user-select:text}
+#copy{display:none;margin-top:8px;min-height:44px;padding:9px 16px;border:0;border-radius:6px;color:#1a1408;background:#d9c9a8;font:inherit}
+#line.open #copy{display:block}
+#light{display:block;margin-top:6px;padding:9px 16px;border:1px solid rgba(217,201,168,.4);border-radius:6px;color:#d9c9a8;background:none;font:inherit}
+#line:not(.open) #light,#light[hidden]{display:none!important}
+#credit{display:none;margin-top:10px;color:#a8997b;font:13px/1.45 Georgia,serif;white-space:normal}
+#line.open #credit{display:block}
+#credit summary{padding:10px 0}

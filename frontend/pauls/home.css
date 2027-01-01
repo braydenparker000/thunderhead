@@ -1,0 +1,29 @@
+/* The look St Paul's on home (pauls/home.js). ui/theme.js adds this sheet on home's document while the look is chosen.
+   Every rule waits for <html data-pauls>: the church is coming ("soon" before its script runs, then "loading") or stands
+   ("ready"); gone when it is not (signed out, no WebGL2, a failed load), and home is as it was. data-pauls-in: one is in
+   the church itself, and home is put away; without it home lies over the church, which is dark and still. By candlelight, so
+   the shell around it is in its dark theme (ui/theme.js). */
+:root[data-pauls] .app{background:#050403}
+:root[data-pauls] .app>:is(.field,.grain),:root[data-pauls] #edge{display:none}
+.pauls{position:absolute;inset:0;z-index:1;overflow:hidden;background:#050403}
+.pauls-church{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#050403;color-scheme:dark}
+.pauls-scrim{position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(6,5,7,.72),rgba(6,5,7,.8) 60%,rgba(6,5,7,.9));opacity:0;transition:opacity .3s ease}
+:root[data-pauls]:not([data-pauls-in]) .pauls-scrim,.app:has(#brief:not([inert])) .pauls-scrim{opacity:1;pointer-events:auto}
+
+/* Home, put away while one is in the church; the island too, whose player is one tap off */
+:root[data-pauls] #home{transition:opacity .25s ease,visibility .25s}
+:root[data-pauls="soon"] #home,:root[data-pauls-in] #home{opacity:0;visibility:hidden;pointer-events:none}
+:root[data-pauls-in] .th-island{opacity:0!important;pointer-events:none!important}
+
+/* The one thing of the app's in the church: a small gold roundel with the cloud, at the foot; at home it stands at the top */
+.pauls-door{position:absolute;z-index:7;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));width:52px;height:52px;margin-left:-26px;border-radius:50%;cursor:pointer;touch-action:none;outline-offset:3px;background:radial-gradient(circle at 36% 28%,#3a2c18,#140d07 72%);box-shadow:inset 0 0 0 1.5px #c99b4e,inset 0 0 0 4px #1a110a,inset 0 0 0 5px rgba(217,180,106,.45),0 6px 16px -4px #000;transition:transform .25s ease,opacity .25s ease}
+.pauls-door::before{content:"";position:absolute;inset:13px;background:linear-gradient(160deg,#ffe9b4,#cf9a45);mask:var(--pauls-mark) center/contain no-repeat;--pauls-mark:url("church.svg")}
+:root[data-pauls-in] .pauls-door::before{--pauls-mark:url("cloud.svg")}
+.pauls-door:active{transform:scale(.94)}
+:root[data-pauls]:not([data-pauls-in]) .pauls-door{bottom:auto;top:calc(4px + env(safe-area-inset-top,0px));width:44px;height:44px;margin-left:-22px}
+:root[data-pauls]:not([data-pauls-in]) .pauls-door::before{inset:10px}
+.pauls-door.news::after{content:"";position:absolute;right:1px;top:1px;width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#e0634f,#8a1b12);box-shadow:0 0 0 2px #140d07}
+.app:has(#brief:not([inert])) .pauls-door,.app:has(>.spage) .pauls-door{opacity:0;pointer-events:none}
+
+/* Settings that do nothing here: home's field and its glow, and day or night */
+:root[data-pauls] :is(.spage,.sheet,.csheet) :is(.row,.seg-field):is([data-key="appearance.field"],[data-key="appearance.idle_glow"]),:root[data-pauls] #set-theme{display:none}

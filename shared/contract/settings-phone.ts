@@ -18,9 +18,11 @@ export const PHONE_SETTINGS = [
   // Worlds Without Number (2026-12-22, frontend/worlds/; the owner: "You can replace the chapel look in the look
   // options in settings with this look"): home is a great room among the stars that holds the whole app, the rest of
   // the shell Classic in its dark theme. ui/theme.js turns a stored `chapel` into it.
+  // St Paul's (2027-01-01, frontend/pauls/; the owner: "My end goal would be to add a 4th design option"): the cathedral's
+  // inside by candlelight under Classic's home, to be walked and tried on the owner's phone first.
   { ...LOOK, key: 'appearance.look', label: 'Look', default: 'ink-lamp', attr: 'data-look',
-    detail: 'Ink and Lamp: grey metal by day and black by night, with red lettering and keys you press. Classic: the look before it. Worlds Without Number: home is a great candlelit room among the stars, all your own, where each part of the app has its place (its pictures, about 55 MB, are kept on this phone); the rest is Classic, always dark.',
-    options: o('ink-lamp:Ink and Lamp', 'classic:Classic', 'worlds:Worlds') },
+    detail: 'Ink and Lamp: grey metal by day and black by night, with red lettering and keys you press. Classic: the look before it. Worlds Without Number: home is a great candlelit room among the stars, all your own, where each part of the app has its place (its pictures, about 55 MB, are kept on this phone); the rest is Classic, always dark. St Paul’s: home is the inside of the cathedral by candlelight, to walk about in, with Classic’s home one tap away over it (its pictures, about 270 MB, come as you walk and are kept on this phone).',
+    options: o('ink-lamp:Ink and Lamp', 'classic:Classic', 'worlds:Worlds', 'pauls:St Paul’s') },
   { ...LOOK, key: 'appearance.accent', label: 'Accent intensity', default: 'calm', attr: 'data-accent-intensity',
     detail: 'How strongly the blue shows on buttons, switches and links.', options: o('soft:Soft', 'calm:Calm', 'vivid:Vivid') },
   { ...LOOK, key: 'appearance.glass', label: 'Glass', default: 'frosted', attr: 'data-glass',

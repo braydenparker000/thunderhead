@@ -62,3 +62,6 @@
 .spage .sform:has(#workshop-pick){margin:12px 16px}
 #workshop-bar{display:block;width:calc(100% - 32px);height:6px;margin:12px 16px;accent-color:var(--accent-fill)}
 .ssearch{margin-bottom:14px}
+/* Four looks in one row: the longest name takes two lines, and the row is as tall as they are (Ink and Lamp has its own keys) */
+:root:not([data-look="ink-lamp"]) [data-key="appearance.look"] .seg{height:46px}
+:root:not([data-look="ink-lamp"]) [data-key="appearance.look"] .seg-option{line-height:1.25}
