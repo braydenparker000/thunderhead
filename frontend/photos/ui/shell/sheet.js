@@ -5,6 +5,7 @@
 // grabber or title drags it between them; its height moves by transform only (motion.js), and the scroller below is
 // padded by what is off screen so its last row can always be reached. Flat glass, no blur (DESIGN-SYSTEM rule 9).
 import { h, icon } from './dom.js';
+import { pull } from '../controls/pull.js';
 import { overlay, uiState, keepUiState } from '../../app/router.js';
 import { play, scrim as fadeScrim, sheet as slide, reduced } from '../motion/motion.js';
 
@@ -99,6 +100,7 @@ export function openSheet(o) {
     grab.setAttribute('aria-valuemin', '0'); grab.setAttribute('aria-valuemax', String(heights.length - 1));
     grab.addEventListener('keydown', (e) => { const i = heights.indexOf(/** @type {Height} */ (at)), d = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0; if (!d) return; e.preventDefault(); place(heights[Math.max(0, Math.min(heights.length - 1, i + d))]); grab.setAttribute('aria-valuenow', String(heights.indexOf(/** @type {Height} */ (at)))); });
   }
+  else pull(box, { close, dim, head });
   // in: the dim fades, the sheet comes up to its height
   fadeScrim(dim);
   if (at === 'auto') slide(box);

@@ -5,6 +5,7 @@
 // changing photo (DESIGN-SYSTEM rule 9). With the shell (WP6) these are its `sheet:<id>` layers on the back
 // ladder.
 import { h } from '../controls/h.js';
+import { pull } from '../controls/pull.js';
 import { icon } from '../controls/icons.js';
 import { sign } from '../controls/signs.js';
 import * as deps from './deps.js';
@@ -47,6 +48,7 @@ export function pop(o) {
   const esc = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Escape' && [...open].pop() === close) { e.preventDefault(); e.stopPropagation(); close(); } };
   document.addEventListener('keydown', esc, true);
   x.addEventListener('click', close); dim.addEventListener('click', close);
+  pull(box, { close, dim, head: /** @type {HTMLElement} */ (box.firstElementChild) });
   open.add(close);
   o.body(body, close);
   box.focus({ preventScroll: true });

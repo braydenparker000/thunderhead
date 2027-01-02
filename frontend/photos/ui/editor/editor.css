@@ -5,7 +5,7 @@
 .t2-ed{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--ed-bg);color:var(--ed-ink);font-family:var(--ed-font);letter-spacing:var(--ed-track);overflow:hidden;
   -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 :where(.t2-ed) :where(button){font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
-.t2-ed :focus-visible{outline:var(--ed-focus);outline-offset:2px}
+.t2-ed :focus-visible:not(:where(input:not([type=range]),textarea)){outline:var(--ed-focus);outline-offset:2px}
 .t2-i{display:block;flex:none}
 /* the one solid key: white, drawn a little smaller than the finger's room */
 .t2-done,.t2-primary{position:relative;isolation:isolate;height:44px;padding:0 17px;color:var(--ed-paper-ink)!important;font-size:var(--ed-fs-small);font-weight:500;white-space:nowrap}

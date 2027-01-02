@@ -5,6 +5,7 @@
 // (its safe answer focused, COPY.md §2 rule 4) and a snackbar with one action (Undo). Sheets are rungs of the back
 // ladder when the router is there (deps.js `overlay`); Escape and the scrim close them always.
 import { glyph, starRow } from '../controls/glyphs.js';
+import { pull } from '../controls/pull.js';
 import * as deps from './deps.js';
 
 /** An element: `h('button.key.wide', { onclick, 'aria-label': 'x' }, 'text', child)`. Keys starting with `on` bind
@@ -53,7 +54,8 @@ export function sheet(o) {
   const panel = h(`div.lib-sheet${o.wide ? '.wide' : ''}`, { role: 'dialog', 'aria-modal': 'true', 'aria-label': o.label || o.title, tabindex: '-1' },
     h('div.lib-sheet-head', null, h('h2.lib-sheet-title', null, o.title), h('button.lib-icon-btn', { 'aria-label': 'Close', onclick: close }, icon('x'))),
     h('div.lib-sheet-body', null, o.body), o.foot ? h('div.lib-sheet-foot', null, o.foot) : null);
-  const wrap = h('div.lib-sheet-wrap', null, h('div.lib-scrim', { onclick: close }), panel);
+  const dim = h('div.lib-scrim', { onclick: close }), wrap = h('div.lib-sheet-wrap', null, dim, panel);
+  if (!o.wide) pull(panel, { close, dim, head: /** @type {HTMLElement} */ (panel.firstElementChild) });
   host.append(wrap); open.push(me);
   deps.overlay('sheet', `library-${o.title}`, () => { closeRoute = null; close(); }).then((c) => { if (typeof c === 'function') { if (closed) c(); else closeRoute = c; } }, () => {});
   const first = () => /** @type {HTMLElement} */ (panel.querySelector('[autofocus]') || panel).focus({ preventScroll: true });   // (the sheet itself, unless it names a key: a ring round the first field asked for typing)

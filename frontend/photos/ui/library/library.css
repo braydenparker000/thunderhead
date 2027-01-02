@@ -4,7 +4,7 @@
    is 44 px or more. Tokens from ui/tokens.css. */
 .lib{color-scheme:dark;--lib-glass:rgba(12,12,13,.78);position:absolute;inset:0;display:flex;flex-direction:column;background:var(--ed-bg);color:var(--ed-ink);font-family:var(--ed-font);font-weight:500;letter-spacing:var(--ed-track);padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overflow:hidden}
 :where(.lib) button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
-.lib button:focus-visible,.lib input:focus-visible,.lib select:focus-visible,.lib textarea:focus-visible,.lib .lib-tile:focus-visible{outline:var(--ed-focus);outline-offset:-2px}
+.lib button:focus-visible,.lib input[type=range]:focus-visible,.lib select:focus-visible,.lib .lib-tile:focus-visible{outline:var(--ed-focus);outline-offset:-2px}
 .lib .ic{flex:none;display:block}
 .lib [hidden]{display:none !important}
 
@@ -217,6 +217,7 @@
 .lib-tog .gl{display:block}
 .lib-range{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding-left:10px;font-size:var(--ed-fs-small);color:var(--ed-ink-3)}
 .lib-num{flex:1;min-width:0;height:44px;box-sizing:border-box;padding:0;border:0;background:none;color:var(--ed-ink);font:500 var(--ed-fs-input) var(--ed-font);letter-spacing:inherit;color-scheme:dark}
+.lib-num:focus{outline:none;box-shadow:0 -1px 0 var(--ed-ink) inset}
 .lib-num.date{position:relative;font-size:var(--ed-fs-small)}
 .lib-num.date::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;opacity:0}   /* (the whole date opens the calendar) */
 .lib-filters>.lib-row{margin-top:2px}
