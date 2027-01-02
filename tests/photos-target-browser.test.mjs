@@ -24,6 +24,8 @@ test('its line in the menu can be pressed, a drag on the photo changes that part
   const tones = () => page.evaluate(async (t) => { const d = (await import('/photos/ui/editor/deps.js')).doc(); return t.map((p) => Number(d.get(p))); }, TONES);
   const steps = () => page.evaluate(async (S) => (await import(S)).history().steps.length, SESSION);
   await rest();
+  // (the photo's pixels are not there the first two times, as over a photo still being drawn: they are asked for again)
+  await page.evaluate(async () => { const { engine } = await import('/photos/ui/editor/deps.js'), real = engine.pixels; let none = 2; engine.pixels = async () => (none-- > 0 ? null : real()); });
   await page.click('#t2-tab-light', { timeout: 10_000 });   // real presses, the word again and the line in its menu: whatever lies over them would take them
   await page.click('.t2-more [data-door="aim"]', { timeout: 10_000 });
   await page.waitForSelector('.t2-ed.aiming');

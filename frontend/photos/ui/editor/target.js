@@ -25,13 +25,14 @@ export function target(sheet) {
   let layer = /** @type {HTMLElement | null} */ (null), gone = () => {}, im = /** @type {ImageData | null} */ (null), stamp = -1;
   const fits = () => ['light', 'color'].includes(sheet.tab()) && ['', 'aim', 'curves', 'mixer', 'bw'].includes(sheet.alone());
   /** The photo's pixels as shown now, read ahead so a finger does not wait for them; one reading at a time (a second one asked for
-   * beside it can come back with nothing), asked again when it does. @type {Promise<ImageData | null> | null} */
+   * beside it can come back with nothing), asked again when it does: a few times by itself, over a photo still being drawn. @type {Promise<ImageData | null> | null} */
   let reading = null;
-  const read = () => (reading ||= deps.engine.pixels().catch(() => null).then((x) => { reading = null; if (x && layer) { im = x; layer.dataset.ready = ''; } else if (!x) stamp = -1; return x; }));
+  let again = 0, misses = 0;
+  const read = () => (reading ||= deps.engine.pixels().catch(() => null).then((x) => { reading = null; if (x && layer) { im = x; misses = 0; layer.dataset.ready = ''; } else if (!x) { stamp = -1; clearTimeout(again); if (layer && ++misses < 20) again = window.setTimeout(look, 300); } return x; }));
   const look = () => { if (!layer || deps.drafting() || stamp === deps.engine.stamp()) return; stamp = deps.engine.stamp(); void read(); };
   const pixels = async () => { for (let i = 0; i < 3 && layer; i++) { const x = await read(); if (x) return x; } return null; };
   const off = deps.onSession(look);
-  const stop = () => { if (!layer) return; gone(); gone = () => {}; layer = null; im = null; stamp = -1; sheet.changed(false); };
+  const stop = () => { if (!layer) return; gone(); gone = () => {}; layer = null; im = null; stamp = -1; misses = 0; clearTimeout(again); sheet.changed(false); };
 
   /** What a drag from a colour moves: `set(d)` lays a change of d (−100..100) and says what it came to.
    * @param {number[]} rgb @returns {null | Held} */

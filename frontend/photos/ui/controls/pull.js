@@ -9,6 +9,7 @@ const OWN = '.ed-slide,.t2-sl,.t2-sl-track,input[type=range],[role=slider],[data
 export function pull(box, o) {
   /** @type {null | { x: number, y: number, head: boolean, on: boolean, d: number, way: number[][], el: Element }} */
   let g = null;
+  if (o.head) o.head.style.touchAction = 'none';   // (nothing scrolls from the title, so a touch there stays ours: one that lands while the list still glides, or while the page is busy, was the browser's)
   const top = (/** @type {Element | null} */ el) => { for (let e = el; e && e !== box; e = e.parentElement) if (e.scrollTop > 0) return false; return true; };
   const lay = (/** @type {number} */ d) => { box.style.transform = d ? `translateY(${d.toFixed(1)}px)` : ''; if (o.dim) o.dim.style.opacity = d ? String(Math.max(0, 1 - d / (box.offsetHeight || 1))) : ''; };
   box.addEventListener('touchstart', (e) => {
@@ -21,10 +22,10 @@ export function pull(box, o) {
     const p = e.touches[0], dx = p.clientX - g.x, dy = p.clientY - g.y;
     if (!g.on) {
       if (Math.hypot(dx, dy) < 6) return;
-      if (dy <= Math.abs(dx) || !e.cancelable || !(g.head || top(g.el))) { g = null; return; }
+      if (dy <= Math.abs(dx) || !(g.head || (e.cancelable && top(g.el)))) { g = null; return; }
       g.on = true; g.y += 6;
     }
-    e.preventDefault();
+    if (e.cancelable) e.preventDefault();
     g.d = Math.max(0, p.clientY - g.y); g.way.push([e.timeStamp, g.d]); if (g.way.length > 8) g.way.shift(); lay(g.d);
   }, { passive: false });
   const back = () => { const d = g?.d || 0; if (o.dim) o.dim.style.opacity = ''; if (d) play(box, [{ transform: 'none' }, { transform: 'none' }], { spring: 'pop' }); else lay(0); };   // (from where the finger left it: motion.js `play`)

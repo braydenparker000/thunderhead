@@ -73,8 +73,17 @@ test('a sheet under a finger: a little down and it springs back, far down and it
   await swipe(cdp, Array.from({ length: 12 }, (_, i) => [x0 + dir * i * 12, b.y + b.height / 2 + i]));
   assert.notEqual(await size.inputValue(), was, 'the range moved by its own drag');
   assert.ok(await sheet.isVisible(), 'the sheet stays');
+  await page.evaluate(() => { const g = /** @type {any} */ (globalThis); g.touches_ = []; for (const k of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) addEventListener(k, (e) => g.touches_.push(`${k.slice(5)}${e.cancelable ? '' : ' (the browser’s)'} ${Math.round(/** @type {TouchEvent} */ (e).changedTouches[0].clientY)}`), { capture: true, passive: true }); });
   await swipe(cdp, down(at, 320), 30);
-  await sheet.waitFor({ state: 'detached', timeout: 5_000 });
+  await until(async () => (await sheet.count()) === 0, { message: 'far down closes it', timeout: 5_000 }).catch(async (e) => { throw new Error(`${e.message}; touches: ${await page.evaluate(() => /** @type {any} */ (globalThis).touches_.join(', '))}`); });
+  // a touch the browser would not give up (the list still gliding as the finger lands on the title) pulls it all the same
+  await page.getByRole('button', { name: 'Menu' }).click(); await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    const t = /** @type {Element} */ (document.querySelector('.lib-sheet-title')), r = t.getBoundingClientRect(), x = r.x + 20, y = r.y + 10;
+    const fire = (/** @type {string} */ type, /** @type {number} */ d) => { const p = new Touch({ identifier: 5, target: t, clientX: x, clientY: y + d }); t.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: false, touches: type === 'touchend' ? [] : [p], changedTouches: [p] })); };
+    fire('touchstart', 0); for (let d = 20; d <= 300; d += 40) fire('touchmove', d); fire('touchend', 300);
+  });
+  await until(async () => (await sheet.count()) === 0, { message: 'and so does a touch that cannot be taken from the browser', timeout: 5_000 });
   assert.deepEqual(errors, []);
   await page.context().close();
 });
