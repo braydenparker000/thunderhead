@@ -9,28 +9,11 @@ import { icon } from '../controls/icons.js';
 import { addPoint, movePoint, LINEAR } from '../controls/curve.js';
 import * as deps from './deps.js';
 import { colourAt, photoEl, stopPicking } from './pick.js';
-import { setActive, BAND_HUE } from '../tools/kit.js';
+import { bandsAt, toneAt } from './part.js';
+import { setActive } from '../tools/kit.js';
 import { curveChannel, lumaOf } from '../tools/curves.js';
 import { mixerBy } from '../tools/color-editor.js';
 import { bwOn } from '../tools/bw.js';
-
-/** The tone control a brightness belongs to (0 black .. 1 white, as shown). @param {number} l */
-export const toneAt = (l) => (l < 0.1 ? 'light.blacks' : l < 0.36 ? 'light.shadows' : l < 0.62 ? 'light.brightness' : l < 0.88 ? 'light.highlights' : 'light.whites');
-/** The colour bands a colour is made of, and how much of each (1 in all): the two its hue stands between. None for a grey.
- * @param {number[]} rgb 0..1 @returns {[string, number][]} */
-export function bandsAt([r, g, b]) {
-  const hi = Math.max(r, g, b), lo = Math.min(r, g, b), c = hi - lo;
-  if (c < 0.03) return [];
-  const hue = ((hi === r ? ((g - b) / c) % 6 : hi === g ? (b - r) / c + 2 : (r - g) / c + 4) * 60 + 360) % 360;
-  const at = Object.entries(BAND_HUE).sort((x, y) => x[1] - y[1]);
-  for (let i = 0; i < at.length; i++) {
-    const [name, from] = at[i], [next, to0] = at[(i + 1) % at.length], to = to0 <= from ? to0 + 360 : to0, q = hue < from ? hue + 360 : hue;
-    if (q < from || q >= to) continue;
-    const k = (q - from) / (to - from);
-    return /** @type {[string, number][]} */ ([[name, 1 - k], [next, k]]).filter(([, w]) => w > 0.12).sort((x, y) => y[1] - x[1]);
-  }
-  return [];
-}
 
 /** @param {{ tab: () => string, alone: () => string }} sheet what is up now */
 export function target(sheet) {
@@ -88,7 +71,8 @@ export function target(sheet) {
       const pt = deps.viewer()?.toPicture?.(e.clientX, e.clientY);
       if (!pt || !(pt.u >= 0 && pt.u <= 1 && pt.v >= 0 && pt.v <= 1)) return;
       const id = gestureId(), take = (/** @type {ImageData | null} */ x) => { if (x) { im = x; me.w = held(colourAt(x, pt.u, pt.v)); } };
-      const me = g = /** @type {NonNullable<typeof g>} */ ({ id: e.pointerId, y: e.clientY, g: id, w: null, n: 0, last: 0, raf: 0, got: Promise.resolve() });
+      const me = /** @type {{ id: number, y: number, g: string, w: ReturnType<typeof held>, got: Promise<unknown>, n: number, last: number, raf: number }} */ ({ id: e.pointerId, y: e.clientY, g: id, w: null, n: 0, last: 0, raf: 0, got: Promise.resolve() });
+      g = me;
       try { l.setPointerCapture(e.pointerId); } catch { /* still followed */ }
       if (im) take(im); else me.got = deps.engine.pixels().then(take);   // (the photo's pixels are still being read: the drag counts from where it began)
       if (me.w) place(e.clientX, e.clientY, me.w.set(0, id, false));

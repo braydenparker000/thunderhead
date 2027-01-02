@@ -33,6 +33,7 @@
 /* where the value stands: an index mark at the tile's top and foot */
 .t2-sl-thumb{position:absolute;left:0;top:0;width:3px;height:100%;background:linear-gradient(currentColor 8px,transparent 0,transparent calc(100% - 8px),currentColor 0);color:#6c6c6c;transform-origin:50% 50%}
 .t2-sl:is(.edited,.active,.dragging) .t2-sl-thumb{color:var(--ed-red-mark)}
+:is(.t2-tl .t2-sl.low,.t2-sl.lower):not(.fine) .t2-sl-thumb{background:linear-gradient(transparent calc(100% - 8px),currentColor 0)}
 .t2-sl.fine .t2-sl-thumb{background:currentColor}
 :is(#ed-shell,body) .t2-sl .t2-sl-track:focus-visible{outline:none!important}
 .t2-sl:has(.t2-sl-track:focus-visible){box-shadow:inset 0 0 0 2px var(--ed-ink-2)}

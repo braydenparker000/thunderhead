@@ -93,7 +93,7 @@ export function roll(name, tall) {
   const draw = () => {
     if (!sheet?.naturalWidth || a === drawn) return;
     drawn = a;
-    let L = labels.get(name); if (!L) labels.set(name, L = flat(labelOf(name)));
+    let L = labels.get(name); if (!L) { L = flat(labelOf(name)); labels.set(name, L); }
     const i = S.turns.reduce((b, t, n) => (Math.abs(t - a) < Math.abs(S.turns[b] - a) ? n : b), 0), fw = S.w * S.px, fh = S.h * S.px, W = c.width, H = c.height;
     g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, W, H);
     g.drawImage(sheet, i * fw, 0, fw, fh, 0, 0, W, H);

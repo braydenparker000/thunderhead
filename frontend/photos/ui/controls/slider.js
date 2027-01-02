@@ -112,6 +112,7 @@ export function slider(o) {
     const from = bipolar ? clamp01(m.pos(0)) : 0, a = Math.min(from, p), b = Math.max(from, p);
     fill.style.transform = `translateX(${(a * 100).toFixed(3)}%) scaleX(${(b - a).toFixed(5)})`;
     mark?.set(lean(p, from));
+    el.classList.toggle('low', p < 0.45); el.classList.toggle('lower', p < 0.28);   // (the tick's upper half would stand in the name: tools.css)
     if (v !== shown) {
       shown = v;
       const t = fmt(v);

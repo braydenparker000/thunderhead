@@ -939,9 +939,9 @@ would break when the folder moves); the editor's own paths come from one constan
 |---|---|---|
 | Top bar | 52 | back · title (name + shot line) · undo · redo · before/after · histogram · ⋯ · **Export** (primary, red) |
 | Photo | the rest above the sheet | the viewer; overlays (histogram, badges, grid, crop frame, mask overlay) |
-| Tab row | 60 | five tools, icon over a 12 px label: **Edit · Crop · Mask · Heal · Looks** (2027-01-01; nine small tabs before) |
-| Edit's row | 44 | while Edit is in hand: Light · Color · Detail · Effects · Lens, and **Auto** at its end |
-| Sheet | peek 262 with the tab row (the tab's most-used controls as round dials, the active one's value and slider under them; two taps on the active dial reset it, a hold compares; Crop, Mask, Heal and Looks put their own first tools there) / half 40 % of the screen + 56 / full: as tall as the tab's tools are, up to 74 % (2027-01-01; 88 % before, which left a stamp of the photo) | the tab's sections; photo shrinks to fit above it (never under it) |
+| Edit's row | 44 | while Edit is in hand, at the sheet's head: Light · Color · Detail · Effects · Lens in capitals in a box, a red line under the one shown; beside it **Find** and **Auto** (Looks has its own four here: Profiles · Recipes · Styles · LUTs) |
+| Sheet | peek 264: the tab's **strip** (§4.3), one or two rows of tiles that hold every tool of the tab; a larger one (curve, mixer, grading …) opens alone over the sheet from its tile. half 40 % of the screen + 56 / full: as tall as the tab's tools are, up to 74 %: the same tools as sections | the tab's tools; the photo shrinks to fit above it (never under it) |
+| Tool row | 60 | five tools, a sign over its name: **Edit · Crop · Mask · Heal · Looks**; the one in hand is a white tag |
 
 At < 400 px width the histogram toggle moves into ⋯. The tab row is part of the sheet (it rises with it).
 
@@ -954,14 +954,18 @@ always open: the one thing its tab is for.
 | # | Tab | Sections (collapsible, each with an edited dot, a section reset and a section before/after eye) |
 |---|---|---|
 | 1 | **Light** | Tone (Exposure, Brightness, Contrast, Highlights, Shadows, Whites, Blacks; Auto) · Presence (Texture, Clarity, Dehaze) · Curves (RGB, Luma, R, G, B; levels) |
-| 2 | **Color** | White balance (mode menu, picker, Temp, Tint, Auto) · Saturation (Vibrance, Saturation, Chrome, Chrome blue) · Color editor (Basic: 8-colour HSL · Advanced: colour ranges with picker · Skin tone) · Color grading (3-way wheels + Global, Blending, Balance) |
+| 2 | **Color** | White balance (mode menu, picker, Temp, Tint, Auto) · Saturation (Vibrance, Saturation, Chrome, Chrome blue) · Color editor (Basic: eight colours × hue, saturation, lightness as faders · Advanced: colour ranges with picker · Skin tone) · Black & white (the switch, the eight colours' mix, Auto) · Color grading (3-way wheels + Global, Blending, Balance) |
 | 3 | **Detail** | Sharpening (Amount, Radius, Detail, Masking; hold Masking to see the mask) · Noise (Luminance, Color, Method: Auto/Classic/Starfish, Starfish strength) |
 | 4 | **Effects** | Vignette (Amount, Midpoint, Roundness, Feather, Highlights) · Grain (Amount, Size, Roughness) |
 | 5 | **Lens** (`optics`) | Lens profile (on/off, from the RAF; not there for a JPEG, nor is Chromatic aberration) · Distortion · Lens vignetting · Chromatic aberration (auto) · Defringe (Purple amount + hue, Green amount + hue, picker) |
-| 6 | **Crop** | Crop & aspect presets (Original, Free, 1:1, 4:5, 5:4, 3:2, 2:3, 16:9, 65:24, 7:5, custom) · Straighten (+ Auto level) · Rotate & flip · Keystone (Vertical, Horizontal, Scale, Aspect) · Upright (later) |
+| 6 | **Crop** | Crop & aspect presets (Original, Free, 1:1, 4:5, 5:4, 3:2, 2:3, 16:9, 65:24, 7:5, custom) · Straighten (+ Auto level) · Rotate & flip · Keystone (Vertical, Horizontal, Scale, Aspect) · **Upright**: finds the photo's own leaning edges and stands them up (`uprights`, lab/engine/level.js; the lines can still be drawn by hand) |
 | 7 | **Mask** (`layers`) | with no mask yet, or behind **New mask**: big tiles, one tap each (Select for me: Subject, Sky, People, Background · Draw on the photo: Object, Brush, Linear, Radial · By tone or color · Parts of people) · the mask list (reorder by drag handle, on/off, opacity, rename, duplicate, delete) · the selected layer's mask items (Brush, Linear, Radial, Luminance, Color, Subject, Sky; add/subtract/intersect, invert, feather, density) · the mask's adjustments (Light, Color, Effects), there only while a mask is chosen: the photo's own are Edit's |
 | 8 | **Heal** (`retouch`) | Heal · Clone · Remove; Size, Feather, Opacity; source drag; Visualize spots; Undo spot; Clear all |
-| 9 | **Looks** | Profiles (camera profiles and film simulations, amount) · Styles (mine, packs, recipes; partial apply) · LUTs (.cube, amount) · Import |
+| 9 | **Looks** | Profiles (camera profiles and film simulations, each a roll of film; amount) · Recipes (pictures of the photo; the one on shows its settings as the camera's Q menu does, ≈ on what is only near) · Styles (mine, packs; whole or part; Save) · LUTs (.cube, amount) · Find · Import. A JPEG has Styles and LUTs |
+
+**Find** (`ui/editor/find.js`; the key beside Edit's tabs, `/` on a keyboard) goes to any control, section or action by its name or by what
+people call it, with the control in hand; with nothing typed it lists what was changed on this photo. **Drag on the photo**
+(`ui/editor/target.js`; the round key at the photo's corner in Light and Color) moves the tone or the colours under the finger.
 
 Tapping a tab changes the sheet's content and keeps its height; tapping the active tab toggles peek ↔ half.
 **No swipe between sections or tabs.** Vertical drag on the sheet's grabber or header changes height (snaps to the
@@ -969,7 +973,12 @@ three); inside the sheet a vertical drag scrolls its content; a horizontal drag 
 
 ### 4.3 Sliders
 
-One component (`ui/controls/slider.js`), 48 px tall (2026-12-05; 56 before, the head's keys still 44 px to the finger), label left, value right (− and + beside it on the row last in hand, 2027-01-01), full-width track with a centre
+**The strip** (`ui/tools/board.js`, 2027-01-02) is the sheet's lowest height: the tab's controls side by side as tiles. The one in
+hand is wide, its name over its number, and the tile itself is the track; a finger that comes down on any tile has it at once
+and moves it in the same stroke. Two taps on it reset it, a hold compares. A tile that is no slider opens a tool, does one thing, or
+turns a switch. **Faders** (`ui/controls/fader.js`) are the same touch standing up: the color mixer's and the black & white mix's eight.
+
+Below the strip and in the taller sheet a control is a row: one component (`ui/controls/slider.js`), 48 px tall (2026-12-05; 56 before, the head's keys still 44 px to the finger), label left, value right (− and + beside it on the row last in hand, 2027-01-01), full-width track with a centre
 mark for ± controls (fills from the centre, or from the left for 0-up controls, as the dial window does now).
 
 | Gesture | Does |
@@ -1016,10 +1025,12 @@ only. Library: grid left, an info/filter column right (≥ 1024).
 
 - **Header:** back arrow "Home" (§3.7) · the collection shown ("Photos ⌄"; a tap picks another) with its count · search ·
   select · ⋯ (Storage, Settings, Tile size: what has no key on the screen). Under it one row: All · Picks · Rated ·
-  Edited · Rejects with their counts, each other part of a filter as a chip with ×, and the filter and sort keys.
+  Edited · Rejects in capitals in a box with the red line (dim where there are none), and the filter and sort keys; each other
+  part of a filter is a chip with × in a row under that.
 - **Foot:** **Cull** and **Import**, floating over the photos (not in an empty Library, which has its own Import); in
   select mode the batch keys on a plate.
-- **Grid:** grouped by day (sticky headers), whole photos in rows that fill the width (`rows.js`, from each record's `ar`,
+- **Grid:** grouped by day, each under its number in large figures with the weekday and month beside it (`rows.js` `headOf`; once it
+  has gone off the top a small pin says the day), whole photos in rows that fill the width (`rows.js`, from each record's `ar`,
   §2.5), five tile sizes (a pinch, or ⋯ › Tile size), tiles from L3 thumbnails;
   badges: rating, flag, colour label, edited dot, variant count, JPEG/stack kind.
 - **Filters** (chips + sheet): rating ≥ n, flags (pick/reject/unflagged), colour labels, edited/unedited, kind,
@@ -1116,11 +1127,11 @@ attributes move to classes using editor tokens.
 
 ### 4.13 Visual language
 
-Restyled 2027-01-01 (EDITOR.md, "Since 2027-01-01" and "Photos' own drawings"): a flat dark plate and keys, sentence case, 12 px and up, glass over the
-photo, one accent, Fuji red `#e8202a` / red text `#ff6468`, icons of Photos' own (`ui/controls/glyphs.js`), motion tokens from `ui/tokens.css`. Wave 0
-writes EDITOR.md's `--ed-*` tokens into `frontend/photos/ui/tokens.css` (editor-local, so they move with it)
-and sets the type in **Satoshi**, Photos' own face (the owner, 2026-12-02: "bold and modern"), fetched at build with
-`scripts/fonts.mjs` beside Switzer, which stays the shell's (`ui/shell/shell.css` declares it); the earlier Inter files are gone.
+As the owner mixed it, 2027-01-02 (EDITOR.md, "Photos' own drawings"): a black page, boxes cut into tiles, Photos' own narrow
+lettering (13.5 px and up), a sign for every control (`ui/controls/signs.js`) and glyphs for actions (`ui/controls/glyphs.js`), one
+accent, red `#ff4322` / red text `#ff7355`, motion tokens from `ui/tokens.css`, where every `--ed-*` value lives (editor-local, so
+they move with it). The type is one token: `Photos` (`scripts/photos-type/cut.py` cuts it, `ui/shell/shell.css` declares it), then **Satoshi**
+(the owner, 2026-12-02: "bold and modern"; fetched at build with `scripts/fonts.mjs`) for a letter it has not; Switzer stays the shell's.
 At most two live backdrop blurs on screen (DESIGN-SYSTEM rule 9): the sheet uses flat glass; menus over the
 photo may blur.
 

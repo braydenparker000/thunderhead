@@ -50,7 +50,7 @@ const still = /** @type {HTMLCanvasElement} */ (make('canvas', LAYER, 'zl')), li
 const closer = /** @type {HTMLCanvasElement} */ (make('canvas', LAYER, 'zl'));   // from 100 %: what shows, made by the network once the photo rests (`finer`)
 const badge = make('span', 'position: absolute; left: 12px; padding: 6px 12px; border-radius: 14px; background: var(--ed-surface-3); color: var(--ed-ink); font: 500 12px var(--ed-font); display: none', 'glass'), pctEl = badgeLines(badge, () => { badge.style.display = !hostEl && (z > 1.02 || loading()) ? 'block' : 'none'; });
 const map = make('div', 'position: absolute; right: 12px; bottom: 14px; border-radius: 10px; overflow: hidden; padding: 0; display: none; background: #000; box-shadow: 0 0 0 1px rgba(255,255,255,0.3)');
-const mapImg = /** @type {HTMLImageElement} */ (make('img', 'width: 100%; height: 100%; display: block; opacity: 0.85')), box = make('span', 'position: absolute; box-shadow: 0 0 0 1.5px #e8202a, 0 0 0 999px rgba(0,0,0,0.35)');
+const mapImg = /** @type {HTMLImageElement} */ (make('img', 'width: 100%; height: 100%; display: block; opacity: 0.85')), box = make('span', 'position: absolute; box-shadow: 0 0 0 1.5px var(--ed-red,#ff4322), 0 0 0 999px rgba(0,0,0,0.35)');
 map.append(mapImg, box);
 const home = make('div', 'position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: hidden; display: none');   // the photo's own layer, under the boards
 const slot = home;

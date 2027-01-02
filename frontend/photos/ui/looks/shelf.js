@@ -27,7 +27,7 @@ export function shelf(o) {
     }
     if (more) ask();
   };
-  const ask = () => { raf ||= requestAnimationFrame(turn); };
+  const ask = () => { if (!raf) raf = requestAnimationFrame(turn); };
   row.addEventListener('scroll', () => { if (!still()) ask(); }, { passive: true });
   new ResizeObserver(ask).observe(row);
   /** The one just picked swings round and settles. @param {Stood} s */
@@ -59,7 +59,8 @@ export function shelf(o) {
         if (!o.grid || !s.t.star) return s.b;
         const k = h('button', { type: 'button', class: `t2-tile-star${s.t.fav ? ' on' : ''}`, 'aria-label': `${s.t.fav ? 'Remove' : 'Add'} ${s.t.name} ${s.t.fav ? 'from' : 'to'} favourites`, 'aria-pressed': String(!!s.t.fav) }, icon('star', 18));
         k.addEventListener('click', () => s.t.star?.());
-        return s.w = h('div', { class: 't2-roll-w' }, s.b, k);
+        s.w = h('div', { class: 't2-roll-w' }, s.b, k);
+        return s.w;
       }));
       ids = first ? '' : now; mark(); ids = now;
       if (first && !o.grid) requestAnimationFrame(() => { const on = stood.find((s) => s.t.on); if (on) row.scrollLeft = on.w.offsetLeft + on.w.offsetWidth / 2 - row.clientWidth / 2; ask(); });

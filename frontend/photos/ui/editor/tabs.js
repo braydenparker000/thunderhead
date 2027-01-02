@@ -60,16 +60,16 @@ export function tabRow(o) {
       const mode = modeOf(id);
       if (mode === 'edit') lastEdit = id;
       subsEl.hidden = mode !== 'edit';
-      modes.forEach((b, i) => mark(b, MODES[i].id === mode));
-      subs.forEach((b, i) => mark(b, EDIT[i] === id));
+      for (const [i, b] of modes.entries()) mark(b, MODES[i].id === mode);
+      for (const [i, b] of subs.entries()) mark(b, EDIT[i] === id);
       subs[EDIT.indexOf(id)]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
       under();
     },
     /** Marks the tools with anything changed. @param {(id: string) => boolean} edited */
     marks(edited) {
       const inEdit = EDIT.map(edited);
-      subs.forEach((b, i) => b.classList.toggle('edited', inEdit[i]));
-      modes.forEach((b, i) => b.classList.toggle('edited', MODES[i].id === 'edit' ? inEdit.some(Boolean) : edited(MODES[i].id)));
+      for (const [i, b] of subs.entries()) b.classList.toggle('edited', inEdit[i]);
+      for (const [i, b] of modes.entries()) b.classList.toggle('edited', MODES[i].id === 'edit' ? inEdit.some(Boolean) : edited(MODES[i].id));
     },
   };
 }

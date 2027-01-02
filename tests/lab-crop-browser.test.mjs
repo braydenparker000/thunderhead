@@ -18,7 +18,7 @@ test('aspect, lock, turn, flip, straighten and a drawn horizon, each one step', 
   const { page, errors, cdp } = await opened(env.browser, env.base, { tab: 'crop' });
   const s0 = await size(page); assert.ok(s0[0] === 1200 && Math.abs(s0[1] - 800) <= 3, `the whole picture, in whole editing-copy pixels (app/shown.js outSize): ${s0}`);
   await shot(page, 'crop-whole');
-  await page.click('.ly-chip:has-text("1:1")'); await settled(page);
+  await page.click('.t2-act[aria-label="1:1"]'); await settled(page);
   let [w, h] = await size(page); assert.equal(w, h, 'square');
   assert.equal((await saved(page)).geo.aspect, '1:1');
   // a corner dragged in: still square
@@ -27,7 +27,7 @@ test('aspect, lock, turn, flip, straighten and a drawn horizon, each one step', 
   await settled(page);
   [w, h] = await size(page); assert.ok(Math.abs(w - h) <= 3 && w < 800, `still square, smaller: ${w} × ${h}`);
   await shot(page, 'crop-square-thirds');
-  await page.click('.ly-chip:has-text("Original")'); await settled(page);
+  await page.click('.t2-act[aria-label="Original"]'); await settled(page);
   // a quarter turn stands it up
   await page.click('[aria-label="Rotate right 90°"]'); await settled(page);
   [w, h] = await size(page); assert.ok(h > w, `upright: ${w} × ${h}`);
@@ -49,7 +49,7 @@ test('aspect, lock, turn, flip, straighten and a drawn horizon, each one step', 
   await undo(page);
   assert.ok(!(await saved(page)).geo?.angle, 'one step');
   // a horizon drawn 3° down to the right levels it: −3°
-  await page.click('.ly-chip:has-text("Draw horizon")');
+  await page.click('.t2-act[aria-label="Draw a level line on the photo"]');
   const box = await page.locator('.ly-crop').boundingBox(), y = box.y + box.height / 2, len = 200, dy = Math.tan((3 * Math.PI) / 180) * len;
   await swipe(cdp, Array.from({ length: 10 }, (_, i) => [box.x + 80 + (i * len) / 9, y + (i * dy) / 9]));
   await settled(page);

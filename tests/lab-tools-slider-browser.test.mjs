@@ -79,29 +79,34 @@ test('a drag moves Exposure by its travel, as one step, at most a draft frame a 
   await context.close();
 });
 
-test('the dials at peek: a tap takes one in hand, a hold shows the photo without it, two taps put it back', opts, async () => {
+test('the strip at peek: a finger on any tile has it at once and moves it in the same stroke; a hold shows the photo without it, two taps put it back', opts, async () => {
   const { context, page, errors } = await tools();
   await page.evaluate(async () => (await import('/photos/ui/editor/screen.js')).editorNow().setHeight('peek'));
-  const dial = page.locator('.t2-peek .t2-chip[data-path="light.contrast"]');
-  await dial.click();
-  assert.equal(await dial.getAttribute('aria-selected'), 'true');
-  const row = page.locator('.t2-peek .t2-sl[data-path="light.contrast"]');
-  assert.equal(await row.locator('.t2-sl-label').isVisible(), false, 'the name stands on the dial alone');
-  await row.locator('.t2-sl-step[data-by="1"]').click(); await rest(page);
+  const tile = page.locator('.t2-peek .t2-tl[data-path="light.contrast"]'), wide = () => tile.evaluate((e) => e.classList.contains('on'));
+  await outlast(page, 500);
+  assert.equal(await wide(), false, 'Exposure is in hand to start with');
+  const n0 = await steps(page), a = await tile.boundingBox(), y = a.y + a.height / 2;
+  await page.mouse.move(a.x + a.width / 2, y); await page.mouse.down();
+  for (let i = 1; i <= 12; i++) await page.mouse.move(a.x + a.width / 2 + i * 5, y);
+  await page.mouse.up(); await rest(page);
   const v = await value(page, 'Contrast'), n = await steps(page);
-  assert.ok(v > 0);
+  assert.ok(v > 0, `the stroke that took it moved it (${v})`);
+  assert.equal(n, n0 + 1, 'one step');
+  assert.equal(await wide(), true, 'and it stays in hand, open');
+  assert.equal(await value(page, 'Exposure'), 0, 'the tile that gave way kept its value');
+  assert.equal(await tile.locator('.t2-sl-value').textContent(), `+${v}`);
   // held: the photo without it, while the value stays; the hold's own end is no tap
   const comparing = () => page.evaluate(async () => (await import('/photos/ui/editor/deps.js')).doc().comparing());
-  await page.waitForTimeout(400);   // (past the two taps' time)
-  const b = await dial.boundingBox();
-  await page.mouse.move(b.x + b.width / 2, b.y + 20); await page.mouse.down();
+  await outlast(page, 500);   // (past the two taps' time, and the tile's opening)
+  const b = await tile.locator('.t2-sl-label').boundingBox(), at = /** @type {[number, number]} */ ([b.x + b.width / 2, b.y + b.height / 2]);
+  await page.mouse.move(...at); await page.mouse.down();
   await waitUntil(comparing, { message: 'the hold shows it' });
   await page.mouse.up(); await rest(page);
   assert.equal(await comparing(), false, 'let go, the edit is back');
   assert.equal(await value(page, 'Contrast'), v);
   assert.equal(await steps(page), n);
-  await page.waitForTimeout(400);
-  await dial.click(); await dial.click(); await rest(page);
+  await outlast(page, 400);
+  await page.mouse.click(...at); await page.mouse.click(...at); await rest(page);
   assert.equal(await value(page, 'Contrast'), 0);
   assert.deepEqual(errors, []);
   await context.close();

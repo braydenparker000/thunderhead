@@ -73,7 +73,7 @@ test('the shell\'s styles are scoped to the frame\'s own classes', () => {
   }
   // the page's font is Satoshi (Inter went with the old layout, 2026-12-02)
   const tokens = read('ui/tokens.css');
-  assert.match(tokens, /:root\{[^}]*--ed-font:Satoshi,system-ui,sans-serif;/);
+  assert.match(tokens, /:root\{[^}]*--ed-font:Photos,Satoshi,system-ui,sans-serif;/);
   assert.doesNotMatch(tokens, /data-shell/);
 });
 

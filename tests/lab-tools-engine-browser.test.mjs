@@ -110,9 +110,9 @@ test('curves: channels and points move the picture; the editor keeps its points;
   assert.ok(Math.abs(typed[1][1] * 255 - 200) < 0.6);
   // the red channel is its own; a preset; reset per channel
   await sec.getByRole('radio', { name: 'Red' }).click();
-  await sec.getByRole('button', { name: 'Reset channel' }).click();
+  await sec.getByRole('button', { name: 'Reset the curve: Linear' }).click();
   await sec.getByRole('radio', { name: 'RGB' }).click();
-  await sec.getByRole('button', { name: 'Reset channel' }).click();
+  await sec.getByRole('button', { name: 'Reset the curve: Linear' }).click();
   assert.equal(await hash(), base, 'straight again, the picture as it was');
   await context.close();
 });

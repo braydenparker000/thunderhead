@@ -16,7 +16,10 @@ export async function opened(browser, base, o = {}) {
   const ed = await openEditor(browser, base, { query: o.query ?? '?readback', viewport: o.viewport, context: { deviceScaleFactor: SHOTS ? 2 : 1 } });
   const [id] = await addDrawn(ed.page, [o.photo || { name: 'IMG_0101.jpg', w: 1200, h: 800 }]);
   await openPhoto(ed.page, id, o.tab || 'layers');
-  await ed.page.waitForSelector(`.t2-ed .t2-pane[data-tab="${o.tab || 'layers'}"]`);
+  const pane = ed.page.locator(`.t2-ed .t2-pane[data-tab="${o.tab || 'layers'}"]`);
+  await pane.waitFor({ state: 'attached' });
+  if (!(await pane.isVisible())) await ed.page.click('.t2-grab');   // (Mask and Heal open at the strip: their lists are a pull up)
+  await pane.waitFor();
   await settled(ed.page);
   return { ...ed, id, cdp: await ed.context.newCDPSession(ed.page) };
 }

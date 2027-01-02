@@ -26,7 +26,7 @@ test('editor.css is the packages\' @import list in the fixed order, each file th
   const order = ['ui/tokens.css', 'ui/base.css', 'ui/shell/shell.css', 'ui/editor/editor.css', 'ui/tools/tools.css', 'ui/layers/layers.css', 'ui/library/library.css', 'ui/viewer/viewer.css', 'ui/export/export.css', 'ui/settings/settings.css'];   // (§9 amendment: the base second, so a package's rule beats a base one; ui/base.css is what was kept of legacy.css, 2026-12-02)
   assert.deepEqual(css, order.map((f) => `@import url(/photos/${f});`));
   for (const f of order) assert.ok(existsSync(join(ED, f)), f);
-  assert.match(read('ui/tokens.css'), /--ed-font:Satoshi,system-ui,sans-serif;/, 'the type is one token');
+  assert.match(read('ui/tokens.css'), /--ed-font:Photos,Satoshi,system-ui,sans-serif;/, 'the type is one token');
   for (const f of ['ui/base.css', 'app/name-sheet.js', 'app/told.js']) assert.doesNotMatch(read(f), /font(-family)?:[^;"']*(Inter|Satoshi)/, `${f} reads the type from var(--ed-font)`);
   for (const f of order) assert.doesNotMatch(read(f).replace(/\/\*[\s\S]*?\*\//g, ''), /@import/, `${f} imports nothing itself (one level, one order)`);
 });

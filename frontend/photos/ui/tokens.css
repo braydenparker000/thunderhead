@@ -24,7 +24,7 @@
   --ed-ink-value:#969696;      /* counts and values beside a name (6.3:1) */
   --ed-ink-key:#e6e6e6;        /* a key's label */
   --ed-ink-muted:#a6a6a6;      /* captions */
-  /* red: a lens's index mark (the owner, 2027-01-02: "red but a different shade"). Settings > Interface > Red changes it. */
+  /* red: a lens's index mark (the owner, 2027-01-02: "red but a different shade"). */
   --ed-red:#ff4322;
   --ed-red-mark:#ff4322;        /* a small mark of red in a drawing (6.1:1 on black) */
   --ed-red-text:#ff7355;       /* red words on a dark surface (7.9:1 on black, 6.4:1 on a tile) */

@@ -111,7 +111,7 @@ async function upright() {
   const pid = deps.engine.id(), lines = await deps.engine.uprights();
   if (deps.engine.id() !== pid) return;
   if (!lines) { toast('No upright lines found, so it was only straightened'); await levelled(); return; }
-  const [w, hh] = deps.engine.uncropped(), r = guided(lines.map((l) => l.map(([u, v]) => [u * w, v * hh])), { ...geo(), vertical: 0, angle: 0 }, w, hh);
+  const [w, hh] = deps.engine.uncropped(), r = guided(lines.map((/** @type {[number, number][]} */ l) => l.map(([u, v]) => [u * w, v * hh])), { ...geo(), vertical: 0, angle: 0 }, w, hh);
   setGeo(r.crop, `upright (Vertical ${Math.round(r.crop.vertical)}, ${r.crop.angle.toFixed(1)}°)`);
 }
 document.addEventListener('tools:upright', () => void upright());

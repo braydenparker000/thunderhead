@@ -8,6 +8,7 @@ import { slider } from '../controls/slider.js';
 import { h } from '../controls/h.js';
 import { icon } from '../controls/icons.js';
 import * as deps from '../editor/deps.js';
+import { BAND_HUE } from '../editor/part.js';
 
 /** @typedef {import('../editor/sheet.js').Section} Section @typedef {import('../controls/slider.js').Slider} Slider */
 /** @typedef {{ path: string, s: Slider }} Bound */
@@ -23,8 +24,7 @@ export function setActive(tab, path) {
   activeEvents.dispatchEvent(new CustomEvent('active', { detail: { tab, path } }));
 }
 
-// The colour each mixer band stands for (hue in degrees): its rows' tracks are drawn in it.
-export const BAND_HUE = /** @type {Record<string, number>} */ ({ red: 0, orange: 30, yellow: 55, green: 120, aqua: 180, blue: 220, purple: 275, magenta: 320 });
+export { BAND_HUE };
 const hsl = (/** @type {number} */ hh, s = 70, l = 50) => `hsl(${((hh % 360) + 360) % 360} ${s}% ${l}%)`;
 /** Track art where colour explains the control (§4.3). @param {string} path @returns {string | undefined} */
 export function artOf(path) {

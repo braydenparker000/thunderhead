@@ -106,7 +106,7 @@ export function openFind(more = [], own = null) {
       const list = h('div', { class: 't2-find-list', role: 'listbox', 'aria-label': 'Tools' });
       /** @param {Found} f */
       const line = (f) => {
-        const d = deps.doc(), c = f.path ? /** @type {any} */ (deps.controlAt(f.path)) : null, moved = !!f.path && d.edited(f.path), v = moved ? c.format(d.get(f.path)) : '';
+        const d = deps.doc(), c = f.path ? /** @type {any} */ (deps.controlAt(f.path)) : null, moved = !!f.path && d.edited(f.path), v = moved ? c.format(d.get(/** @type {string} */ (f.path))) : '';
         const art = f.icon || !f.path ? icon(f.icon || 'tone', 24) : sign(signOf(f.path), 24).el;
         const b = h('button', { type: 'button', role: 'option', class: `t2-find-row${moved ? ' edited' : ''}` }, h('span', { class: 't2-find-i' }, art), h('span', { class: 't2-find-n' }, f.name), h('span', { class: 't2-find-w' }, v || f.where));
         b.addEventListener('click', () => { close(); go(f); });

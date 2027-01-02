@@ -75,7 +75,7 @@ test('where it has not: no Enhance, and nothing in its place; with Anvil XD Deta
 
 test('another network turns out to run: the panel follows, and the dial\'s list with it', opts, async () => {
   const { page, browser, errors } = await detail('enhance');
-  const chips = () => page.evaluate(() => [...document.querySelectorAll('.t2-chip')].map((c) => /** @type {HTMLElement} */ (c).dataset.path));
+  const chips = () => page.evaluate(() => [...document.querySelectorAll('.t2-tl[data-path]')].map((c) => /** @type {HTMLElement} */ (c).dataset.path));
   assert.deepEqual(await seen(page), ['Enhance', '']); assert.ok((await chips()).includes(ENHANCE));
   const turn = async (runs) => { await page.evaluate((runs) => { /** @type {any} */ (globalThis).runs = runs; dispatchEvent(new CustomEvent('th-model', { detail: { name: '' } })); }, runs); };
   await turn('anvil');

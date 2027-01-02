@@ -12,7 +12,7 @@ const iris = (open, r = 9) => turns(6, (t) => ln(...P(12, 12, r, t), ...P(12, 12
 /** A star with five points. @param {number} x @param {number} y @param {number} r */
 const starAt = (x, y, r) => Array.from({ length: 10 }, (_, k) => P(x, y, k % 2 ? r * 0.44 : r, k * 36));
 const spark = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ r) => { const q = r * 0.24; return poly([[x, y - r], [x + q, y - q], [x + r, y], [x + q, y + q], [x, y + r], [x - q, y + q], [x - r, y], [x - q, y - q]]); };
-const wand = (/** @type {number} */ x, /** @type {number} */ y) => [12 + (x - y) * 0.7071, 12 + (x + y) * 0.7071];
+const wand = (/** @type {number} */ x, /** @type {number} */ y) => [12 + (x - y) * Math.SQRT1_2, 12 + (x + y) * Math.SQRT1_2];
 const LEFT = /** @type {Shape} */ (['S', bend([[14.5, 5], [7.5, 12], [14.5, 19]], false, 0)]), RIGHT = /** @type {Shape} */ (['S', bend([[9.5, 5], [16.5, 12], [9.5, 19]], false, 0)]), DOWN = /** @type {Shape} */ (['S', bend([[5, 9.5], [12, 16.5], [19, 9.5]], false, 0)]);
 const UNDO = /** @type {Shape[]} */ ([['S', bend([[8.5, 3.5], [4, 8], [8.5, 12.5]], false, 0)], ['S', bend([[4, 8], [20, 8], [20, 19.5], [9, 19.5]], false, 5.6)]]);
 const REDO = /** @type {Shape[]} */ ([['S', bend([[15.5, 3.5], [20, 8], [15.5, 12.5]], false, 0)], ['S', bend([[20, 8], [4, 8], [4, 19.5], [15, 19.5]], false, 5.6)]]);

@@ -80,7 +80,7 @@ test('Part 9: session.js, graph-draw.js, onphoto.js, mask.js, deps.js, color-edi
   assert.ok(deps.includes('previewLayers:'));
 
   const mask = fs.readFileSync('frontend/photos/ui/layers/mask.js', 'utf8');
-  assert.ok(mask.includes("'layerFeather'") && mask.includes("'layerDensity'") && mask.includes('Subtract subject') && mask.includes('Intersect with sky'));
+  assert.ok(mask.includes('c.layerFeather ? [T.soft, T.density]') && mask.includes('Subtract subject') && mask.includes('Intersect with sky'));
 
   const ce = fs.readFileSync('frontend/photos/ui/tools/color-editor.js', 'utf8');
   assert.ok(ce.includes('deps.engine.showRange'));

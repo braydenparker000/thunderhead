@@ -71,7 +71,7 @@ test('PR 5 Track A source invariants: dial, graph-draw, pick, screen, tools, lay
 
   const looks = read('frontend/photos/ui/tools/looks.js');
   assert.match(looks, /function syncStylePhoto/);
-  assert.match(looks, /hidden: \(\) => deps\.photo\(\)\?\.kind === 'jpeg'/);   // (what a JPEG has no use for is not there, rather than a note in its place)
+  assert.match(looks, /kinds = \(\) => KINDS\.filter\(\(\[k\]\) => deps\.photo\(\)\?\.kind !== 'jpeg' \|\| k === 'styles' \|\| k === 'luts'\)/);   // (what a JPEG has no use for is not there, rather than a note in its place)
   assert.doesNotMatch(looks, /s\.el\.replaceChildren\(note\('A JPEG/);
 
   const light = read('frontend/photos/ui/tools/light.js');
@@ -80,11 +80,11 @@ test('PR 5 Track A source invariants: dial, graph-draw, pick, screen, tools, lay
   assert.match(curves, /getClientRects\(\)\.length > 0/);
 
   const mask = read('frontend/photos/ui/layers/mask.js');
-  assert.match(mask, /m\.strokes\?\.length/);
+  assert.match(mask, /strokes\?\.length/);
   assert.match(mask, /\$\{x\.id\}:\$\{x\.kind\}:\$\{x\.op\}/);
 
   const adjust = read('frontend/photos/ui/layers/adjust.js');
-  assert.match(adjust, /key === made/);   // (the same mask and controls: the sliders are moved, never made again under a finger)
+  assert.match(adjust, /if \(was && was\.control\.label === d\.label/);   // (the same control: its slider is moved, never made again under a finger)
 
   const list = read('frontend/photos/ui/layers/list.js');
   assert.match(list, /closeActivePop\?\.\(\)/);

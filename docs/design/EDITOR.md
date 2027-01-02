@@ -7,53 +7,45 @@ same size. Sections marked **[open]** still need the owner's call.
 
 Reference size is 412 × 915 css px (the Galaxy A35 in Chrome). Every layout must also hold at 390 × 844.
 
-**Since 2027-01-01** (the owner: the app "should feel professionally designed and developed") the look is plainer than
-this page first drew it: a flat dark plate (`#131517`, no picture, bevel or engraving), sentence case instead of spaced
-capitals, nothing to read under 12 px, every ink at 4.5:1 or more, red for the tool in hand, the value fill, the changed
-dot and the one primary key, and light keys with dark words for what is chosen. `ui/tokens.css` holds the values that
-ship; the layout that ships is EDITOR-ARCHITECTURE.md §4. What is below about metal, markings and the boards' plates is
-the history those came from.
+**Since 2027-01-02** the app looks as the owner mixed it themselves, part by part, in a working try-out (their fifth and
+sixth rounds with it): the next section. `ui/tokens.css` holds the values that ship; the layout that ships is
+EDITOR-ARCHITECTURE.md §4. What is further below about metal, markings and the boards' plates is the history.
 
-## Photos' own drawings (2027-01-01)
+## Photos' own drawings (2027-01-02)
 
-The plain version above was, in the owner's words, "better just a little generic"; a second one, drawn as a lens barrel
-and a contact sheet with slanted keys, engraved sliders and marks over the photo, was "more original but the design from
-earlier today was arguably better". So the calm version stays whole (pills, rounded sheets, smooth sliders, one red key a
-screen, nothing laid over the photo), and what was stock in it is drawn for Photos instead. To keep to when a screen is
-added:
+Five versions in two days got from "better just a little generic" to "better"; then the owner said what they like in award
+winners (Halide, Leica's cameras and apps, Hasselblad, Darkroom, (Not Boring) Camera, a little Fuji) and mixed twelve
+parts. What they chose, to keep to when a screen is added:
 
-- **Icons** are one family on a 28 px grid (`ui/controls/glyphs.js`): round corners, round ends, at most two tones. The
-  five tools are an outline round a core; on the tool in hand the core turns red, so the red is always what the tool is
-  about. A name nobody drew shows nothing, so `tests/photos-glyphs.test.mjs` holds the names the screens use.
-- **Dials.** Each control in the peek row is a round key with a drawing of the tones it moves (`ui/controls/tone.js`),
-  its name under it and a red arc on its rim for how far it is moved; the one in hand is light. Auto is a lens's iris,
-  and turns as it is pressed.
-- **Scenes.** A mask's tile, and its row in the list, is a small black and white photograph with what it selects printed
-  in red (`ui/layers/scene.js`): a hiker before a mountain, and for the parts of a person a bust, an eye, a mouth. They
-  are computed, not photographed (`scripts/photos-scenes/render.py` writes `scenes.webp`).
-- **Whole photos.** The Library shows each photo in its own proportion, in rows that fill the width, the last of a day too unless its photos would stand half as tall again
-  (`ui/library/rows.js`), never a square cut from it; its two keys float over the photos.
-- **Said once.** A name, a value or a count stands in one place on a screen: a dial's name is not said again over its
-  slider, the Library's menu does not repeat keys that are on the screen, − and + show on the one row in hand.
-- **Facts as figures.** Info opens with the exposure in four large figures and the histogram; a list is for what is left.
-- **Shapes.** A crop's preset carries its frame in its own proportion.
-- **Marks.** Pick is a tick and Reject a cross as a pen leaves them, the same on the keys, the grid and the filmstrip:
-  small, in a corner, never over the picture. A rejected photo is dimmed.
-- **One idea a screen.** A new drawing takes the place of a stock one; it does not join it.
-
-The owner liked where this went, and asked for "a lot of polish and de ai izing" (the same day): what still gave it away
-was the scaffolding round the drawings. So, on every screen:
-
-- **No boxes in boxes.** Rows stand on the page or the sheet, parted by a thin line or by space. A fill is for what is
-  pressed or typed into.
-- **No explaining.** A row is its name; a line under it only where the name cannot say what will happen (Merge frames,
-  what a recipe makes). Empty places show the key that fills them, not a picture of emptiness.
-- **One sheet.** Every sheet and menu is one colour (`--ed-plate`), edge to edge, with a 60 px head: a bold title and a
-  bare cross. The tools' own sheet is as tall as its tools and no taller.
-- **Neutral greys** (`ui/tokens.css`): three surfaces, three inks, no blue or warm tint beside a photo. The focus ring is
-  grey too.
-- **Red is counted.** The one key a screen is for, the tool in hand, what is live, Reject and Delete. What is merely on or
-  chosen is light (`--ed-paper`): switches, ticks, pills, the photo in the filmstrip.
+- **A black body, boxes of tiles.** The page is black (`--ed-plate`). What belongs together is one box with round corners,
+  cut into tiles (`--ed-tile`) by 3 px of black: the strip, a menu, a page of Settings, Export, Info. No shadow, no line
+  round a box, no box in a box.
+- **Lettering.** Photos' own narrow face (`scripts/photos-type/cut.py` cuts it, `ui/fonts/`): words in sentence case;
+  capitals only in a box (the tabs, the Library's quick filters, a group's name). Facts stand large: the day in the
+  Library, a value in hand, what a page of Storage is about.
+- **Camera signs.** Every control has a sign (`ui/controls/signs.js`, drawn with `pen.js`): the marks cameras have always
+  used where there is one (± for exposure, the half disc for contrast, the sun), else a drawing of what the control moves.
+  A sign moves with its value. Actions have glyphs in the same line (`glyphs.js`). A name nobody drew shows nothing, so
+  `tests/photos-glyphs.test.mjs` holds the names the screens use and a sign for each control.
+- **The strip** (`ui/tools/board.js`) is how a control is used: a tab's controls side by side, the one in hand open wide
+  with its name over a large number, itself the track. A finger that comes down on any of them moves it in the same stroke.
+- **Faders** (`ui/controls/fader.js`) where a few of one kind belong together: the color mixer, the black & white mix. A
+  wheel for what is a color (grading), as in Lightroom; a curve for what is a curve.
+- **Film rolls.** A profile is the roll of film it is (`ui/looks/roll.js`): one canister modelled and lit at nine turns
+  (`scripts/photos-rolls/render.py`, Blender, writes `roll.webp`), each label drawn in code and printed round it, so a
+  profile brought in tomorrow has its roll too. They turn as the shelf is pushed. The labels are ours: the film's name in
+  colours that say what it does, no maker's mark. Recipes, Styles and LUTs are pictures of the photo wearing them; the
+  recipe that is on shows its settings as the camera's Q menu does.
+- **Scenes.** A mask's tile, and its row in the list, is a small black and white picture with what it selects printed in red
+  (`ui/layers/scene.js`); computed, not photographed (`scripts/photos-scenes/render.py` writes `scenes.webp`).
+- **Red is what is live**: the line under a tab, a value's tick and fill, the part of a sign a control moves, Export,
+  Reject and Delete. What is chosen or on is white with dark words (`--ed-paper`): the tool in hand, a switch, a segment.
+- **Alive.** What moves is moved by the finger or settles after it, as on a spring (`--ed-settle`): a tile opening, the red
+  line sliding to its tab, the rolls turning. Nothing moves by itself; reduced motion keeps every change and drops the travel.
+- **Whole photos.** The Library shows each photo in its own proportion, in rows that fill the width (`ui/library/rows.js`),
+  by day, never a square cut from it. Marks (a drawn tick, a cross, stars) are small, in a corner, never over the picture.
+- **Said once, and not explained.** A name, a value or a count stands in one place on a screen; a line under a name only
+  where the name cannot say what will happen. Empty places show the key that fills them.
 
 ## The idea
 
@@ -77,21 +69,24 @@ These become `--ed-*` tokens in `frontend/ui/tokens.css` (the feel test bans raw
 
 | Token | Value | Use |
 |---|---|---|
-| plate | `#131517`, flat (until 2027: `#232525` + `editor/assets/plate.webp`) | the deck behind all plate content |
+| plate | `#000`, flat (until 2027: `#232525` + `editor/assets/plate.webp`) | the page, every sheet and menu |
+| tile | `#1c1c1c`; under a finger or filled `#3b3b3b` | every tile of a box |
+| paper | `#f2f2f2` with `#111` on it | what is chosen or on |
 | window | gradient `#050606` → `#0b0c0d`, inset shadow `0 2px 5px #000f`, 1 px light lip below | the value window |
-| ink-on | `#f2efe8` | active markings, numbers |
-| ink-off | `#a3a8ae` **(boards: `#7d8187`, too low: 3.9:1)** | what is not chosen, 7.6:1 on the plate |
-| ink-value | `#93989e` **(boards: `#6a6e73`)** | counts and values beside a name, 6.3:1 |
-| red | `#e8202a` | fills, bars, rings, dots, primary key |
-| red-text | `#ff6468` **(boards use `#e8202a`, 3.4:1)** | red text on the plate, 6.3:1 |
-| primary | `#e0202a` | the one thing to do on a screen: Export, Import, Edit, Done |
+| ink-on | `#f2f2f2` | active markings, numbers |
+| ink-off | `#a6a6a6` **(boards: `#7d8187`, too low: 3.9:1)** | what is not chosen |
+| ink-value | `#969696` **(boards: `#6a6e73`)** | counts and values beside a name |
+| red | `#ff4322` (the owner, 2027-01-02: "red but a different shade"; `#e8202a` before) | what is live, the primary key (black on it, 6.1:1) |
+| red-text | `#ff7355` | red words, 7.9:1 on black, 6.4:1 on a tile |
+| primary | `#ff4322` | the one thing to do on a screen: Export, Import, Done |
 | red-glow | none since 2027 (`rgba(232,32,42,0.55)` 8 px before) | the value fill |
-| overlay | `rgba(232,32,42,0.5)` | mask overlays |
+| overlay | `rgba(255,67,34,0.5)` | mask overlays |
 | glass | `linear-gradient(180deg, rgba(255,255,255,0.17), rgba(255,255,255,0.06))`, `blur(18px) saturate(1.8)`, 1 px `rgba(255,255,255,0.22)` rim, top highlight | dock, sheets, overlays |
-| key | `#232629`, flat, radius 12 or a pill; on or pressed `#34383c` | keys |
+| key | `#1c1c1c`, flat, radius 10; on or pressed `#3b3b3b` | keys |
 | engrave | none since 2027 | |
 
-**Type (decided 2026-12-02).** The boards use Inter. The built editor is set in Satoshi, Photos' own face, beside the shell's
+**Type (2027-01-02).** Photos' own narrow face, 500 and 700, 13.5 px and up (it is narrow: 18 px of it is as wide as 13 px of Satoshi),
+Satoshi where it has no letter. Before that (decided 2026-12-02): the boards use Inter. The built editor is set in Satoshi, Photos' own face, beside the shell's
 Switzer (`ui/tokens.css`, fetched at build by `scripts/fonts.mjs`); the type sizes below are the boards' and were set in Switzer first. Markings 500 at 10 px with 0.14–0.16 em tracking, values 9 px, the window
 number 12 px 600 with tabular figures, glass text 11–15 px. No 700: the boards' few 700s become 600.
 The window's 8.5 px labels go to 10 px.

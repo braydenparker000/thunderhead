@@ -8,7 +8,6 @@ import { at, arc, bend, box, ink, ln, n, poly, ring, sheetOf } from './pen.js';
 
 /** @typedef {import('./pen.js').Shape} Shape @typedef {(v: number) => Shape[]} Sign */
 const BOX = box(3, 3, 18, 18, 3), R9 = ring(12, 12, 9), FOOT = 19.5;
-const HUMP = bend([[3, FOOT], [6.5, 17.5], [10, 6.5], [14, 7], [17.5, 17.5], [21, FOOT]], false, 2.6);
 const mark = (/** @type {number} */ x, y = 17.2) => poly([[x, y], [x + 2.5, y + 4.4], [x - 2.5, y + 4.4]]);
 const up = (/** @type {number} */ v) => Math.max(0, v), dn = (/** @type {number} */ v) => Math.max(0, -v), u = (/** @type {number} */ v) => (1 + v) / 2;
 

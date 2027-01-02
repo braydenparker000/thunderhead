@@ -5,7 +5,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { shapeOf } from '../frontend/photos/app/tile-shape.js';
-import { GAP, HEAD, lay, under } from '../frontend/photos/ui/library/rows.js';
+import { sectionsOf } from '../frontend/photos/ui/library/model.js';
+import { DAY, GAP, HEAD, lay, under } from '../frontend/photos/ui/library/rows.js';
 
 /** The same odd mix each run: mostly 3:2, some tall, some square, a panorama. */
 const mix = (/** @type {number} */ n) => Array.from({ length: n }, (_, i) => ({ ar: [1.5, 1.5, 0.667, 1.5, 1, 1.778, 1.5, 0.8, 1.5, 3.2][(i * 7 + (i >> 3)) % 10] }));
@@ -49,6 +50,16 @@ test('a Library of 3:2 photos is an even grid', () => {
   assert.deepEqual(l.lines.map((r) => r.count), [3, 3, 3, 3]);
   assert.equal(new Set(l.lines.map((r) => r.h)).size, 1);
   assert.equal(lay([], [], 384, 3).total, 0);
+});
+
+test('by day, a header has the day in parts and the room for a large number; other orders keep the plain one', () => {
+  const now = new Date(2026, 5, 20, 12).getTime(), at = (/** @type {number} */ y, /** @type {number} */ m, /** @type {number} */ d) => new Date(y, m, d, 9).getTime();
+  const row = (/** @type {number} */ t) => /** @type {any} */ ({ taken: t, added: t, day: new Date(t).toDateString(), batch: '', rating: 0, name: 'a', ar: 1.5 });
+  const rows = [row(at(2026, 5, 20)), row(at(2026, 5, 19)), row(at(2026, 5, 3)), row(at(2024, 1, 29))], by = (/** @type {any} */ b) => sectionsOf(rows, { by: b, desc: true }, 'day', now);
+  assert.deepEqual(by('taken').map((s) => s.day), [['20', 'Today', 'June'], ['19', 'Yesterday', 'June'], ['3', 'Wednesday', 'June'], ['29', 'Thursday', 'February 2024']]);
+  const l = lay(rows, by('taken'), 384, 3);
+  assert.equal(l.lines[0].y, DAY); assert.equal(l.lines[1].y, l.heads[1] + DAY);
+  assert.ok(by('name').every((s) => !s.day)); assert.equal(lay(rows, by('name'), 384, 3).lines[0].y, HEAD);
 });
 
 test('a proportion is read from a JPEG header, and is 0 where there is none to read', async () => {

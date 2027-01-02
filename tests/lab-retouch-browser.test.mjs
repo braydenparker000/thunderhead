@@ -14,7 +14,7 @@ after(async () => { await env?.browser.close(); env?.server.close(); });
 
 test('clone moves pixels from its source to its spot; delete and undo; pinch places nothing', opts, async () => {
   const { page, errors, cdp } = await opened(env.browser, env.base, { tab: 'retouch', photo: { name: 'IMG_0201.jpg', w: 1200, h: 800 } });
-  await page.click('.ly-seg-key:has-text("Clone")');
+  await page.click('.t2-tl[data-key="Clone"] .t2-tl-face');
   const r = await photoRect(page), T = [0.3, 0.5], S = [0.75, 0.5], px = (p) => [r.left + r.width * p[0], r.top + r.height * p[1]];
   const [t0, s0] = await sample(page, [T, S]);
   assert.ok(Math.abs(t0[0] - s0[0]) + Math.abs(t0[1] - s0[1]) + Math.abs(t0[2] - s0[2]) > 60, 'the two places differ to start with');
@@ -60,14 +60,14 @@ test('the Retouch tab fits a 390 × 844 phone, and the dust view lays its filter
   assert.ok(Math.abs(box.width - 390) < 1 && Math.abs(box.height - 844) < 1, `the editor fills the screen: ${box.width} × ${box.height}`);
   const overflow = await page.evaluate(() => [...document.querySelectorAll('.t2-ed .t2-sheet *')].filter((e) => !String(e.className?.baseVal ?? e.className).startsWith('t2-') && e.getBoundingClientRect().right > innerWidth + 1).map((e) => `${e.tagName}.${e.className?.baseVal ?? e.className}`));
   assert.deepEqual(overflow, [], 'nothing runs off the right edge');
-  await page.click('.ly-check:has-text("Visualize spots") input'); await settled(page);
+  await page.click('.t2-tl[data-key="dust"] .t2-tl-face'); await settled(page);
   assert.match(await page.evaluate(() => document.querySelector('.vw-slot').style.filter), /url\(["']?#ly-dust/);
   const t0 = await page.evaluate(() => document.getElementById('ly-dust-svg').dataset.t);
   await until(async () => (await page.getByText('Threshold').count()) > 0, { message: 'the threshold slider shows' });
   await page.evaluate(async () => { const v = await import('/photos/ui/layers/view.js'); v.setView({ retouch: { ...v.view.retouch, level: 80 } }); });
   await until(async () => (await page.evaluate(() => document.getElementById('ly-dust-svg').dataset.t)) !== t0, { message: 'the threshold moves the filter' });
   await shot(page, 'retouch-390-dust');
-  await page.click('.ly-check:has-text("Visualize spots") input');
+  await page.click('.t2-tl[data-key="dust"] .t2-tl-face');
   await until(async () => (await page.evaluate(() => document.querySelector('.vw-slot').style.filter)) === '', { message: 'the filter goes with the box' });
   assert.deepEqual(errors, []);
   await page.context().close();

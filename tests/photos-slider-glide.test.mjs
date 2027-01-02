@@ -18,6 +18,8 @@ class El {
   setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'class') String(v).split(/\s+/).filter(Boolean).forEach((c) => this.classList.add(c)); }
   getAttribute(k) { return this.attrs[k] ?? null; }
   addEventListener(t, f) { (this.on[t] ||= []).push(f); }
+  get childNodes() { return this.kids; }
+  removeAttribute(k) { delete this.attrs[k]; }
   append(...k) { for (const c of k) { if (typeof c === 'string') { this.text += c; continue; } c.up = this; this.kids.push(c); } }
   replaceChildren(...k) { this.kids = []; this.append(...k); }
   closest(sel) { const cs = sel.split(',').map((s) => s.trim().slice(1)); for (let e = this; e; e = e.up) if (cs.some((c) => e.classList.contains(c))) return e; return null; }
