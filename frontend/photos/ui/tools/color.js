@@ -9,7 +9,8 @@ import { select } from '../controls/basic.js';
 import { registerTool } from '../editor/sheet.js';
 import * as deps from '../editor/deps.js';
 import { pickFromPhoto, picking, stopPicking } from '../editor/pick.js';
-import { controlSection, peekFor, key, onRefresh } from './kit.js';
+import { controlSection, key, onRefresh } from './kit.js';
+import { boardFor, door } from './board.js';
 import { basicSection, advancedSection, skinSection, clearRangeView } from './color-editor.js';
 import { gradingSection } from './grading.js';
 import { bwSection, bwOn } from './bw.js';
@@ -55,5 +56,5 @@ registerTool('color', {
     gradingSection(),
     controlSection({ id: 'calibration', title: 'Calibration', tab: 'color', paths: CALIBRATION, open: false }),
   ],
-  peek: peekFor('color', [...WB, 'presence.vibrance', 'presence.saturation', 'color.chrome']),
+  peek: boardFor('color', () => [[...WB, ...PRESENCE], [door('wb', 'White', 'eyedropper'), door('mixer', 'Mixer', 'mixer'), door('grading', 'Grading', 'wheels'), door('bw', 'B&W', 'bw'), door('ranges', 'Ranges', 'ranges'), door('skin', 'Skin', 'skin'), door('calibration', 'Primary', 'calibration')]]),
 });

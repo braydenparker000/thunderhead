@@ -11,7 +11,8 @@ import { h } from '../controls/h.js';
 import { segmented, toggle } from '../controls/basic.js';
 import { registerTool } from '../editor/sheet.js';
 import * as deps from '../editor/deps.js';
-import { controlSection, peekFor, key, note, wip, onRefresh } from './kit.js';
+import { active, controlSection, key, note, wip, onRefresh } from './kit.js';
+import { boardFor } from './board.js';
 
 const SHARPEN_MAIN = ['detail.sharpen.amount'];
 const NOISE_MAIN = ['detail.noise.starfish'];   // (Noise: how much of the grain Anvil took stays out, the one noise control that reaches the picture)
@@ -59,6 +60,16 @@ function switchRow(el, path, label) {
 
 const wipOn = () => typeof location !== 'undefined' && new URLSearchParams(location.search).get('wip') === '1';
 
+/** Detail's strip: the four amounts, and under them what sharpening and the sensor's own faults are set by. */
+const detailBoard = boardFor('detail', () => [
+  ['detail.sharpen.amount', 'detail.noise.starfish', 'detail.noise.xd', ...ENHANCE],
+  ['detail.sharpen.radius', 'detail.sharpen.detail', 'detail.sharpen.masking',
+    { id: 'hot', title: 'Hot pixels', path: 'detail.noise.hot' },
+    { id: 'zoom', title: '100 %', icon: 'zoom', run: () => document.dispatchEvent(new CustomEvent('tools:zoom', { detail: 'toggle' })) }],
+], { ...NAMES, 'detail.noise.starfish': 'Noise' });
+/** Effects' strip: the four effects, and under them the settings of the one in hand. */
+const effectsRows = () => { const at = active('effects'), own = [VIGNETTE, GRAIN, HALATION, BLOOM].find((l) => l.includes(at)) || VIGNETTE; return [[VIGNETTE[0], GRAIN[0], HALATION[0], BLOOM[0]], own.slice(1)]; };
+
 registerTool('detail', {
   title: 'Detail', icon: 'magnifying-glass-plus',
   sections: [
@@ -74,7 +85,7 @@ registerTool('detail', {
         choiceRow(el, 'detail.noise.hot', 'Hot pixels', [['off', 'Off'], ['auto', 'Auto'], ['strong', 'Strong']]);
       } }),
   ],
-  peek: (el) => { const stop = closeUp(el), un = peekFor('detail', ['detail.sharpen.amount', 'detail.noise.starfish', ...ENHANCE], NAMES)(el); return () => { stop(); if (typeof un === 'function') un(); }; },
+  peek: (el) => { const stop = closeUp(el), un = detailBoard(el); return () => { stop(); if (typeof un === 'function') un(); }; },
 });
 
 registerTool('effects', {
@@ -85,8 +96,11 @@ registerTool('effects', {
     controlSection({ id: 'halation', title: 'Halation', tab: 'effects', paths: HALATION, open: false }),
     controlSection({ id: 'bloom', title: 'Bloom', tab: 'effects', paths: BLOOM, open: false }),
   ],
-  peek: peekFor('effects', ['effects.vignette.amount', 'effects.grain.amount', 'effects.halation.amount', 'effects.bloom.amount'], { 'effects.vignette.amount': 'Vignette', 'effects.grain.amount': 'Grain', 'effects.halation.amount': 'Halation', 'effects.bloom.amount': 'Bloom' }),
+  peek: boardFor('effects', effectsRows, { 'effects.vignette.amount': 'Vignette', 'effects.grain.amount': 'Grain', 'effects.halation.amount': 'Halation', 'effects.bloom.amount': 'Bloom' }),
 });
+
+/** A JPEG's lens was corrected in the camera: its switches have nothing to switch. */
+const jpeg = () => deps.photo()?.kind === 'jpeg';
 
 registerTool('optics', {
   title: 'Lens', icon: 'aperture',
@@ -97,5 +111,8 @@ registerTool('optics', {
       labels: { get 'optics.defringe.amount'() { return deps.renders('optics.defringe.greenAmount') ? 'Purple amount' : 'Amount'; } },
       before: (el) => { const w = wip(DEFRINGE.slice(1)); if (w && deps.renders(DEFRINGE[1])) el.append(w); } }),
   ],
-  peek: peekFor('optics', [...LENS, 'optics.defringe.amount'], { 'optics.vignetting': 'Vignetting', 'optics.defringe.amount': 'Defringe' }),
+  peek: boardFor('optics', () => [
+    [{ id: 'profile', title: 'Profile', path: 'optics.profile', hidden: jpeg }, { id: 'ca', title: 'Fringes', path: 'optics.ca', hidden: jpeg }, ...LENS],
+    [DEFRINGE[0], DEFRINGE[3], DEFRINGE[1], DEFRINGE[2], DEFRINGE[4], DEFRINGE[5]],
+  ], { 'optics.vignetting': 'Vignetting', 'optics.defringe.amount': 'Purple', 'optics.defringe.greenAmount': 'Green' }),
 });

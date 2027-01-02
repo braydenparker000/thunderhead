@@ -9,6 +9,7 @@ import { createSheet, TABS, toolEvents, toolOf } from './sheet.js';
 import { tabRow } from './tabs.js';
 import { topbar } from './topbar.js';
 import { openMenu, openHistory, copy, paste } from './menu.js';
+import { openFind } from './find.js';
 import { popRoot, popOpen, closeAll } from './pop.js';
 import { drawHistogram } from './info.js';
 import { photoArea, stopPicking } from './pick.js';
@@ -43,10 +44,11 @@ export async function mountEditor(el, o = {}) {
     menu: () => openMenu({ histogram: () => { if (!histOn && sheet.height() === 'full') sheet.setHeight('peek'); setHist(!histOn); }, narrow: root.clientWidth < 420 }),
     exportIt: () => deps.openExport(),
   });
-  const tabs = tabRow({ onPick: (id) => show(id), onAgain: () => sheet.toggle(), auto: () => { deps.engine.auto(); deps.tick('end'); } });
+  const tabs = tabRow({ onPick: (id) => show(id), onAgain: () => sheet.toggle(), auto: () => { deps.engine.auto(); deps.tick('end'); }, find: () => openFind() });
   const docked = () => root.dataset.layout === 'docked';
   const sheet = createSheet(sheetEl, {
     tabsEl: tabs.el, subsEl: tabs.subs, docked, start: deps.setting('ui.sheetStart', 'peek'),
+    onOpen: (id) => show(id),
     onTab: (id) => { tabs.select(id); try { sessionStorage.setItem(TAB_KEY, id); } catch { /* not kept */ } },
   });
   sheetEl.append(dialSlot);
@@ -105,7 +107,7 @@ export async function mountEditor(el, o = {}) {
     if (sig === lastSig && curEdit === lastEdit) return;
     lastSig = sig; lastEdit = curEdit;
     scheduleRefresh();
-    bar.title(p?.name?.replace(/\.(RAF|JPE?G)$/i, '') || 'No photo open', p?.line || '');
+    bar.title(p?.name?.replace(/\.(RAF|JPE?G)$/i, '') || 'No photo open', root.classList.contains('narrow') ? p?.how || '' : p?.line || '');
     bar.can(dd.canUndo(), dd.canRedo());
     status.hidden = !p?.status; status.textContent = p?.status || '';
     if ((p?.id || '') !== lastPhoto) { lastPhoto = p?.id || ''; sheet.redraw(); refreshAll(); }

@@ -1,11 +1,14 @@
 /* WP6 shell, navigation, settings entry and motion (EDITOR-ARCHITECTURE.md §3, §4.1, §4.5, §7.1): the shell's own rules,
    imported by editor.css after ui/tokens.css and ui/base.css. Every rule here is scoped to the frame's own classes (.ed-*). */
 
-/* Satoshi, Photos' own face (owner, 2026-12-01), fetched at build beside the shell's Switzer (scripts/fonts.mjs) (§4.13): the shell's own file, kept offline with it; absolute, as it does not move with the
+/* Photos' own letters (the owner, 2027-01-02), cut by scripts/photos-type/cut.py: two weights, 6 kB each. */
+@font-face{font-family:Photos;font-style:normal;font-weight:400 500;font-display:swap;src:url(/photos/ui/fonts/photos-500.woff2) format('woff2')}
+@font-face{font-family:Photos;font-style:normal;font-weight:600 900;font-display:swap;src:url(/photos/ui/fonts/photos-700.woff2) format('woff2')}
+/* Satoshi, for the signs those letters have not (Photos' face from 2026-12-01 to 2027-01-02), fetched at build beside the shell's Switzer (scripts/fonts.mjs) (§4.13): the shell's own file, kept offline with it; absolute, as it does not move with the
    editor. Declared here rather than by importing /ui/fonts.css, whose frame guard would hide this page. */
 @font-face{font-family:Satoshi;font-style:normal;font-weight:300 900;font-display:swap;src:url(/ui/fonts/Satoshi.woff2) format('woff2')}
 
-.ed-shell{position:fixed;inset:0;overflow:hidden;background:var(--ed-bg);color:var(--ed-ink);font:400 var(--ed-fs-body)/var(--ed-lh-body) var(--ed-font);-webkit-font-smoothing:antialiased}
+.ed-shell{position:fixed;inset:0;overflow:hidden;background:var(--ed-bg);color:var(--ed-ink);font:500 var(--ed-fs-body)/var(--ed-lh-body) var(--ed-font);-webkit-font-smoothing:antialiased}
 .ed-screen{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--ed-bg);padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left);box-sizing:border-box;contain:layout paint}
 /* a kept screen is not drawn while hidden, but keeps its scroll and state */
 .ed-screen[hidden]{display:flex;visibility:hidden;content-visibility:hidden}
@@ -35,7 +38,7 @@
 .ed-primary{background:var(--ed-primary);color:#fff}
 
 /* ---- sheets and the layer root (sheet.js) ---- */
-.ed-layers{position:fixed;inset:0;z-index:var(--ed-z-sheet);pointer-events:none;font:400 var(--ed-fs-body)/var(--ed-lh-body) var(--ed-font);color:var(--ed-ink)}
+.ed-layers{position:fixed;inset:0;z-index:var(--ed-z-sheet);pointer-events:none;font:500 var(--ed-fs-body)/var(--ed-lh-body) var(--ed-font);color:var(--ed-ink)}
 .ed-layer{position:absolute;inset:0;pointer-events:auto}
 .ed-scrim{position:absolute;inset:0;background:var(--ed-scrim)}
 .ed-sheet{position:absolute;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;display:flex;flex-direction:column;max-height:88vh;background:var(--ed-plate);border-radius:var(--ed-r-sheet) var(--ed-r-sheet) 0 0;box-shadow:var(--ed-plate-shadow);outline:none;overflow:hidden;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)}

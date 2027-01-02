@@ -16,7 +16,7 @@ export function topbar(a) {
   const name = h('div', { class: 't2-bar-name' }), line = h('div', { class: 't2-bar-line' });
   const undo = k('Undo the last change (hold for the history)', 'undo'), redo = k('Redo (hold for the history)', 'redo');
   const ba = k('Before and after: tap to compare, hold to peek', 'circle-half'), hist = k('Histogram', 'chart-bar', 't2-bar-hist'), more = k('More', 'dots-three');
-  const exp = h('button', { type: 'button', class: 't2-bar-export' }, 'Export');
+  const exp = h('button', { type: 'button', class: 't2-bar-export', 'aria-label': 'Export' }, icon('export', 22), h('span', {}, 'Export'));
   const start = h('div', { class: 't2-bar-slot' }), end = h('div', { class: 't2-bar-slot' });
   ba.setAttribute('aria-pressed', 'false'); hist.setAttribute('aria-pressed', 'false');
   const el = h('header', { class: 't2-bar' }, back, h('div', { class: 't2-bar-title' }, name, line), h('div', { class: 't2-bar-acts' }, start, undo, redo, ba, hist, end, more, exp));

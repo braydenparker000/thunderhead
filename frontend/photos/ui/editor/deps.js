@@ -170,7 +170,8 @@ export function photo() {
   const c = S?.current();
   if (!c) return null;
   const rec = storeMod?.photos?.().find((/** @type {any} */ p) => p.id === c.id);
-  return { id: c.id, name: c.name || rec?.name || '', kind: c.plain ? 'jpeg' : (rec?.kind || 'raf'), shot: rec?.shot || null, record: rec || null, line: (() => { try { return S.kindLine(); } catch { return ''; } })(), status: c.status || '' };
+  return { id: c.id, name: c.name || rec?.name || '', kind: c.plain ? 'jpeg' : (rec?.kind || 'raf'), shot: rec?.shot || null, record: rec || null, line: (() => { try { return S.kindLine(); } catch { return ''; } })(),
+    /** How it was shot, as a camera's top line says it (23mm f/5.6 1/250 ISO 160). */ how: (() => { try { return S.shotLine(rec?.shot).replace(/ mm/, 'mm').replaceAll(' · ', ' '); } catch { return ''; } })(), status: c.status || '' };
 }
 /** The session's own changes (a photo opened, a frame, a status line): `fn` hears each. @param {() => void} fn */
 export function onSession(fn) { const f = () => fn(); S?.events.addEventListener('change', f); return () => S?.events.removeEventListener('change', f); }

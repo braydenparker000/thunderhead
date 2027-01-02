@@ -8,7 +8,8 @@ import { h } from '../controls/h.js';
 import { segmented } from '../controls/basic.js';
 import { registerTool } from '../editor/sheet.js';
 import * as deps from '../editor/deps.js';
-import { controlSection, peekFor, wip, sliders, onRefresh } from './kit.js';
+import { controlSection, wip, sliders, onRefresh } from './kit.js';
+import { boardFor, door } from './board.js';
 import { curvesSection } from './curves.js';
 
 const EXPOSURE = ['light.exposure', 'light.brightness', 'light.contrast', 'light.highlights', 'light.shadows', 'light.whites', 'light.blacks'];
@@ -48,7 +49,7 @@ function levelsHistogram(el) {
     }
     const d = deps.doc(), b = Number(d.get('levels.black')), w = Number(d.get('levels.white')), gm = Number(d.get('levels.gamma'));
     const mid = b + (w - b) * Math.pow(0.5, 1 / gm);
-    for (const [x, col] of /** @type {[number, string][]} */ ([[b, '#0b0b0b'], [mid, '#8e8e8e'], [w, '#f2f2f2']])) { g.fillStyle = col; g.strokeStyle = '#e8202a'; g.lineWidth = 2; g.beginPath(); g.moveTo(x * 2, 96); g.lineTo(x * 2 - 7, 84); g.lineTo(x * 2 + 7, 84); g.closePath(); g.fill(); g.stroke(); }
+    for (const [x, col] of /** @type {[number, string][]} */ ([[b, '#0b0b0b'], [mid, '#8e8e8e'], [w, '#f2f2f2']])) { g.fillStyle = col; g.strokeStyle = '#ff4322'; g.lineWidth = 2; g.beginPath(); g.moveTo(x * 2, 96); g.lineTo(x * 2 - 7, 84); g.lineTo(x * 2 + 7, 84); g.closePath(); g.fill(); g.stroke(); }
   };
   void paint();
   onRefresh(() => { if (visible() && !deps.drafting()) void paint(); });
@@ -64,5 +65,5 @@ registerTool('light', {
     controlSection({ id: 'levels', title: 'Levels', tab: 'light', paths: LEVELS, open: false,
       before: (el) => { const w = wip(LEVELS); if (w) el.append(w); levelsHistogram(el); } }),
   ],
-  peek: peekFor('light', [...EXPOSURE, ...PRESENCE]),
+  peek: boardFor('light', () => [EXPOSURE.filter((p) => p !== 'light.brightness'), ['light.brightness', ...PRESENCE, door('curves', 'Curve', 'curve'), door('levels', 'Levels', 'levels')]]),
 });

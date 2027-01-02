@@ -1,0 +1,127 @@
+// @ts-check
+// Find a tool (the key beside Edit's tabs, and / on a keyboard): every control, section and action of the editor, by its name or by
+// what people call it ("fade", "crooked", "teal"). A tap goes there with the control in hand; one that has been moved says
+// its value. With nothing typed it lists what has been changed on this photo, then what was last looked for.
+import { h } from '../controls/h.js';
+import { icon } from '../controls/icons.js';
+import { sign, signOf } from '../controls/signs.js';
+import * as deps from './deps.js';
+import { pop } from './pop.js';
+import { TAB_INFO, toolEvents, toolOf } from './sheet.js';
+import { active, setActive } from '../tools/kit.js';
+
+/** What can be found: `path` a control, `section` a part of a tab, `run` something done at once.
+ * @typedef {{ id: string, name: string, where: string, tab?: string, section?: string, path?: string, icon?: string, run?: () => void, words: string }} Found */
+
+/** Where a control lives: its tab, and the section that opens for it (none: the strip has it). In order, the first that fits. */
+const PLACES = /** @type {[RegExp, string, string][]} */ ([
+  [/^light\.(tonemap|agx)/, 'light', 'exposure'], [/^light\./, 'light', ''], [/^presence\.(texture|clarity|dehaze)/, 'light', ''], [/^levels\./, 'light', 'levels'],
+  [/^wb\.mode/, 'color', 'wb'], [/^wb\./, 'color', ''], [/^presence\./, 'color', ''], [/^color\.chrome/, 'color', ''], [/^color\.mixer/, 'color', 'mixer'], [/^color\.bw/, 'color', 'bw'],
+  [/^color\.grading/, 'color', 'grading'], [/^color\.calibration/, 'color', 'calibration'], [/^color\.skin/, 'color', 'skin'],
+  [/^detail\./, 'detail', ''], [/^effects\./, 'effects', ''], [/^optics\./, 'optics', ''],
+  [/^geometry\.(vertical|horizontal|scale|keystone)/, 'crop', 'keystone'], [/^geometry\.angle/, 'crop', 'straighten'], [/^geometry\.aspect/, 'crop', 'aspect'], [/^geometry\./, 'crop', 'rotate'], [/^look\.lut/, 'looks', 'luts'], [/^look\./, 'looks', 'profiles'],
+]);
+/** What people call it, by what the name starts with. */
+const ALSO = /** @type {[RegExp, string][]} */ ([
+  [/exposure/, 'light bright dark ev stops'], [/brightness/, 'light lighten darken'], [/contrast/, 'punch pop flat'], [/highlights$/, 'sky bright recover blown'], [/shadows$/, 'dark lift open'],
+  [/whites/, 'white point'], [/blacks/, 'black point fade matte'], [/texture/, 'detail crisp skin smooth'], [/clarity/, 'punch local contrast midtone soft'], [/dehaze/, 'haze fog mist sky'],
+  [/wb\.temp/, 'warm cool kelvin white balance temperature blue yellow'], [/wb\.tint/, 'green magenta white balance'], [/vibrance|saturation$/, 'colour color vivid intense'], [/chrome/, 'fuji deep colour'],
+  [/sharpen/, 'sharp crisp focus'], [/noise/, 'grain iso denoise clean supercell'], [/vignette/, 'corners edges dark'], [/grain/, 'film noise texture'], [/halation/, 'film glow red'], [/bloom/, 'glow soft mist'],
+  [/distortion/, 'lens bend straight'], [/vignetting/, 'lens corners'], [/defringe|optics\.ca/, 'purple green fringe edges aberration'], [/geometry\.angle/, 'rotate level crooked horizon tilt'], [/geometry\.(vertical|horizontal)/, 'buildings perspective upright keystone'],
+  [/mixer/, 'hsl colour teal orange skin'], [/grading/, 'wheels split tone teal orange shadows highlights'], [/levels/, 'black white point histogram'], [/curves/, 'tone curve rgb fade matte s-curve'], [/bw/, 'black and white mono monochrome acros'],
+  [/calibration/, 'primaries red green blue'], [/skin/, 'face people'], [/ranges/, 'select one colour'], [/profiles/, 'film simulation provia velvia classic chrome roll'], [/recipes/, 'fuji film simulation'], [/styles/, 'preset look filter'], [/luts/, 'cube film look'],
+  [/aspect/, 'crop ratio square 16:9 4:5'], [/rotate|flip|quarter/, 'turn mirror'], [/spot/, 'dust remove clone heal blemish'],
+]);
+const RECENT = 't2.find';
+const recent = () => { try { return /** @type {string[]} */ (JSON.parse(localStorage.getItem(RECENT) || '[]')); } catch { return []; } };
+const plain = (/** @type {string} */ s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/colour/g, 'color').replace(/\bgrey/g, 'gray');
+/** A control's name on its own: its section said first where the name alone is another's too (Grain: Amount). @param {string} path @param {string} label */
+function named(path, label) {
+  const m = /^effects\.(\w+)\.(\w+)/.exec(path) || /^(?:color|detail)\.(mixer|bw\.mix|grading|sharpen|noise)\.(\w+)(?:\.(\w))?/.exec(path);
+  if (!m) return label;
+  const cap = (/** @type {string} */ s) => s[0].toUpperCase() + s.slice(1).replace(/([A-Z])/g, ' $1').toLowerCase();
+  if (m[1] === 'mixer') return `${cap(m[2])} ${{ h: 'hue', s: 'saturation', l: 'lightness' }[m[3]] || label}`;
+  if (m[1] === 'bw.mix') return `${cap(m[2])} in black & white`;
+  if (m[1] === 'grading') return m[3] ? `${cap(m[2])} ${{ h: 'hue', s: 'saturation', l: 'lightness' }[m[3]] || label}` : `Grading ${label.toLowerCase()}`;
+  if (m[1] === 'sharpen') return m[2] === 'amount' ? 'Sharpening' : `Sharpening ${label.toLowerCase()}`;
+  if (m[1] === 'noise') return label;
+  return m[2] === 'amount' ? cap(m[1]) : `${cap(m[1])} ${label.toLowerCase()}`;
+}
+
+/** Everything there is for the open photo. @param {Found[]} more the screen's own actions @returns {Found[]} */
+function everything(more) {
+  const out = /** @type {Found[]} */ ([...more]), also = (/** @type {string} */ k) => ALSO.filter(([re]) => re.test(k)).map(([, w]) => w).join(' ');
+  for (const tab of Object.keys(TAB_INFO)) for (const s of toolOf(tab)?.sections || []) {
+    if (s.hidden?.() || s.bare || /^(exposure|presence|find|sharpen|noise|enhance|detail-more|vignette|grain|halation|bloom|lens|defringe)$/.test(s.id)) continue;   // (the strip has these whole)
+    out.push({ id: `${tab}/${s.id}`, name: s.title, where: TAB_INFO[tab].title, tab, section: s.id, icon: SECTION_ICON[s.id] || TAB_INFO[tab].icon, words: also(s.id) });
+  }
+  const seen = new Set(out.map((f) => f.name));
+  for (const c of deps.CONTROLS) {
+    if (c.local && /^(layer|item|range)\./.test(c.id) || !deps.renders(c.id) || c.type === 'text') continue;
+    const at = PLACES.find(([re]) => re.test(c.id));
+    if (!at || !toolOf(at[1])?.sections.some((s) => !s.hidden?.())) continue;
+    const name = named(c.id, c.label);
+    if (seen.has(name) && c.type !== 'range') continue;
+    seen.add(name);
+    out.push({ id: c.id, name, where: TAB_INFO[at[1]].title, tab: at[1], section: at[2], path: c.id, icon: c.type === 'range' ? '' : TAB_INFO[at[1]].icon, words: also(c.id) });
+  }
+  return out;
+}
+const SECTION_ICON = /** @type {Record<string, string>} */ ({ curves: 'curve', levels: 'levels', wb: 'eyedropper', mixer: 'mixer', bw: 'bw', grading: 'wheels', ranges: 'ranges', skin: 'skin', calibration: 'calibration', keystone: 'upright', frame: 'grid', profiles: 'film-strip', styles: 'cassette', luts: 'grid', recipes: 'cassette' });
+
+/** How well `f` answers the words typed: 0 not at all, more is better. @param {Found} f @param {string[]} ws */
+export function score(f, ws) {
+  const n = plain(f.name), w = plain(`${f.where} ${f.words}`).split(/\s+/);
+  let sum = 0;
+  for (const q of ws) {
+    const s = n.startsWith(q) ? 8 : n.split(/[\s&-]+/).some((x) => x.startsWith(q)) ? 5 : n.includes(q) && q.length > 2 ? 3 : w.some((x) => x.startsWith(q)) ? 2 : 0;
+    if (!s) return 0;
+    sum += s;
+  }
+  return sum - n.length / 100;
+}
+
+/** Goes to what was found. @param {Found} f */
+function go(f) {
+  try { localStorage.setItem(RECENT, JSON.stringify([f.id, ...recent().filter((x) => x !== f.id)].slice(0, 8))); } catch { /* not kept */ }
+  if (f.run) { f.run(); return; }
+  const tab = f.tab || 'light', t = toolOf(tab);
+  if (f.path && !f.section) setActive(tab, f.path);
+  document.dispatchEvent(new CustomEvent('tools:tab', { detail: tab }));
+  if (!f.section) { toolEvents.dispatchEvent(new CustomEvent('strip', { detail: tab })); if (f.path && active(tab) !== f.path) setActive(tab, f.path); return; }
+  if (t?.sections.find((s) => s.id === f.section)?.bare) return;   // (Crop's own parts are in sight already)
+  toolEvents.dispatchEvent(new CustomEvent('open', { detail: { tab, section: f.section, path: f.path } }));
+}
+
+/** The sheet. @param {Found[]} [more] */
+export function openFind(more = []) {
+  const all = everything(more), by = new Map(all.map((f) => [f.id, f]));
+  pop({
+    title: 'Find a tool', cls: 't2-find-pop',
+    body: (el, close) => {
+      const field = h('input', { type: 'search', class: 't2-search', placeholder: 'Warm, haze, crooked…', 'aria-label': 'Find a tool', enterkeyhint: 'go', autocomplete: 'off' });
+      const list = h('div', { class: 't2-find-list', role: 'listbox', 'aria-label': 'Tools' });
+      /** @param {Found} f */
+      const line = (f) => {
+        const d = deps.doc(), c = f.path ? /** @type {any} */ (deps.controlAt(f.path)) : null, moved = !!f.path && d.edited(f.path), v = moved ? c.format(d.get(f.path)) : '';
+        const art = f.icon || !f.path ? icon(f.icon || 'tone', 24) : sign(signOf(f.path), 24).el;
+        const b = h('button', { type: 'button', role: 'option', class: `t2-find-row${moved ? ' edited' : ''}` }, h('span', { class: 't2-find-i' }, art), h('span', { class: 't2-find-n' }, f.name), h('span', { class: 't2-find-w' }, v || f.where));
+        b.addEventListener('click', () => { close(); go(f); });
+        return b;
+      };
+      const draw = () => {
+        const ws = plain(field.value).split(/\s+/).filter(Boolean);
+        const hits = ws.length ? all.map((f) => ({ f, s: score(f, ws) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 24).map((x) => x.f) : [];
+        if (ws.length) { list.replaceChildren(...(hits.length ? hits.map(line) : [h('p', { class: 't2-empty' }, 'No tool by that name')])); return; }
+        const changed = all.filter((f) => f.path && deps.doc().edited(f.path)).slice(0, 12), last = recent().map((id) => by.get(id)).filter((f) => !!f && !changed.includes(f));
+        const first = /** @type {Found[]} */ (last.length ? last : ['target', 'upright', 'light/curves', 'color/mixer', 'color/grading', 'color/bw'].map((id) => by.get(id)).filter(Boolean));
+        list.replaceChildren(...(changed.length ? [h('h3', { class: 't2-cap' }, 'Changed on this photo'), ...changed.map(line)] : []), h('h3', { class: 't2-cap' }, last.length ? 'Last found' : 'Try'), ...first.map(line));
+      };
+      field.addEventListener('input', draw);
+      field.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); /** @type {HTMLElement | null} */ (list.querySelector('.t2-find-row'))?.click(); } });
+      el.append(h('div', { class: 't2-find-top' }, field), list);
+      draw();
+      requestAnimationFrame(() => field.focus());
+    },
+  });
+}

@@ -1,72 +1,79 @@
-/* WP7 tool panels and controls: sliders, dial, wheels, curves, pickers, looks (EDITOR-ARCHITECTURE.md §4.2, §4.3, §7.1).
-   Words in sentence case, numbers in the face's own figures (its tabular 1 has slabs: it read as another font), Fuji red for what is changed. */
+/* WP7 tool panels and controls: the strip, rows, dial, wheels, curves, pickers, looks (EDITOR-ARCHITECTURE.md §4.2, §4.3, §7.1).
+   A control is a tile: what it is worth is how far the tile is filled. Red for where its value stands, and for what is changed. */
 
-/* ---- the slider (§4.3): a 48 px row, the label and value with ± keys over a full-width track; the track tucks 8 px
-   under the head's 44 px keys (the head stands over it, so the keys keep all 44 px to the finger) ---- */
-.t2-sl{position:relative;height:48px;padding:0 12px 0 16px;touch-action:pan-y;display:flex;flex-direction:column;justify-content:flex-start;outline:none}
-.t2-sl-head{height:40px;display:flex;align-items:center;gap:6px;min-width:0;position:relative;z-index:1;pointer-events:none}
+/* ---- a control's row (§4.3): a 52 px tile the width of the sheet; the track is the whole tile, its words stand over it ---- */
+.t2-sl{position:relative;height:52px;margin:0 8px 3px;border-radius:var(--ed-r-m);overflow:hidden;background:var(--ed-tile);touch-action:pan-y;outline:none;color:var(--ed-ink-off)}
+.t2-sl-head{position:absolute;inset:0;z-index:1;display:flex;align-items:center;gap:4px;padding:0 4px 0 14px;min-width:0;pointer-events:none}
 .t2-sl-head>*{pointer-events:auto}
-.t2-sl-dot{width:5px;height:5px;margin-left:-11px;margin-right:0;border-radius:50%;flex:none;background:transparent}
-.t2-sl.edited .t2-sl-dot{background:var(--ed-red);box-shadow:var(--ed-red-glow)}
-.t2-sl-label{height:44px;min-width:44px;flex:0 1 auto;display:flex;align-items:center;font-size:var(--ed-fs-small);font-weight:var(--ed-w-label);color:var(--ed-ink-key);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;background:none;border:0;padding:0;font-family:inherit}
-.t2-sl.edited .t2-sl-label{color:var(--ed-ink-on)}
+.t2-sl-sign{flex:none;width:24px;height:24px;margin-right:6px;display:grid;place-items:center;pointer-events:none}
+.t2-sl-sign.swatch::before{content:'';width:16px;height:16px;border-radius:50%;background:var(--sw)}
+.t2-sl:is(.edited,.active) .gl-b,.t2-tl:is(.edited,.on,.lit) .gl-b{opacity:1;color:var(--ed-red-mark)}
+.t2-sl-label{height:52px;min-width:44px;flex:0 1 auto;display:flex;align-items:center;font-size:var(--ed-fs-small);font-weight:var(--ed-w-label);color:var(--ed-ink-key);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;background:none;border:0;padding:0;font-family:inherit}
+.t2-sl:is(.edited,.active) :is(.t2-sl-label,.t2-sl-sign){color:var(--ed-ink-on)}
 .t2-sl.comparing .t2-sl-label{color:var(--ed-red-ink)}
-.t2-sl-fine{font-size:var(--ed-fs-micro);font-weight:500;color:var(--ed-red-ink);white-space:nowrap}
+.t2-sl-fine{font-size:var(--ed-fs-micro);color:var(--ed-red-ink);white-space:nowrap}
 .t2-sl-num{margin-left:auto;display:flex;align-items:center;flex:none}
-.t2-sl-step{width:44px;height:44px;display:grid;place-items:center;color:var(--ed-ink-off);background:none;border:0;padding:0;visibility:hidden}   /* (shown on the row in hand: seven pairs of them down a list are noise) */
-.t2-sl.active .t2-sl-step,.t2-peek-slider .t2-sl-step{visibility:visible}
+.t2-sl-step{width:44px;height:52px;display:grid;place-items:center;color:var(--ed-ink-key);background:none;border:0;padding:0;visibility:hidden}   /* (shown on the row in hand: seven pairs of them down a list are noise) */
+.t2-sl.active .t2-sl-step{visibility:visible}
 @media (hover:hover){.t2-sl:hover .t2-sl-step{visibility:visible}}
-.t2-sl-step:active{color:var(--ed-ink-on)}
-.t2-sl-value{order:1;min-width:52px;height:44px;padding:0;display:grid;justify-content:end;align-items:center;font-size:var(--ed-fs-small);font-weight:var(--ed-w-value);color:var(--ed-ink-on);border-radius:var(--ed-r-pic);background:none;border:0;font-family:inherit}
-.t2-sl:not(.edited) .t2-sl-value{color:var(--ed-ink-3)}
-.t2-sl-value.typing{background:var(--ed-surface-3)}
-.t2-sl-input{width:64px;height:32px;border:0;border-radius:var(--ed-r-pic);background:var(--ed-surface-1);color:var(--ed-ink-on);font:600 var(--ed-fs-input)/1 var(--ed-font);text-align:center;outline:var(--ed-focus)}
-.t2-sl-track{position:relative;height:16px;margin:-8px 4px 0 0;outline:none;cursor:grab;overflow:clip;overflow-clip-margin:12px}   /* (the thumb's box is moved by a transform: clipped, it never widens the sheet) */
+.t2-sl-step:active{color:var(--ed-red-ink)}
+.t2-sl-value{order:1;min-width:56px;height:52px;padding:0 10px 0 0;display:grid;justify-content:end;align-items:center;font-size:20px;font-weight:var(--ed-w-value);color:var(--ed-ink-on);background:none;border:0;font-family:inherit}
+.t2-sl:not(.edited,.active) .t2-sl-value{color:var(--ed-ink-3)}
+.t2-sl-value.typing{padding-right:4px}
+.t2-sl-input{width:72px;height:36px;border:0;border-radius:var(--ed-r-pic);background:#000;color:var(--ed-ink-on);font:500 20px/1 var(--ed-font);text-align:center;outline:var(--ed-focus)}
+.t2-sl-track{position:absolute;inset:0;outline:none;cursor:grab;overflow:clip}   /* (the value's ticks are moved by a transform: clipped, they never widen the sheet) */
 .t2-sl.dragging .t2-sl-track{cursor:grabbing}
-.t2-sl-rail{position:absolute;left:0;right:0;top:6px;height:4px;border-radius:2px;background:var(--ed-key-on)}
-.t2-sl.art .t2-sl-rail{top:5px;height:6px;border-radius:3px;opacity:0.9}
-.t2-sl-fill{position:absolute;left:0;width:100%;top:6px;height:4px;border-radius:2px;background:var(--ed-red);transform-origin:0 50%;will-change:transform}
+.t2-sl-rail{position:absolute;left:0;right:0;bottom:0;height:3px}
+.t2-sl-fill{position:absolute;inset:0;background:var(--ed-tile-fill);transform-origin:0 50%;will-change:transform}
 .t2-sl.art .t2-sl-fill{display:none}
-.t2-sl:not(.edited) .t2-sl-fill{background:var(--ed-edge)}
 .t2-sl-ticks{position:absolute;inset:0;pointer-events:none}
-.t2-sl-tick{position:absolute;top:2px;width:2px;height:12px;margin-left:-1px;border-radius:1px;background:rgba(255,255,255,0.25)}
-.t2-sl-tick.shot{background:rgba(255,255,255,0.55);height:14px;top:1px}
-.t2-sl-thumbbox{position:absolute;left:0;top:0;width:100%;height:16px;pointer-events:none;will-change:transform}
-.t2-sl-thumb{position:absolute;left:-8px;top:0;width:16px;height:16px;border-radius:50%;background:var(--ed-paper);box-shadow:0 0 0 3px var(--ed-plate)}
-.t2-sl.dragging .t2-sl-thumb{transform:scale(1.2)}
-.t2-sl.fine .t2-sl-thumb{background:var(--ed-red)}
+.t2-sl-tick{position:absolute;bottom:0;width:1px;height:7px;margin-left:-.5px;background:rgba(255,255,255,.34)}
+.t2-sl-tick.shot{background:#fff}
+.t2-sl-thumbbox{position:absolute;left:0;top:0;width:calc(100% - 3px);height:100%;pointer-events:none;will-change:transform}
+/* where the value stands: an index mark at the tile's top and foot */
+.t2-sl-thumb{position:absolute;left:0;top:0;width:3px;height:100%;background:linear-gradient(currentColor 8px,transparent 0,transparent calc(100% - 8px),currentColor 0);color:#6c6c6c;transform-origin:50% 50%}
+.t2-sl:is(.edited,.active,.dragging) .t2-sl-thumb{color:var(--ed-red-mark)}
+.t2-sl.fine .t2-sl-thumb{background:currentColor}
 :is(#ed-shell,body) .t2-sl .t2-sl-track:focus-visible{outline:none!important}
-.t2-sl:has(.t2-sl-track:focus-visible){box-shadow:inset 0 0 0 2px rgba(232,32,42,0.9);border-radius:var(--ed-r-m)}
+.t2-sl:has(.t2-sl-track:focus-visible){box-shadow:inset 0 0 0 2px var(--ed-ink-2)}
 .t2-sl.readonly{pointer-events:none;opacity:0.7}
 
-/* ---- the peek row: the tab's controls as dials, the active one's value and slider under them ---- */
-.t2-chips{display:flex;overflow-x:auto;padding:0 10px;scrollbar-width:none;flex:none;scroll-padding:0 72px}
+/* ---- the strip (board.js): a tab's controls side by side, the one in hand wide open ---- */
+.t2-board{display:grid;gap:3px;margin:0 8px;touch-action:none}
+.t2-tl-row{display:flex;gap:3px;height:66px;overflow:hidden;border-radius:var(--ed-r-l)}
+.t2-board[data-rows="1"] .t2-tl-row{height:84px}
+.t2-tl{position:relative;flex:1 1 0;min-width:0;overflow:hidden;background:var(--ed-tile);color:var(--ed-ink-off);transition:flex-grow var(--ed-d-spring) var(--ed-spring)}
+.t2-tl.on{flex-grow:2.85;color:var(--ed-ink-on)}
+.t2-tl-face{position:absolute;inset:0;width:100%;height:100%;display:grid;justify-items:center;align-content:center;gap:7px;transition:opacity var(--ed-d-fast) ease}
+.t2-tl.on .t2-tl-face{opacity:0;pointer-events:none}
+.t2-tl .t2-i,.t2-tl-face .gl{position:relative;transition:transform var(--ed-d-quick) var(--ed-pop)}
+.t2-tl-face:active>svg{transform:scale(.9)}
+.t2-tl-l{position:relative;font-size:var(--ed-fs-micro);line-height:14px;white-space:nowrap}
+.t2-tl-l b{font-weight:500;color:var(--ed-ink-on)}
+.t2-tl:is(.edited,.lit){color:var(--ed-ink-on)}
+.t2-tl-fill{position:absolute;inset:0;background:var(--ed-tile-fill);transform-origin:0 50%}
+.t2-tl.door{background:#121212;box-shadow:inset 0 0 0 1px #262626}
+.t2-tl.door.edited::after{content:'';position:absolute;left:50%;bottom:0;width:18px;height:3px;margin-left:-9px;background:var(--ed-red)}
+.t2-tl.choice.lit{background:var(--ed-tile-fill)}
+.t2-tl .t2-sl{position:absolute;inset:0;height:auto;margin:0;border-radius:0;background:none;opacity:0;transition:opacity var(--ed-d-fast) ease;touch-action:none}
+.t2-tl.on .t2-sl{opacity:1}
+.t2-tl .t2-sl-head{display:grid;grid-template-columns:1fr auto;align-content:center;padding:0 11px 0 13px;gap:3px 0}
+.t2-tl .t2-sl-label{grid-row:1;height:18px;font-size:16px;overflow:visible;color:var(--ed-ink-key)}
+.t2-tl .t2-sl-num{grid-row:2;margin:0;justify-self:start}
+.t2-tl .t2-sl-value{min-width:44px;height:32px;padding:0;justify-content:start;font-size:32px;line-height:32px;color:var(--ed-ink-on)}
+.t2-tl .t2-sl-step{display:none}
+.t2-tl .t2-sl-sign{grid-column:2;grid-row:1/3;align-self:start;margin:0}
+.t2-tl .t2-sl-fine{position:absolute;right:11px;bottom:9px}
+.t2-tl .t2-sl:has(:focus-visible){box-shadow:inset 0 0 0 2px var(--ed-ink-2)}
+.t2-tl.in{animation:t2-tl-in var(--ed-d-spring) var(--ed-spring) backwards;animation-delay:calc(var(--k)*28ms)}
+@keyframes t2-tl-in{from{transform:translateY(60%);opacity:0}}
+@media (prefers-reduced-motion:reduce){.t2-tl.in{animation:none}}
+/* (the Looks' recipe sets still stand in a row of keys) */
+.t2-chips{display:flex;gap:3px;overflow-x:auto;padding:4px 8px 6px;scrollbar-width:none;flex:none}
 .t2-chips::-webkit-scrollbar{display:none}
-.t2-chip{--td-c:#e2e2e2;--td-l:#626262;--td-d:#383838;flex:none;min-width:66px;padding:0 4px;display:flex;flex-direction:column;align-items:center;gap:5px;color:var(--ed-ink-3);touch-action:pan-x;-webkit-touch-callout:none}
-.t2-chip-l{font-size:var(--ed-fs-micro);line-height:15px;font-weight:500;white-space:nowrap}
-.t2-disc{display:block;border-radius:50%;background:var(--ed-key-fill);transition:background var(--ed-d-quick) ease,transform var(--ed-d-quick) var(--ed-pop)}
-.t2-chip:active .t2-disc{transform:scale(0.94)}
-.td{display:block;overflow:visible}
-.td-c{fill:var(--td-c)}.td-l{fill:var(--td-l)}.td-d{fill:var(--td-d)}
-.td-arc{fill:none;stroke:var(--ed-red-mark);stroke-width:2.8;stroke-linecap:round}
-.t2-chip.edited{color:var(--ed-ink-on)}
-.t2-chip.on{--td-c:var(--ed-paper-ink);--td-l:#a3a3a3;--td-d:#757575;color:var(--ed-ink-on)}
-.t2-chip.on .t2-disc{background:var(--ed-ink-on)}
-.t2-chip.on .t2-chip-l{font-weight:500}
-/* its slider: the value in the middle, a step to each side, the name on the dial above */
-.t2-peek-slider{flex:none}
-.t2-peek-slider .t2-sl{height:54px;padding:0 20px}
-.t2-peek-slider .t2-sl-dot,.t2-peek-slider .t2-sl-label{display:none}
-.t2-peek-slider .t2-sl-num{flex:1;justify-content:space-between;margin:0 -14px}
-.t2-peek-slider .t2-sl-value{order:0;min-width:88px;justify-content:center;font-size:var(--ed-fs-title);font-weight:500}
-.t2-peek-slider .t2-sl-fine{position:absolute;left:calc(50% + 48px)}
-.t2-peek-slider .t2-sl-track{height:22px;margin:-6px 0 0}
-.t2-peek-slider .t2-sl-rail,.t2-peek-slider .t2-sl.art .t2-sl-rail{top:8px;height:6px;border-radius:3px}
-.t2-peek-slider .t2-sl-fill{top:8px;height:6px;border-radius:3px}
-.t2-peek-slider .t2-sl-tick{top:5px}
-.t2-peek-slider .t2-sl-tick.shot{top:4px}
-.t2-peek-slider .t2-sl-thumbbox{height:22px}
-.t2-peek-slider .t2-sl-thumb{left:-11px;width:22px;height:22px}
+.t2-chip{flex:none;height:44px;padding:0 12px;display:flex;align-items:center;gap:6px;border-radius:var(--ed-r-m);background:var(--ed-tile);color:var(--ed-ink-off);font-size:var(--ed-fs-small);touch-action:pan-x}
+.t2-chip-v{color:var(--ed-ink-3);font-size:var(--ed-fs-label)}
+.t2-chip.on{background:var(--ed-paper);color:var(--ed-paper-ink)}.t2-chip.on .t2-chip-v{color:var(--ed-paper-ink-2)}
 
 /* ---- keys, rows, fields ---- */
 .t2-row{display:flex;align-items:center;gap:8px;padding:4px 12px;flex-wrap:wrap}

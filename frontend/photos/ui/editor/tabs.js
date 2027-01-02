@@ -10,7 +10,7 @@ import { MODES, TAB_INFO, modeOf } from './sheet.js';
 
 const EDIT = MODES[0].tabs;
 
-/** @param {{ onPick: (id: string) => void, onAgain: (id: string) => void, auto: () => void }} o */
+/** @param {{ onPick: (id: string) => void, onAgain: (id: string) => void, auto: () => void, find: () => void }} o */
 export function tabRow(o) {
   const el = h('div', { class: 't2-tabs', role: 'tablist', 'aria-label': 'Tools' });
   let on = '', lastEdit = EDIT[0];
@@ -31,10 +31,16 @@ export function tabRow(o) {
     b.addEventListener('click', () => go(id));
     return b;
   });
-  const auto = h('button', { type: 'button', class: 't2-auto', title: 'Auto: set the light from the photo' }, icon('aperture', 21), h('span', {}, 'Auto'));
+  const auto = h('button', { type: 'button', class: 't2-sub-k t2-auto', title: 'Auto: set the light from the photo', 'aria-label': 'Auto: set the light from the photo' }, icon('magic-wand', 24));
   auto.addEventListener('click', o.auto);
-  const list = h('div', { class: 't2-subs-list', role: 'tablist', 'aria-label': 'Edit' }, ...subs);
-  const subsEl = h('div', { class: 't2-subs', hidden: true }, list, auto);
+  const find = h('button', { type: 'button', class: 't2-sub-k', title: 'Find a tool', 'aria-label': 'Find a tool' }, icon('search', 24));
+  find.addEventListener('click', o.find);
+  const line = h('i', { class: 't2-sub-line', 'aria-hidden': 'true' });
+  const list = h('div', { class: 't2-subs-list', role: 'tablist', 'aria-label': 'Edit' }, ...subs, line);
+  const subsEl = h('div', { class: 't2-subs', hidden: true }, list, find, auto);
+  /** The red line under the tab that is up. */
+  const under = () => { const b = subs[EDIT.indexOf(on)]; if (b?.offsetWidth) line.style.transform = `translateX(${b.offsetLeft + 6}px) scaleX(${((b.offsetWidth - 12) / 100).toFixed(4)})`; };
+  new ResizeObserver(under).observe(list);
 
   /** The arrow keys along a row. @param {HTMLElement} row @param {HTMLElement[]} keys @param {() => number} at @param {(i: number) => void} pick */
   const arrows = (row, keys, at, pick) => row.addEventListener('keydown', (e) => {
@@ -57,6 +63,7 @@ export function tabRow(o) {
       modes.forEach((b, i) => mark(b, MODES[i].id === mode));
       subs.forEach((b, i) => mark(b, EDIT[i] === id));
       subs[EDIT.indexOf(id)]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      under();
     },
     /** Marks the tools with anything changed. @param {(id: string) => boolean} edited */
     marks(edited) {

@@ -42,7 +42,8 @@ export const MODES = /** @type {{ id: string, title: string, icon: string, tabs:
 /** The mode a tab is in. @param {string} tab */
 export const modeOf = (tab) => MODES.find((m) => m.tabs.includes(tab))?.id || 'edit';
 const tools = /** @type {Map<string, Tool>} */ (new Map());
-/** 'registered' { detail: tabId } after a tool is registered (a sheet already up draws it then); 'refresh' when what a
+/** 'open' { detail: { tab, section } } shows one section alone over the sheet (the strip's doors, the search).
+ * 'registered' { detail: tabId } after a tool is registered (a sheet already up draws it then); 'refresh' when what a
  * tool's sections show changed with no change to the photo (another mask chosen). */
 export const toolEvents = new EventTarget();
 /** Puts a tool in a tab (§7.2: WP7 → WP8). A later registration for the same tab replaces the earlier one.
@@ -57,42 +58,48 @@ export const toolOf = (tabId) => tools.get(tabId) || null;
 
 /** @typedef {'peek' | 'half' | 'full'} Height */
 export const HEIGHTS = /** @type {Height[]} */ (['peek', 'half', 'full']);
+/** The peek height's px: the grabber, Edit's tabs, two rows of tiles, the modes. */
+const PEEK = 16 + 44 + 3 + 66 * 2 + 3 + 66;
 const KEY = 't2.sheet.';
 const kept = (/** @type {string} */ k, /** @type {any} */ def) => { try { const v = localStorage.getItem(KEY + k); return v === null ? def : JSON.parse(v); } catch { return def; } };
 const keep = (/** @type {string} */ k, /** @type {any} */ v) => { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* not kept */ } };
 
 /** The sheet in `host`. `start`: the height a tab with none remembered opens at (Settings › Tool sheet opens at).
  * @param {HTMLElement} host @param {{ start?: Height, onHeight?: (h: Height, px: number) => void, onTab?: (tab: string) => void,
- *   docked?: () => boolean, tabsEl: HTMLElement, subsEl?: HTMLElement }} o */
+ *   docked?: () => boolean, tabsEl: HTMLElement, subsEl?: HTMLElement, onOpen?: (tab: string) => void }} o `onOpen`: a section asked for in another tab: that tab is shown first */
 export function createSheet(host, o) {
   const grab = h('div', { class: 't2-grab', role: 'separator', 'aria-orientation': 'horizontal', 'aria-label': 'Sheet height', tabindex: '0' }, h('span', { class: 't2-grab-bar' }));
   const body = h('div', { class: 't2-sheet-body' });
   const peekEl = h('div', { class: 't2-peek' });
   host.append(grab, o.tabsEl, ...(o.subsEl ? [o.subsEl] : []), peekEl, body);   // (the modes stand last on a phone by CSS order: the keyboard meets them first either way)
-  /** @type {Map<string, { el: HTMLElement, built: Set<string>, heads: Map<string, HTMLElement> }>} */
+  /** @type {Map<string, { el: HTMLElement, built: Set<string>, heads: Map<string, HTMLElement>, open: Map<string, () => void> }>} */
   const panes = new Map();
   /** @type {null | { y: number, h0: number, id: number, moved: boolean }} */
   let g = null;   // (a drag of the grabber)
+  let solo = /** @type {null | { id: string, back: Height }} */ (null);   // (one section alone, and the height it was opened from)
   let tab = '', height = /** @type {Height} */ ('peek'), unpeek = /** @type {(() => void) | void} */ (undefined);
 
   /** What the open tab's tools and what stands round them need, or all there is while they are not laid out. */
   const tools = () => {
     const pane = body.hidden ? 0 : panes.get(tab)?.el.offsetHeight || 0;
-    return pane ? [...host.children].reduce((n, c) => n + (c === body ? 0 : /** @type {HTMLElement} */ (c).offsetHeight), pane + 16) : Infinity;
+    return pane ? [...host.children].reduce((n, c) => n + (c === body ? 0 : /** @type {HTMLElement} */ (c).offsetHeight), pane + 14) : Infinity;
   };
-  /** The px of a height on this screen (§4.1: peek 194 over the modes' row, half 40 %, full as tall as the tab's tools
-   * are, up to 74 % of the screen: at 88 % the photo was a stamp nobody could judge a change by). @param {Height} hh */
+  /** The px of a height on this screen (§4.1: peek two rows of tiles, half 40 %, full as tall as the tab's tools
+   * are, up to 74 % of the screen: at 88 % the photo was a stamp nobody could judge a change by; a section alone is as
+   * tall as it is, up to 66 %). @param {Height} hh */
   const px = (hh) => {
     const H = host.parentElement?.clientHeight || innerHeight, half = Math.round(H * 0.40) + 56;
-    return hh === 'peek' ? 194 + 68 : hh === 'half' ? half : Math.max(half, Math.min(Math.round(H * 0.74), tools()));
+    if (solo && hh !== 'peek') return Math.min(Math.round(H * 0.66), tools());
+    return hh === 'peek' ? PEEK : hh === 'half' ? half : Math.max(half, Math.min(Math.round(H * 0.74), tools()));
   };
   /** The height the sheet stands at now, in px: a tab's tools growing or folding at full move it. */
   let stood = 0;
   const grown = new ResizeObserver(() => { if (height === 'full' && !g && !o.docked?.() && Math.abs(px('full') - stood) > 1) setHeight('full', false); });
   function setHeight(/** @type {Height} */ hh, remember = true) {
+    if (hh === 'peek' && solo) unsolo();
     height = hh;
     host.dataset.height = hh;
-    if (remember && tab) keep(`h.${tab}`, hh);
+    if (remember && tab && !solo) keep(`h.${tab}`, hh);
     peekEl.hidden = hh !== 'peek' || !!o.docked?.();
     body.hidden = hh === 'peek' && !o.docked?.();
     fillPeek();
@@ -101,6 +108,36 @@ export function createSheet(host, o) {
     grab.setAttribute('aria-valuetext', hh);
     o.onHeight?.(hh, stood);
   }
+
+  /** One section alone (a door of the strip, the search): its name stands in the tabs' place with a way back, and the
+   * sheet is as tall as the section. @param {string} id */
+  function openSection(id) {
+    const s = toolOf(tab)?.sections.find((x) => x.id === id);
+    if (!s || s.hidden?.()) return;
+    if (solo) unsolo();
+    solo = { id, back: height };
+    const p = paneOf(tab), sec = /** @type {HTMLElement | null} */ (p.heads.get(id)?.parentElement);
+    if (!sec) { solo = null; return; }
+    for (const el of p.el.children) el.classList.toggle('alone', el === sec);
+    host.classList.add('solo');
+    if (!sec.classList.contains('open')) { sec.classList.add('open'); p.open.get(id)?.(); }
+    say(sec, s, true);
+    body.scrollTop = 0;
+    setHeight('full', false);
+    /** @type {HTMLElement | null} */ (sec.querySelector('.t2-sec-toggle'))?.focus({ preventScroll: true });
+  }
+  /** Every section in its place again. */
+  function unsolo() {
+    if (!solo) return;
+    const s = toolOf(tab)?.sections.find((x) => x.id === solo?.id), sec = panes.get(tab)?.heads.get(solo.id)?.parentElement;
+    solo = null;
+    host.classList.remove('solo');
+    for (const el of panes.get(tab)?.el.children || []) el.classList.remove('alone');
+    if (s && sec) say(sec, s, false);
+  }
+  const closeSection = () => { const back = solo?.back || 'peek'; unsolo(); setHeight(back, false); };
+  /** What the section's header does, for a screen reader. @param {HTMLElement} sec @param {Section} s @param {boolean} alone */
+  const say = (sec, s, alone) => { const t = sec.querySelector('.t2-sec-toggle'); t?.setAttribute('aria-expanded', String(sec.classList.contains('open'))); if (alone) t?.setAttribute('aria-label', `${s.title}: back to the tools`); };
 
   /** The tab's peek, drawn while that height shows and taken away when it does not (nothing of it is there twice). */
   let peeked = '';
@@ -118,7 +155,7 @@ export function createSheet(host, o) {
   /** @param {string} id */
   function paneOf(id) {
     let p = panes.get(id);
-    if (!p) { p = { el: h('div', { class: 't2-pane', role: 'tabpanel', id: `t2-pane-${id}`, 'aria-labelledby': `t2-tab-${id}`, dataset: { tab: id } }), built: new Set(), heads: new Map() }; panes.set(id, p); body.append(p.el); grown.observe(p.el); }
+    if (!p) { p = { el: h('div', { class: 't2-pane', role: 'tabpanel', id: `t2-pane-${id}`, 'aria-labelledby': `t2-tab-${id}`, dataset: { tab: id } }), built: new Set(), heads: new Map(), open: new Map() }; panes.set(id, p); body.append(p.el); grown.observe(p.el); }
     return p;
   }
   /** Draws a tab's sections (each header always; a body the first time it is open), preserving `t.sections` order. @param {string} id */
@@ -136,17 +173,18 @@ export function createSheet(host, o) {
     for (const [sid, el] of p.heads) { const s = t.sections.find((x) => x.id === sid); /** @type {HTMLElement} */ (el.parentElement).hidden = !s || !!s.hidden?.(); }
     refreshHeads(id);
   }
-  /** One section: its header (chevron, title, edited dot, eye, reset) and its body. @param {string} tabId @param {Section} s @param {{ el: HTMLElement, built: Set<string>, heads: Map<string, HTMLElement> }} p */
+  /** One section: its header (chevron, title, edited dot, eye, reset) and its body. @param {string} tabId @param {Section} s @param {{ el: HTMLElement, built: Set<string>, heads: Map<string, HTMLElement>, open: Map<string, () => void> }} p */
   function sectionEl(tabId, s, p) {
     const open = s.bare || kept(`open.${tabId}.${s.id}`, s.open ?? true);
     const bodyEl = h('div', { class: 't2-sec-body', id: `t2-sec-${tabId}-${s.id}`, hidden: !open });
     const toggle = h('button', { type: 'button', class: 't2-sec-toggle', 'aria-expanded': String(open), 'aria-controls': bodyEl.id },
-      icon('caret-down', 16), h('span', { class: 't2-sec-title' }, s.title), h('span', { class: 't2-sec-dot', 'aria-hidden': 'true' }), h('span', { class: 't2-sec-count' }));
+      icon('caret-down', 18), h('span', { class: 't2-sec-title' }, s.title), h('span', { class: 't2-sec-dot', 'aria-hidden': 'true' }), h('span', { class: 't2-sec-count' }));
     const eye = h('button', { type: 'button', class: 't2-sec-key t2-sec-eye', 'aria-label': `Hold to see the photo without ${s.title}` }, icon('eye', 18));
     const reset = h('button', { type: 'button', class: 't2-sec-key', 'aria-label': `Reset ${s.title}` }, icon('arrow-counter-clockwise', 18));
     const head = h('div', { class: 't2-sec-head' }, toggle, ...(s.keys?.() || []), eye, reset);
     const sec = h('section', { class: `t2-sec${open ? ' open' : ''}${s.bare ? ' bare' : ''}`, dataset: { section: s.id } }, head, bodyEl);
     toggle.addEventListener('click', () => {
+      if (solo) { closeSection(); return; }
       const now = bodyEl.hidden;
       bodyEl.hidden = !now; sec.classList.toggle('open', now); toggle.setAttribute('aria-expanded', String(now)); keep(`open.${tabId}.${s.id}`, now);
       if (now) build();
@@ -155,6 +193,7 @@ export function createSheet(host, o) {
     holdKey(eye, (on) => { s.beforeAfter(on); eye.classList.toggle('on', on); });
     const build = () => { if (p.built.has(s.id)) return; p.built.add(s.id); s.render(bodyEl); };
     if (open) build();
+    p.open.set(s.id, () => { bodyEl.hidden = false; build(); });
     p.heads.set(s.id, head);
     return sec;
   }
@@ -178,13 +217,14 @@ export function createSheet(host, o) {
       let n = 0; try { n = s.edited(); } catch { n = 0; }
       head.classList.toggle('edited', n > 0);
       /** @type {HTMLElement} */ (head.querySelector('.t2-sec-count')).textContent = n > 1 ? String(n) : '';
-      /** @type {HTMLElement} */ (head.querySelector('.t2-sec-toggle')).setAttribute('aria-label', `${s.title}${n ? `, ${n} changed` : ''}`);
+      if (solo?.id !== s.id) /** @type {HTMLElement} */ (head.querySelector('.t2-sec-toggle')).setAttribute('aria-label', `${s.title}${n ? `, ${n} changed` : ''}`);
       s.refresh?.();
     }
   }
   /** Shows a tab: its pane, its peek, its remembered height. @param {string} id */
   function show(id) {
-    if (id === tab) return;
+    if (id === tab) { if (solo) closeSection(); return; }
+    unsolo();
     const was = tab ? toolOf(tab) : null;
     if (was?.unmount) try { was.unmount(); } catch (e) { console.error(e); }
     tab = id;
@@ -201,6 +241,9 @@ export function createSheet(host, o) {
   }
   toolEvents.addEventListener('registered', (e) => { const id = /** @type {CustomEvent} */ (e).detail; if (panes.has(id)) { panes.get(id)?.el.remove(); panes.delete(id); } if (id === tab) { const at = body.scrollTop; tab = ''; peeked = ''; show(id); body.scrollTop = at; } });
 
+  toolEvents.addEventListener('open', (e) => { const { tab: t, section } = /** @type {CustomEvent} */ (e).detail; if (!host.isConnected) return; if (t !== tab) o.onOpen?.(t); openSection(section); });
+  // (the strip asked for: a tool was found there)
+  toolEvents.addEventListener('strip', (e) => { if (host.isConnected && /** @type {CustomEvent} */ (e).detail === tab && !o.docked?.()) { unsolo(); setHeight('peek', false); } });
   toolEvents.addEventListener('refresh', () => { if (tab && host.isConnected) refreshHeads(tab); });
 
   // the grabber: dragged, the sheet follows the finger and snaps to the nearest height; tapped, it steps up (peek → half → full → peek)
@@ -219,11 +262,23 @@ export function createSheet(host, o) {
   const drop = (/** @type {PointerEvent} */ e) => {
     if (!g || e.pointerId !== g.id) return;
     const dy = g.y - e.clientY, moved = g.moved; g = null; host.classList.remove('dragging');
+    if (!moved && solo) { closeSection(); return; }
     if (!moved) { setHeight(height === 'peek' ? 'half' : height === 'half' && px('full') > px('half') ? 'full' : 'peek'); return; }
     const to = px(height) + dy, near = HEIGHTS.reduce((a, b) => (Math.abs(px(b) - to) < Math.abs(px(a) - to) ? b : a));
     // a fling past half a step carries on in its direction
     setHeight(near);
   };
+  // (a stroke up or down the strip, which is no control's own move, is the sheet's too)
+  let from = /** @type {{ x: number, y: number, id: number } | null} */ (null);
+  peekEl.addEventListener('pointerdown', (e) => { from = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+  peekEl.addEventListener('pointermove', (e) => {
+    if (g) { drag(e); return; }
+    if (!from || e.pointerId !== from.id || o.docked?.()) return;
+    const dx = Math.abs(e.clientX - from.x), dy = Math.abs(e.clientY - from.y);
+    if (dx > 10 && dx >= dy) { from = null; return; }
+    if (dy > 12 && dy > dx * 1.4 && !peekEl.querySelector('.dragging')) { g = { y: from.y, h0: px(height), id: e.pointerId, moved: true }; from = null; host.classList.add('dragging'); try { peekEl.setPointerCapture(e.pointerId); } catch { /* still dragged */ } }
+  });
+  for (const ev of ['pointerup', 'pointercancel']) peekEl.addEventListener(ev, (e) => { from = null; if (g) drop(/** @type {PointerEvent} */ (e)); });
   for (const el of [grab]) {
     el.addEventListener('pointerdown', startDrag); el.addEventListener('pointermove', drag);
     el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', drop);
@@ -244,7 +299,9 @@ export function createSheet(host, o) {
     /** Re-lays for docked or not (landscape ↔ portrait). */
     relayout: () => setHeight(height, false),
     /** A tap on the active tab: peek ↔ half. */
-    toggle: () => setHeight(height === 'peek' ? 'half' : 'peek'),
+    toggle: () => { if (solo) closeSection(); else setHeight(height === 'peek' ? 'half' : 'peek'); },
+    /** The section shown alone, or ''. */
+    alone: () => solo?.id || '',
   };
 }
 

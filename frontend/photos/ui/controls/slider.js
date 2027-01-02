@@ -1,8 +1,9 @@
 // @ts-check
 // The slider (docs/design/EDITOR-ARCHITECTURE.md §4.3): the control the owner touches thousands of times, so every
-// gesture on it is decided here, once. A row: an edited dot, the label, the value with − and + keys beside it, and a
-// full-width track under them with a fill from the centre (± controls) or from the left (0-up), a tick where the
-// control starts and one where the photo was shot (Temp, Tint), and track art where colour explains the control.
+// gesture on it is decided here, once. A tile the width of its row (the strip's, tools/kit.js; the owner's own pick,
+// 2027-01-02): its sign, its name, the value with − and + keys beside it, and behind them the whole tile for a track,
+// filled from the centre (± controls) or from the left (0-up), two red ticks where the value stands, a fine line where the
+// control starts and one where the photo was shot (Temp, Tint), and a line of colour where colour explains the control.
 //
 //   drag sideways anywhere on the row   the value moves with the finger's TRAVEL, never jumps to where it touched
 //                                       (Settings: absolute puts it under the finger); taken as a drag after 3 px
@@ -12,8 +13,8 @@
 //                                       (`glide`); for ± controls a drag that crosses the start stops on it exactly
 //                                       and the next 10 px are swallowed, then it goes on: no dead zone
 //   drag away vertically while dragging slower the further the finger is from the row (×0.5, ×0.25, ×0.1), shown
-//   two taps on the label               back to where it starts (the photo's start, else the control's)
-//   hold the label                      before/after of this one control while held (`onCompare`)
+//   two taps on the tile                back to where it starts (the photo's start, else the control's)
+//   hold the tile still                 before/after of this one control while held (`onCompare`)
 //   tap the value                       type it (the number keyboard), Enter applies, out-of-range clamps
 //   − / + keys                          one step; held, they repeat (in a list only the row last in hand shows them)
 //   keyboard on the focused track       ← → step, Shift ×10, Alt fine, PageUp/PageDown ×10, Home/End, Delete resets
@@ -23,15 +24,19 @@
 // No layout is read in pointermove: the track's size is read at pointerdown.
 import { h, env, onStep, parseTyped, gestureId, places } from './h.js';
 import { icon } from './icons.js';
+import { sign, signOf } from './signs.js';
 
 /** The part of a control the slider reads (doc/controls.js ControlDef). @typedef {{ id: string, label: string, min: number, max: number,
  *   step: number, def: any, fine?: number, unit?: string, format?: (v: number) => string }} Control */
 /** @typedef {{ gesture: string, reset?: boolean, typed?: boolean }} How */
 /** @typedef {{ control: Control, value: number, onInput?: (v: number, how: How) => void, onCommit?: (v: number, how: How) => void,
  *   start?: number, marks?: { v: number, kind: 'def' | 'shot' }[], art?: string, label?: string, scale?: 'linear' | 'log',
- *   onCompare?: (on: boolean) => void, onActivate?: () => void, readOnly?: boolean }} SliderOptions */
+ *   onCompare?: (on: boolean) => void, onActivate?: () => void, readOnly?: boolean, sign?: string, swatch?: string, travel?: () => number }} SliderOptions `travel`: the px a finger
+ *   goes for the whole range (the track's own width otherwise); `sign`: its sign's
+ *   name (signs.js; its control's id says it otherwise); `swatch`: a colour in the sign's place */
 /** @typedef {{ el: HTMLElement, track: HTMLElement, set: (v: number) => void, value: () => number, setStart: (v: number) => void,
- *   setMarks: (m: { v: number, kind: 'def' | 'shot' }[]) => void, active: (on: boolean) => void, dragging: () => boolean, destroy: () => void }} Slider */
+ *   setMarks: (m: { v: number, kind: 'def' | 'shot' }[]) => void, active: (on: boolean) => void, dragging: () => boolean, destroy: () => void,
+ *   grab: (e: PointerEvent) => void }} Slider `grab`: takes a finger that came down beside it (the strip's other tiles) */
 
 /** The row last in hand (touched or focused): the one that shows its − and + keys in a list. */
 let inHand = /** @type {HTMLElement | null} */ (null);
@@ -84,7 +89,8 @@ export function slider(o) {
   const bipolar = c.min < 0 && c.max > 0;
   let value = Number(o.value), start = o.start ?? c.def, shown = NaN, editing = false;
 
-  const dot = h('span', { class: 't2-sl-dot', 'aria-hidden': 'true' });
+  const mark = o.swatch ? null : sign(o.sign || signOf(c.id), 24), dot = h('span', { class: `t2-sl-sign${o.swatch ? ' swatch' : ''}`, 'aria-hidden': 'true' }, mark?.el);
+  if (o.swatch) dot.style.setProperty('--sw', o.swatch);
   const name = h('button', { type: 'button', class: 't2-sl-label', tabindex: '-1', 'aria-label': `${label}: two taps to reset, hold to compare` }, label);
   const fine = h('span', { class: 't2-sl-fine', 'aria-live': 'polite', hidden: true });
   const minus = h('button', { type: 'button', class: 't2-sl-step', tabindex: '-1', 'aria-label': `${label} down a step`, dataset: { by: '-1' } }, icon('minus', 16));
@@ -98,12 +104,14 @@ export function slider(o) {
   if (o.art) rail.style.background = o.art;
   if (o.readOnly) el.classList.add('readonly');
 
-  /** Places the thumb, the fill and the number for `v` (transforms and text only). @param {number} v */
+  const lean = (/** @type {number} */ p, /** @type {number} */ from) => (bipolar ? (p - from) / (p < from ? from : 1 - from || 1) : 2 * p - 1);
+  /** Places the ticks, the fill, the sign and the number for `v` (transforms, a path and text only). @param {number} v */
   function draw(v) {
     const p = clamp01(m.pos(v));
     thumbBox.style.transform = `translateX(${(p * 100).toFixed(3)}%)`;
     const from = bipolar ? clamp01(m.pos(0)) : 0, a = Math.min(from, p), b = Math.max(from, p);
     fill.style.transform = `translateX(${(a * 100).toFixed(3)}%) scaleX(${(b - a).toFixed(5)})`;
+    mark?.set(lean(p, from));
     if (v !== shown) {
       shown = v;
       const t = fmt(v);
@@ -153,22 +161,23 @@ export function slider(o) {
     d.sent = true;
     o.onInput?.(v, { gesture: d.g });
   }
-  function down(/** @type {PointerEvent} */ e) {
+  function down(/** @type {PointerEvent} */ e, /** @type {Element | undefined} */ as = undefined) {
     if (o.readOnly || editing || (e.pointerType === 'mouse' && e.button !== 0) || d) return;
     take();
     const r = track.getBoundingClientRect(), row = el.getBoundingClientRect();   // (read once, here: never in a move)
-    const on = /** @type {Element} */ (e.target).closest('.t2-sl-label, .t2-sl-value, .t2-sl-step') || track;
-    d = { id: e.pointerId, x: e.clientX, y: e.clientY, cy: row.top + row.height / 2, t: e.timeStamp, w: Math.max(40, r.width), left: r.left, gl: { p: m.pos(value), speed: 0, hold: 0, dir: 0 },
+    const on = as || /** @type {Element} */ (e.target).closest('.t2-sl-label, .t2-sl-value, .t2-sl-step') || track;
+    d = { id: e.pointerId, x: e.clientX, y: e.clientY, cy: row.top + row.height / 2, t: e.timeStamp, w: o.travel?.() || Math.max(40, r.width), left: r.left, gl: { p: m.pos(value), speed: 0, hold: 0, dir: 0 },
       mode: 'wait', on, lx: e.clientX, lt: e.timeStamp, factor: 1, g: gestureId(), timer: 0, moved: false, sent: false, v0: value, pending: null };
     try { el.setPointerCapture(e.pointerId); } catch { /* a pointer that cannot be held still works the row */ }
-    if (env.absolute() && on === track) { d.mode = 'drag'; d.gl.p = clamp01((e.clientX - r.left) / d.w); d.pending = quantize(d.gl.p, false); el.classList.add('dragging'); frame(); }
+    if (env.absolute() && on === track && !as) { d.mode = 'drag'; d.gl.p = clamp01((e.clientX - r.left) / Math.max(40, r.width)); d.pending = quantize(d.gl.p, false); el.classList.add('dragging'); frame(); }
     d.timer = window.setTimeout(held, HOLD);
   }
+  /** A finger that came down on another tile, taken as if on this one's track. @param {PointerEvent} e */
+  const grab = (e) => { if (!d) down(e, track); };
   function held() {
     if (!d || d.mode !== 'wait') return;
-    if (d.on === name && o.onCompare) { d.mode = 'compare'; el.classList.add('comparing'); o.onCompare(true); return; }
+    if ((d.on === name || d.on === track) && o.onCompare && !same(value, start)) { d.mode = 'compare'; el.classList.add('comparing'); o.onCompare(true); return; }
     if (d.on.classList.contains('t2-sl-step')) { d.mode = 'repeat'; const by = Number(/** @type {HTMLElement} */ (d.on).dataset.by); rep = window.setInterval(() => step(by), 70); step(by); }
-    // (held still on the track is nothing: a slow finger is the fine control now)
   }
   function move(/** @type {PointerEvent} */ e) {
     if (!d || e.pointerId !== d.id) return;
@@ -206,13 +215,12 @@ export function slider(o) {
     }
     if (cancelled) return;
     // a tap
-    if (g.on === name) {
-      if (lastTap.on === name && e.timeStamp - lastTap.t < DOUBLE) { lastTap = { on: null, t: -1e9 }; commit(start, { reset: true }); return; }
-      lastTap = { on: name, t: e.timeStamp };
+    if (g.on === name || g.on === track) {
+      if (lastTap.on === g.on && e.timeStamp - lastTap.t < DOUBLE && !same(value, start)) { lastTap = { on: null, t: -1e9 }; commit(start, { reset: true }); return; }
+      lastTap = { on: g.on, t: e.timeStamp };
       o.onActivate?.();
     } else if (g.on === num) type();
     else if (g.on.classList.contains('t2-sl-step')) step(Number(/** @type {HTMLElement} */ (g.on).dataset.by));
-    else o.onActivate?.();
   }
   function release() {
     if (!d) return;
@@ -228,7 +236,7 @@ export function slider(o) {
     if (rep) { felt(value, next); value = next; draw(next); o.onInput?.(next, { gesture: d?.g || gestureId() }); }
     else commit(next);
   }
-  el.addEventListener('pointerdown', down);
+  el.addEventListener('pointerdown', (e) => down(e));
   el.addEventListener('pointermove', move);
   el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', up);
@@ -283,6 +291,7 @@ export function slider(o) {
     setStart: (v) => { if (v === start) return; start = v; shown = NaN; draw(value); },
     setMarks,
     active: (on) => { if (on) take(); else if (inHand === el) { inHand = null; el.classList.remove('active'); } },
+    grab,
     dragging: () => !!d && d.mode !== 'wait',
     destroy: () => { release(); cancelAnimationFrame(raf); if (inHand === el) inHand = null; el.remove(); },
   };

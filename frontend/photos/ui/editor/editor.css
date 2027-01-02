@@ -1,6 +1,6 @@
 /* WP7 the editor screen: top bar, tools, the sheet, info and menu (EDITOR-ARCHITECTURE.md §4.1–4.5, §7.1).
-   Black behind the photo, one flat matte sheet under it, words in sentence case. Fuji red says four things only: the
-   tool that is up, what has been changed, how far a slider has moved, and the one primary key. */
+   Black everywhere, tiles on it, capitals for the tabs. Red says four things only: the tab that is up, what has been
+   changed, where a value stands, and the one primary key. */
 
 .t2-ed{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--ed-bg);color:var(--ed-ink);font-family:var(--ed-font);overflow:hidden;
   -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
@@ -15,17 +15,19 @@
 .t2-bar-k[aria-pressed="true"]{color:var(--ed-red-ink)}
 .t2-bar-k:active:not(:disabled){background:rgba(255,255,255,0.08)}
 .t2-bar-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;padding-left:2px}
-.t2-bar-name{font-size:var(--ed-fs-body);font-weight:var(--ed-w-title);letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.t2-bar-line{font-size:var(--ed-fs-label);color:var(--ed-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2-bar-name{font-size:var(--ed-fs-body);line-height:20px;font-weight:var(--ed-w-title);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2-bar-line{font-size:var(--ed-fs-label);line-height:17px;word-spacing:.12em;color:var(--ed-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .t2-bar-acts{display:flex;align-items:center;flex:none}
 .t2-bar-slot{display:contents}
-/* Export: 36 px to the eye, 44 and more to the finger */
-.t2-bar-export{height:44px;margin-left:2px;padding:0 15px;border:4px solid transparent;border-left-width:0;border-right-width:0;background:var(--ed-primary)!important;background-clip:padding-box!important;border-radius:var(--ed-r-full);color:var(--ed-on-red)!important;font-size:var(--ed-fs-small)!important;font-weight:700!important;position:relative}
+/* Export: a red box with its sign; its word too where there is room */
+.t2-bar-export{position:relative;height:36px;min-width:40px;margin-left:4px;padding:0 8px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--ed-primary)!important;border-radius:var(--ed-r-s);color:var(--ed-on-red)!important;font-size:var(--ed-fs-caps)!important;font-weight:700!important;letter-spacing:var(--ed-track-caps);text-transform:uppercase}
+.t2-bar-export .gl-b{opacity:1}
+.t2-ed:not(.narrow) .t2-bar-export{padding:0 14px 0 10px}
+.t2-ed.narrow .t2-bar-export span{display:none}
 .t2-bar-export::before{content:'';position:absolute;inset:-4px -4px}
 .t2-bar-export:active{filter:brightness(1.12)}
-/* a phone: the name alone (the shot's settings are in Info, and would only be cut short), and no histogram or compare
-   keys (both are in ⋯) */
-.t2-ed.narrow .t2-bar-hist,.t2-ed.narrow .t2-bar-line,.t2-ed.narrow .t2-bar .vw-cmp-key{display:none}
+/* a phone: no histogram or compare keys (both are in ⋯) */
+.t2-ed.narrow .t2-bar-hist,.t2-ed.narrow .t2-bar .vw-cmp-key{display:none}
 .t2-bar-acts .t2-bar-k,.t2-bar-acts .vw-cmp-key{margin:0 -2px}
 
 /* ---- the photo ---- */
@@ -43,21 +45,23 @@
 .t2-ed.bare[data-layout="docked"] .t2-photo{grid-column:1 / 3;grid-row:1 / 3}
 
 /* ---- the sheet: grabber, Edit's tabs, peek or sections, and the modes at its foot ---- */
-.t2-sheet{--t2-sheet-h:232px;flex:none;height:calc(var(--t2-sheet-h) + env(safe-area-inset-bottom));max-height:calc(100% - var(--ed-bar-h) - 40px);display:flex;flex-direction:column;position:relative;z-index:var(--ed-z-sheet);
+.t2-sheet{--t2-sheet-h:264px;flex:none;height:calc(var(--t2-sheet-h) + env(safe-area-inset-bottom));max-height:calc(100% - var(--ed-bar-h) - 40px);display:flex;flex-direction:column;position:relative;z-index:var(--ed-z-sheet);
   background:var(--ed-plate);box-shadow:var(--ed-plate-shadow);border-radius:var(--ed-r-sheet) var(--ed-r-sheet) 0 0;
-  transition:height var(--ed-d-sheet) var(--ed-ease-out);padding-bottom:env(safe-area-inset-bottom)}
+  transition:height var(--ed-d-sheet) var(--ed-settle);padding-bottom:env(safe-area-inset-bottom)}
 .t2-sheet.dragging{transition:none}
-.t2-grab{flex:none;height:18px;display:grid;place-items:center;touch-action:none;cursor:ns-resize;position:relative}
+.t2-grab{flex:none;height:16px;display:grid;place-items:center;touch-action:none;cursor:ns-resize;position:relative}
 .t2-grab::before{content:'';position:absolute;left:25%;right:25%;top:-12px;bottom:0}   /* (30 px to the finger: 12 of them over the photo's black) */
 .t2-grab-bar{width:36px;height:4px;border-radius:2px;background:rgba(255,255,255,0.26)}
 
 /* the modes: five keys, last on a phone, first in a docked panel */
-.t2-tabs{order:9;flex:none;height:var(--ed-tabs-h);display:flex;align-items:stretch;padding:0 6px;border-top:1px solid var(--ed-line)}
-.t2-mode{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--ed-ink-3);position:relative;border-radius:var(--ed-r-m)}
-.t2-mode:active{background:rgba(255,255,255,0.05)}
+.t2-tabs{order:9;flex:none;height:var(--ed-tabs-h);display:flex;align-items:center;padding:0 8px;gap:3px}
+/* (the one in hand is a white tag: the whole key, sign and word) */
+.t2-mode{flex:1 1 0;min-width:0;height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--ed-ink-3);position:relative;border-radius:var(--ed-r-m);transition:background var(--ed-d-fast) ease,color var(--ed-d-fast) ease}
+.t2-mode:active:not(.on){background:var(--ed-tile)}
 .t2-tab-i{position:relative;display:block}
 .t2-mode .t2-tab-l{font-size:var(--ed-fs-micro);line-height:1.1;font-weight:500;white-space:nowrap}
-.t2-mode.on{color:var(--ed-ink-on)}
+.t2-mode.on{background:var(--ed-paper);color:var(--ed-paper-ink)}
+.t2-mode.on .gl-b{color:#d92a08}
 .t2-mode .t2-i{transition:transform var(--ed-d-quick) var(--ed-pop)}
 .t2-mode:active .t2-i{transform:scale(0.9)}
 /* (Auto is the lens's iris: it turns as it is pressed, and settles) */
@@ -68,18 +72,19 @@
 .t2-tab.edited .t2-tab-dot,.t2-mode.edited .t2-tab-dot{display:block}
 
 /* Edit's own tabs, and Auto */
-.t2-subs{flex:none;height:44px;display:flex;align-items:stretch;padding:0 8px 0 6px;gap:4px}
-.t2-subs-list{flex:1;min-width:0;display:flex;overflow-x:auto;scrollbar-width:none}
+.t2-subs{flex:none;height:44px;display:flex;align-items:stretch;padding:0 8px;gap:3px}
+.t2-subs-list{position:relative;flex:1;min-width:0;display:flex;overflow-x:auto;scrollbar-width:none;border-radius:var(--ed-r-m);background:var(--ed-tile)}
 .t2-subs-list::-webkit-scrollbar{display:none}
-.t2-sub-tab{flex:1 0 auto;min-width:44px;padding:0 9px;position:relative;display:flex;align-items:center;justify-content:center;color:var(--ed-ink-3)}
-.t2-sub-tab .t2-tab-l{font-size:var(--ed-fs-small);font-weight:500;white-space:nowrap}
+.t2-sub-tab{flex:1 0 auto;min-width:44px;padding:0 6px;position:relative;display:flex;align-items:center;justify-content:center;color:var(--ed-ink-3)}
+.t2-sub-tab .t2-tab-l{font-size:var(--ed-fs-caps);font-weight:700;letter-spacing:var(--ed-track-caps);text-transform:uppercase;white-space:nowrap}
 .t2-sub-tab.on{color:var(--ed-ink-on)}
-.t2-sub-tab.on::after{content:'';position:absolute;left:10px;right:10px;bottom:4px;height:2px;border-radius:1px;background:var(--ed-red)}
-.t2-sub-tab .t2-tab-dot{right:3px;top:11px;width:5px;height:5px}
-.t2-auto{flex:none;height:44px;padding:0 12px 0 10px;display:flex;align-items:center;gap:6px;border:4px solid transparent;border-left-width:0;border-right-width:0;border-radius:var(--ed-r-full);background:var(--ed-key-fill);background-clip:padding-box;color:var(--ed-ink-on);font-size:var(--ed-fs-small);font-weight:500}
-.t2-auto:active{background-color:var(--ed-key-on)}
+/* (one red line under the row, which slides to the tab) */
+.t2-sub-line{position:absolute;left:0;bottom:6px;width:100px;height:3px;background:var(--ed-red);transform-origin:0 50%;transition:transform var(--ed-d-spring) var(--ed-spring);pointer-events:none}
+.t2-sub-tab .t2-tab-dot{right:0;top:9px;width:4px;height:4px}
+.t2-sub-k{flex:none;width:44px;height:44px;display:grid;place-items:center;border-radius:var(--ed-r-m);background:var(--ed-tile);color:var(--ed-ink-on)}
+.t2-sub-k:active{background:var(--ed-tile-fill)}
 
-.t2-peek{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:4px 0 8px}
+.t2-peek{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-start;gap:4px;padding:3px 0 0}
 .t2-sheet-body{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding:4px 0 20px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,0.18) transparent}
 .t2-ed[data-layout="docked"] .t2-sheet-body{padding-bottom:40px}
 .t2-pane[hidden]{display:none}
@@ -87,14 +92,12 @@
 .t2-empty{margin:16px;color:var(--ed-ink-3);font-size:var(--ed-fs-small);line-height:var(--ed-lh-body)}
 
 /* a section: its name, and only once something in it is changed, its dot, count, eye and reset */
-.t2-sec{border-top:1px solid var(--ed-line)}
-.t2-sec:first-child{border-top:0}
 .t2-sec-head{position:relative;display:flex;align-items:center;height:48px;padding:0 48px 0 16px}
 .t2-sec-toggle{flex:1;min-width:0;height:48px;display:flex;align-items:center;gap:8px;text-align:left;color:var(--ed-ink-on)}
 .t2-sec.bare>.t2-sec-head{display:none}
 .t2-sec-toggle>.t2-i{box-sizing:border-box;position:absolute;right:2px;top:1px;width:46px;height:46px;padding:14px;color:var(--ed-ink-3);transform:rotate(-90deg);transition:transform var(--ed-d-fast) var(--ed-ease-out)}
 .t2-sec.open .t2-sec-toggle>.t2-i{transform:none}
-.t2-sec-title{font-size:var(--ed-fs-small);font-weight:var(--ed-w-value);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2-sec-title{font-size:var(--ed-fs-caps);font-weight:700;letter-spacing:var(--ed-track-caps);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .t2-sec-dot{width:6px;height:6px;border-radius:50%;background:var(--ed-red);flex:none;display:none}
 .t2-sec-head.edited .t2-sec-dot{display:block}
 .t2-sec-count{font-size:var(--ed-fs-label);color:var(--ed-ink-3)}
@@ -104,7 +107,16 @@
 .t2-sec-key:active{background:rgba(255,255,255,0.08)}
 .t2-sec-key.on{color:var(--ed-red-ink)}
 .t2-sec-body{padding:0 0 12px}
-.t2-sec.bare{border-top:0}
+/* one section alone over the sheet (a door of the strip): its name is the way back */
+.t2-sheet.solo .t2-subs{display:none}
+.t2-sheet.solo .t2-sec:not(.alone){display:none}
+.t2-sec.alone>.t2-sec-head{display:flex;height:44px;margin:0 8px 3px;padding:0 4px 0 0;border-radius:var(--ed-r-m);background:var(--ed-tile)}
+.t2-sec.alone .t2-sec-toggle{height:44px;padding-left:44px}
+.t2-sec.alone .t2-sec-toggle>.t2-i{left:0;right:auto;top:0;width:44px;height:44px;padding:12px;color:var(--ed-ink-on);transform:rotate(90deg)}
+.t2-sec.alone .t2-sec-title{font-size:var(--ed-fs-caps)}
+.t2-sec.alone{animation:t2-sec-in var(--ed-d-spring) var(--ed-spring) backwards}
+@keyframes t2-sec-in{from{transform:translateY(24px);opacity:0}}
+.t2-sheet.solo .t2-sheet-body{padding:0 0 8px}
 .t2-sec.bare>.t2-sec-body{padding-bottom:8px}
 
 /* ---- landscape and wide: the panel docked right (§4.5) ---- */
@@ -157,5 +169,18 @@
 .t2-keys dd{margin:0;color:var(--ed-ink-3)}
 .t2-keys kbd{font:inherit;font-weight:500;padding:2px 6px;border-radius:var(--ed-r-pic);background:var(--ed-surface-3)}
 
-@media (prefers-reduced-motion:reduce){.t2-sheet,.t2-sec-toggle>.t2-i{transition:none}.t2-pop{animation:t2-fade 150ms ease both}@keyframes t2-fade{from{opacity:0}to{opacity:1}}}
+/* find a tool: a field over its answers, each a tile */
+.t2-find-pop{height:82%}
+.t2-find-pop .t2-pop-body{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+.t2-find-top{display:flex;flex:none;padding:0 0 3px}
+.t2-find-top .t2-search{height:52px}
+.t2-find-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:16px}
+.t2-find-row{width:100%;height:50px;margin-bottom:3px;padding:0 14px;display:flex;align-items:center;gap:14px;border-radius:var(--ed-r-m);background:var(--ed-tile);text-align:left;color:var(--ed-ink)}
+.t2-find-row:active{background:var(--ed-tile-fill)}
+.t2-find-n{flex:1;min-width:0;font-size:var(--ed-fs-body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2-find-w{flex:none;color:var(--ed-ink-3);font-size:var(--ed-fs-small)}
+.t2-find-row.edited .t2-find-w{color:var(--ed-red-ink)}
+.t2-cap{margin:16px 8px 8px;font-size:var(--ed-fs-caps);font-weight:700;letter-spacing:var(--ed-track-caps);text-transform:uppercase;color:var(--ed-ink-3)}
+
+@media (prefers-reduced-motion:reduce){.t2-sheet,.t2-sec-toggle>.t2-i,.t2-sub-line{transition:none}.t2-sec.alone{animation:none}.t2-pop{animation:t2-fade 150ms ease both}@keyframes t2-fade{from{opacity:0}to{opacity:1}}}
 .t2-ed [hidden]{display:none!important}

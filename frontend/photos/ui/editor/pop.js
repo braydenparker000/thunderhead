@@ -18,12 +18,12 @@ export const popOpen = () => open.size > 0;
 export const closeAll = () => { for (const c of [...open]) c(); };
 
 let savedInert = /** @type {HTMLElement[] | null} */ (null);
-/** Opens a sheet. @param {{ title: string, body: (el: HTMLElement, close: () => void) => void, onClose?: () => void, wide?: boolean }} o @returns {() => void} */
+/** Opens a sheet. @param {{ title: string, body: (el: HTMLElement, close: () => void) => void, onClose?: () => void, wide?: boolean, cls?: string }} o @returns {() => void} */
 export function pop(o) {
   const was = /** @type {HTMLElement | null} */ (document.activeElement);
   const body = h('div', { class: 't2-pop-body' });
   const x = h('button', { type: 'button', class: 't2-pop-x', 'aria-label': 'Close' }, icon('x', 22));
-  const box = h('section', { class: `t2-pop${o.wide ? ' wide' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': o.title, tabindex: '-1' },
+  const box = h('section', { class: `t2-pop${o.wide ? ' wide' : ''}${o.cls ? ` ${o.cls}` : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': o.title, tabindex: '-1' },
     h('header', { class: 't2-pop-head' }, h('h2', { class: 't2-pop-title' }, o.title), x), body);
   const dim = h('div', { class: 't2-pop-dim' });
   const layer = h('div', { class: 't2-pop-layer' }, dim, box);
