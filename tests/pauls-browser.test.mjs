@@ -190,6 +190,20 @@ test('held, the button is the ring of apps; a swipe from it is the menu or the B
   await context.close();
 });
 
+test('while the church’s page has only begun to come, what lies over it opens without an error', opts, async () => {
+  const { context, page, errors, ready, swipe } = await phone();
+  await ready();
+  await page.evaluate(() => {
+    const frame = [...document.querySelectorAll('iframe')].find((f) => /pauls\/church/.test(f.src));
+    if (!frame?.contentDocument) throw new Error('no church');
+    frame.contentDocument.documentElement.remove(); // as a page is before its first line is read
+  });
+  await swipe(-180);
+  await page.waitForFunction(() => document.querySelector('#side')?.hasAttribute('inert') === false);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('a Settings page lies over the church, without what does nothing there; another look chosen, the church is gone', opts, async () => {
   const { context, page, errors, ready, hushed } = await phone();
   await ready();
@@ -298,6 +312,40 @@ test('on cellular data nothing comes ahead; back on Wi-Fi it goes on', opts, asy
   await context.close();
 });
 
+test('files that do not come are not asked for again and again; one line says so; back on the network they come', opts, async () => {
+  const { context, page, errors, files, ready, inside } = await phone();
+  await ready();
+  await inside(true);
+  let down = true;
+  /** @type {string[]} */ const asked = [];
+  await page.route(`${API}/v1/look/chapel/**`, (r) => {
+    if (!down || r.request().method() !== 'GET') return r.fallback();
+    asked.push(r.request().url());
+    return r.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' }, body: '' });
+  });
+  const far = FILES.slice(-6); // (what is fetched ahead begins at the other end)
+  const ask = (/** @type {number} */ times) =>
+    page.evaluate(
+      async ([list, n]) => {
+        const church = /** @type {any} */ (document.querySelector('.pauls-church')).church;
+        let came = 0;
+        for (let i = 0; i < n; i++) for (const f of list) came += await church.file(f).then(() => 1, () => 0);
+        return came;
+      },
+      /** @type {[string[], number]} */ ([far, times]),
+    );
+  assert.equal(await ask(60), 0);
+  assert.ok(asked.length < 30, `${asked.length} requests`);
+  await page.waitForFunction(() => /can’t be reached just now/.test(document.querySelector('#toast')?.textContent ?? ''));
+  down = false;
+  const n = files.length;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  assert.equal(await ask(1), far.length);
+  assert.ok(files.length > n);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('the church’s own script missing, home is as it was', opts, async () => {
   const { context, page } = await phone({ script: false });
   await page.waitForFunction(() => /St Paul’s couldn’t be drawn here/.test(document.querySelector('#toast')?.textContent ?? ''));
@@ -347,7 +395,9 @@ test('every program of the church is one a browser takes, by candlelight and by 
       ['stone', s.STONE_V, s.STONE_F('')], ['metal', s.STONE_V, s.STONE_F('#define CUT\n#define METAL\n')],
       ['flame', s.FLAME_V, s.FLAME_F], ['halo', s.HALO_V, s.HALO_F], ['lay', s.LAY_V, s.LAY_F], ['thing', s.THING_V, s.THING_F],
       ['live', s.LIVE_V, s.LIVE_F], ['rail', s.RAIL_V, s.RAIL_F], ['page', s.PAGE_V, s.PAGE_F], ['round', s.ROUND_V, s.ROUND_F],
-      ['cover', s.COVER_V(false), s.COVER_F], ['cover by day', s.COVER_V(false), s.DAYED(s.COVER_F)], ['short', s.COVER_V(false), s.COVER_SHORT],
+      ['cover', s.COVER_V(false), s.COVER_F], ['cover by day', s.COVER_V(false), s.DAYED(s.COVER_F)],
+      ['light wall', s.COVER_V(false), s.LIGHT_WALL(false, false)], ['light wall in the floor', s.COVER_V(false), s.LIGHT_WALL(true, false)],
+      ['light wall by day', s.COVER_V(false), s.LIGHT_WALL(true, true)], ['light floor', s.COVER_V(false), s.LIGHT_FLOOR],
       ['deep', s.COVER_V(false), s.DEEP_F], ['shine', s.SHINE_V, s.SHINE_F], ['back', s.BACK_V, s.BACK_F],
     ]) {
       make(name, v, f);
@@ -355,6 +405,6 @@ test('every program of the church is one a browser takes, by candlelight and by 
     }
     return { n, bad };
   });
-  assert.deepEqual(said, { n: 16, bad: [] });
+  assert.deepEqual(said, { n: 19, bad: [] });
   await page.close();
 });

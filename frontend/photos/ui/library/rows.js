@@ -54,14 +54,17 @@ export function lay(rows, sections, width, cols) {
       const full = i + k < end || (off < 0.5 && tall < H * 2); // (the last row of a day: full unless its photos would stand 1.65 times as tall as they should)
       const hh = Math.round(full ? tall : H * Math.sqrt((1.5 * k) / sum)),
         per = full ? tall : hh;
-      let left = 0;
+      let left = 0,
+        at = 0;
       for (let j = i; j < i + k; j++) {
-        const end1 = full && j === i + k - 1 ? width : left + shape(j) * per;
+        at += shape(j) * per; // (kept whole: what rounding takes from one photo is not put on the last)
+        const end1 = full && j === i + k - 1 ? width : Math.round(at);
         x[j] = left;
         y[j] = top;
-        w[j] = Math.max(1, Math.round(end1) - left);
+        w[j] = Math.max(1, end1 - left);
         h[j] = hh;
-        left = Math.round(end1) + GAP;
+        left = end1 + GAP;
+        at += GAP;
       }
       lines.push({ y: top, h: hh, start: i, count: k });
       i += k;

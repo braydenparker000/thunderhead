@@ -25,7 +25,7 @@ async function smallDirect(im) {
   return await c.convertToBlob({ type: 'image/jpeg', quality: 0.8 });
 }
 /** The photo developed off screen (tiles.js): as it is now, or as the edit `st` would have it. A JPEG's URL, `w`
- * pixels wide; '' if the photo closes first. @param {any} st an Edit or a State (null: the photo's own) @param {number} w @param {Parameters<typeof unseen>[1]} [more] */
+ * pixels wide; '' if the photo closes first. @param {any} st an Edit or a State (null: the photo's own) @param {number} w @param {NonNullable<Parameters<typeof unseen>[1]> & { aids?: any }} [more] */
 export async function picture(st, w, more) {
   const me = cur; let im = /** @type {ImageData | null} */ (null), thumb = false;
   if (graphNow()) {

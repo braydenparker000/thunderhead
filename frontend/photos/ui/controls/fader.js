@@ -10,5 +10,5 @@ import { rise } from './rise.js';
  *   onCompare?: (id: string, on: boolean) => void }} o */
 export function faders(o) {
   const parts = o.list.map((f) => rise({ ...f, onInput: (v, g) => o.onInput(f.id, v, g), onCommit: (v, g) => o.onCommit(f.id, v, g), onCompare: o.onCompare && ((on) => o.onCompare?.(f.id, on)) }));
-  return { el: h('div', { class: 't2-fd', role: 'group', 'aria-label': o.label }, ...parts.map((p) => p.el)), /** The values from outside (Undo, a drag on the photo). @param {(id: string) => number} get */ sync(get) { for (const p of parts) p.set(get(p.id)); } };
+  return { el: h('div', { class: 't2-fd', role: 'group', 'aria-label': o.label }, ...parts.map((p) => p.el)), /** The values from outside (Undo, a drag on the photo). @param {(id: string) => number} get */ sync: (/** @type {(id: string) => number} */ get) => { for (const p of parts) p.set(get(p.id)); } };
 }

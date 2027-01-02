@@ -44,9 +44,15 @@ test('its files: names the Worker serves, each its own, under a release of its o
   assert.equal(new Set(names).size, 193);
   assert.ok(BYTES > 200e6);
   assert.deepEqual(all.filter((p) => !/\.(js|css|html|svg)$/.test(p)), []);
-  // every file the church's script asks for by a plain name is one of them (`things/` is what an older drawing had)
-  for (const [, f] of at('frontend/pauls/church/main.js').matchAll(/fetch\('([a-z/.-]+)'\)/g))
-    if (!/^(things\/|floor\/dslabs)/.test(f)) assert.ok(FILES.includes(f), f);
+  // every file the church's script asks for by a plain name is one of them (`things/` is what an older drawing had;
+  // `column/` belongs to the parts with baked light, which only the word `corner=` asks for)
+  const main = at('frontend/pauls/church/main.js');
+  for (const [, f] of main.matchAll(/fetch\('([a-z/.-]+)'\)/g))
+    if (!/^(things\/|floor\/dslabs|column\/)/.test(f)) assert.ok(FILES.includes(f), f);
+  assert.equal(main.match(/\bcolumnFirst\(\)/g)?.length, 2); // where it is written, and in cornerFirst
+  assert.match(main, /async function cornerFirst\(\) \{[^\n]*await columnFirst\(\)/);
+  assert.equal(main.match(/\bcornerFirst\(\)/g)?.length, 2);
+  assert.match(main, /if \(CORNERED\) await cornerFirst\(\)/);
 });
 
 test('the church’s page: the shell’s CSP first, nothing inline, home when opened alone; kept for no signal', () => {

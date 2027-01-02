@@ -15,7 +15,7 @@
 /* a kept screen is not drawn while hidden, but keeps its scroll and state */
 .ed-screen[hidden]{display:flex;visibility:hidden;content-visibility:hidden}
 .ed-i{flex:none;display:block}
-.ed-shell :focus-visible:not(:where(input:not([type=range]),textarea)),.ed-layers :focus-visible:not(:where(input:not([type=range]),textarea)){outline:var(--ed-focus);outline-offset:2px}
+.ed-shell :focus-visible:not(:where(textarea)):not(:where(input:not([type=range]))),.ed-layers :focus-visible:not(:where(textarea)):not(:where(input:not([type=range]))){outline:var(--ed-focus);outline-offset:2px}
 /* zero specificity (:where), so every class below wins over it */
 :where(.ed-shell,.ed-layers) button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 :where(.ed-shell,.ed-layers) button:disabled{opacity:0.38;cursor:default}

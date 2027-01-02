@@ -69,8 +69,8 @@ export function target(sheet) {
     const spot = h('div', { class: 't2-aim-spot', hidden: true }, h('i', { class: 't2-aim-ring' }), h('div', { class: 't2-aim-bar' }, fill, mark), h('div', { class: 't2-aim-tag' }, sw, name, val));
     const l = h('div', { class: 't2-aim-layer', role: 'application', 'aria-label': 'Drag up or down on a part of the photo' }, spot);
     layer = l; gone = vw.overlay('aim', l); look(); sheet.changed(true);
-    /** @type {null | { id: number, x: number, y: number, x0: number, y0: number, axis: '' | 'x' | 'y', g: string, w: Held | null, got: Promise<unknown>, n: number, last: number, raf: number, box: DOMRect }} */
-    let g = null, tap = { t: -1e9, x: 0, y: 0 }, hide = 0;
+    /** @typedef {null | { id: number, x: number, y: number, x0: number, y0: number, axis: '' | 'x' | 'y', g: string, w: Held | null, got: Promise<unknown>, n: number, last: number, raf: number, box: DOMRect }} G */
+    let g = /** @type {G} */ (null), tap = { t: -1e9, x: 0, y: 0 }, hide = 0;
     const words = (/** @type {Said | null} */ s) => {
       name.textContent = s ? s.name : ''; val.textContent = s ? s.value : '…'; sw.hidden = s?.hue === undefined;
       if (s?.hue !== undefined) sw.style.background = `hsl(${s.hue} 82% 56%)`;
@@ -90,7 +90,7 @@ export function target(sheet) {
       const pt = vw.toPicture(e.clientX, e.clientY);
       if (!pt || !(pt.u >= 0 && pt.u <= 1 && pt.v >= 0 && pt.v <= 1)) return;
       const id = gestureId(), take = (/** @type {ImageData | null} */ x) => { if (x) { im = x; me.w = held(colourAt(x, pt.u, pt.v)); } };
-      const me = /** @type {NonNullable<typeof g>} */ ({ id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, axis: '', g: id, w: null, n: 0, last: 0, raf: 0, got: Promise.resolve(), box: l.getBoundingClientRect() });
+      const me = /** @type {NonNullable<G>} */ ({ id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, axis: '', g: id, w: null, n: 0, last: 0, raf: 0, got: Promise.resolve(), box: l.getBoundingClientRect() });
       g = me;
       if (im) take(im);
       else me.got = pixels().then((x) => { take(x); if (g === me && me.w) words(me.w.set(Math.round(me.n), id, false)); });   // (opened this moment, and the photo is still being read, which waits for a finger to lift: the drag then counts from where it began)

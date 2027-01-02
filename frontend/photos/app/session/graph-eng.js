@@ -25,7 +25,7 @@ export const imageOf = (r) => new ImageData(new Uint8ClampedArray(r.words.buffer
 
 /** The fitted frame of an edit as the classic engine's own canvas has it (L1: the editing copy's pixels).
  * @param {any} photo @param {any} edit @param {number} [level]
- * @param {{ tier?: 'draft' | 'preview' | 'full' | 'best', priority?: number, owner?: string, generation?: number, light?: boolean }} [opts] */
+ * @param {{ tier?: 'draft' | 'preview' | 'full' | 'best', priority?: number, owner?: string, generation?: number, light?: boolean, aids?: any }} [opts] */
 export async function fittedOf(photo, edit, level = 1, opts = {}) {
   const r = await photo.render({
     edit, region: 'all', level, tier: opts.tier || 'full', purpose: opts.owner === 'tile' ? 'look' : 'view',

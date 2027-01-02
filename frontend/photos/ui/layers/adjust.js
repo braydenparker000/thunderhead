@@ -5,7 +5,7 @@
 // `caps().adjust`). A drag is one step of the history; holding a section's eye shows the photo without that section.
 import * as deps from './deps.js';
 import * as store from './store.js';
-import { setView, view } from './view.js';
+import { setView } from './view.js';
 import { lines, own } from '../tools/board.js';
 
 /** @typedef {import('./deps.js').Section} Section */

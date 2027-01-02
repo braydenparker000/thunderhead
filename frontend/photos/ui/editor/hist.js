@@ -19,7 +19,7 @@ export function cornerHistogram(o) {
   const clip = h('button', { type: 'button', role: 'switch', class: 't2-hg-k', 'aria-checked': 'false' }, 'Clipping'), more = h('button', { type: 'button', class: 't2-hg-k', 'aria-label': 'View: scopes and aids' }, 'View', icon('caret-right', 14));
   const el = h('div', { class: 't2-hg away' }, face, h('div', { class: 't2-hg-more', hidden: true }, clip, more));
   let big = false, on = deps.setting(KEY, true) !== false;
-  /** @type {import('../controls/scope.js').Scope | null} */ let was = null, now = null;
+  let was = /** @type {import('../controls/scope.js').Scope | null} */ (null), now = /** @type {import('../controls/scope.js').Scope | null} */ (null);
   const mix = (/** @type {number} */ p) => { if (!now) return null; if (!was || p >= 1) return now; const k = (/** @type {number[]} */ a, /** @type {number[]} */ b) => b.map((v, i) => a[i] + (v - a[i]) * p), w = was, n = now; return { r: k(w.r, n.r), g: k(w.g, n.g), b: k(w.b, n.b), l: k(w.l, n.l), lo: n.lo, hi: n.hi }; };
   const draw = () => {
     const [W, H] = big ? BIG : SMALL, x = sheet(c, W, H), p = big ? 12 : 7, w = W - 2 * p, foot = big ? 20 : 0, hh = H - 2 * p - foot, y = p + hh, g = mix(go.x);

@@ -415,10 +415,12 @@ const budgets = [
   // (2026-12-25) The one look's pictures that are in the release: the clouds and the cards of the plus's menu (menu/CREDITS.txt),
   // fetched only once the book lies open, then kept on the phone; never in the precache. 247,216 measured (78,444 and 168,772).
   ['worlds menu picture bytes', sum(/^worlds\/menu\/.*\.webp$/), 250_000],
-  // (2027-01-01) The look St Paul's (pauls/): the cathedral's own drawing code (church/: main.js 168 KB, shaders.js 94 KB,
-  // written for it, no library), its page with the credits, and home's part (home.js, files.js); loaded only with that look on.
-  // Its pictures (267 MB) are never in the release: the private bucket. 298,414 measured.
-  ['pauls bytes', sum(/^pauls\//), 310_000],
+  // (2027-01-01) The look St Paul's (pauls/): the cathedral's own drawing code (church/: main.js 187 KB, shaders.js 93 KB,
+  // written for it, no library), its page with the credits, and home's part (home.js, files.js, patience.js); loaded only with that look on.
+  // Its pictures (267 MB) are never in the release: the private bucket.
+  // (2027-01-02) From 310,000 to 326,000: rounder candle stands close up, and the page's side of light baked onto the walls
+  // themselves (main.js, 16 KB more; asleep until the first baked part of the church is in the bucket). 319,870 measured.
+  ['pauls bytes', sum(/^pauls\//), 326_000],
 ];
 const over = budgets.filter(([, value, limit]) => value > limit);
 for (const [name, value, limit] of budgets) console.log(`${name}: ${value} (limit ${limit})`);

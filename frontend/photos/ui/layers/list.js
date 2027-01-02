@@ -154,7 +154,7 @@ export function peekMasks(el) {
     return [[...(HAND.includes(k) ? [k === 'brush' ? K.brush : K.pick] : []), ...adjusts(HAND.includes(k) ? ['exposure', 'highlights', 'shadows', 'temp', 'saturation'] : ['exposure', 'contrast', 'highlights', 'shadows', 'temp', 'saturation'])]];
   }, {}, store.listen);
   const tile = (/** @type {M.Layer} */ l, /** @type {boolean} */ on) => {
-    const pic = h('span', { class: 'ly-pic' }, icon(signOfKind(l.mask.items[0]?.kind || 'linear'), 20));
+    const first = l.mask.items[0]?.kind || 'linear', pic = h('span', { class: 'ly-pic' }, icon(signOfKind(first), 20));
     const b = h('button', { type: 'button', class: `ly-m${l.on ? '' : ' off'}`, role: 'option', 'aria-selected': String(on), tabindex: on ? '0' : '-1', dataset: { id: l.id } }, pic, h('span', { class: 'ly-m-n' }, h('span', {}, l.name.replace(/ (gradient|range)\b/, '')), on ? icon('caret-down', 10) : null));
     b.addEventListener('click', () => { if (store.chosenId() !== l.id) { env.tick('detent'); store.choose(l.id); } else if (performance.now() > quiet) more(l, b, null); });
     return b;

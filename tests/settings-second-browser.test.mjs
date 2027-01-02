@@ -102,6 +102,10 @@ test('Auto flips at the owner’s hours, 07:00 and 22:00 unless set, with a fake
   const theme = (want) => page.waitForFunction((t) => document.documentElement.dataset.theme === t, want, { timeout: 10_000 }).catch(() => {})
     .then(() => page.evaluate(() => document.documentElement.dataset.theme));
   assert.equal(await theme('light'), 'light', '21:59: day');
+  // Held still between the jumps: a clock that also runs on by itself loses a jump now and then under load (its own
+  // tick, begun before the jump, ends after it and sets the time back: 23:00 once more in place of 05:59. That was
+  // "06:00: day" failing on CI, 2027-01-01, and 3 runs of 16 on a busy machine).
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
   await page.clock.fastForward('01:30');
   assert.equal(await theme('dark'), 'dark', '22:00: night');
   // The owner moves their hours on another phone: home's next read of the settings brings them. (Home's first

@@ -204,7 +204,7 @@ function menu(near, rows, label) {
   closeMenu = shutMenu;
   for (const [text, run, on] of rows) { const b = h('button', { type: 'button', role: on === undefined ? 'menuitem' : 'menuitemradio', class: 'vw-menu-row', ...(on !== undefined ? { 'aria-checked': String(on) } : {}) }, text); b.addEventListener('click', () => { shutMenu(); run(); }); m.append(b); }
   ctx?.chrome.append(m); menuEl = m; pop(m);
-  const r = near.getBoundingClientRect(), pr = /** @type {HTMLElement} */ (ctx?.chrome).getBoundingClientRect();
+  const r = near.getBoundingClientRect(), pr = /** @type {NonNullable<typeof ctx>} */ (ctx).chrome.getBoundingClientRect();
   m.style.left = `${Math.max(8, Math.min(pr.width - 248, r.left - pr.left))}px`;
   requestAnimationFrame(() => /** @type {HTMLElement | null} */ (m.firstChild)?.focus());
   setTimeout(() => { if (!closed && m.isConnected) addEventListener('pointerdown', away, { capture: true }); }, 0);
@@ -242,7 +242,7 @@ function buildDivider() {
     if (g || !e.isPrimary) return;
     if (e.timeStamp - tapT < 320) { at = 0.5; layout(); tapT = 0; return; }
     tapT = e.timeStamp;
-    g = { id: e.pointerId, r: /** @type {HTMLElement} */ (ctx?.root).getBoundingClientRect(), x: e.clientX, y: e.clientY, at, moved: false };   // (measured once, at the start)
+    g = { id: e.pointerId, r: /** @type {NonNullable<typeof ctx>} */ (ctx).root.getBoundingClientRect(), x: e.clientX, y: e.clientY, at, moved: false };   // (measured once, at the start)
     try { divider?.setPointerCapture(e.pointerId); } catch { /* fine */ }
   });
   divider.addEventListener('pointermove', (e) => {

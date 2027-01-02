@@ -11,6 +11,7 @@ import { toggle as layer } from '/th/layers.js';
 import { store } from '/th/session.js';
 import { createAssets } from '../worlds/assets.js';
 import { FILES, named, RELEASE } from './files.js';
+import { patient } from './patience.js';
 
 /** Whether this session has said that the church could not be drawn. */
 const SAID = 'th-pauls-said';
@@ -26,6 +27,8 @@ const el = (tag, cls) => {
   return n;
 };
 const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
+/** One quiet line. @param {string} text */
+const say = (text) => void import('/th/ui.js').then((u) => u.toast(text)).catch(() => {});
 /** Whether what has not been asked for may be fetched: not on cellular data or with Data Saver on. */
 const roomy = () => {
   const c = /** @type {any} */ (navigator).connection;
@@ -63,10 +66,20 @@ async function start() {
   root.dataset.pauls = 'loading';
 
   // --- its files: signed in, and kept on the phone ---------------------------------------------------------------------
+  const line = patient((p) => signedIn((tok) => api.download(`/v1/look/chapel/${RELEASE}/${p}`, tok)), {
+    on: (reached) => {
+      if (!reached && root.dataset.pauls === 'ready' && inside())
+        say('The rest of St Paul’s can’t be reached just now. It comes by itself when it can.');
+    },
+  });
+  on(window, 'online', () => {
+    line.again();
+    if (root.dataset.pauls === 'ready') void ahead();
+  });
   const assets = createAssets({
     version: RELEASE,
     world: 'pauls',
-    get: (p) => signedIn((tok) => api.download(`/v1/look/chapel/${RELEASE}/${p}`, tok)),
+    get: line.get,
     on: (_, e) => reportError(e), // the phone would not keep a file
   });
   const has = new Set(FILES);
@@ -126,8 +139,8 @@ async function start() {
       // (an app put away is marked on <body> first, and as `parked` only when it has sunk: island.js)
       (!document.body.dataset.island && Boolean(document.querySelector('.th-app-shell:not(.parked)')));
     church()?.HUSH?.(over);
-    // and its small line does not stand under home's date
-    church()?.document.documentElement.toggleAttribute('data-under', over);
+    // and its small line does not stand under home's date (a page that has only begun to come has no root yet; it is told again when it stands)
+    church()?.document?.documentElement?.toggleAttribute('data-under', over);
   }
   const watch = new MutationObserver(cover);
   watch.observe(app, { childList: true });
@@ -208,9 +221,7 @@ async function start() {
     stop();
     if (sessionStorage.getItem(SAID)) return;
     sessionStorage.setItem(SAID, '1');
-    import('/th/ui.js')
-      .then((u) => u.toast('St Paul’s couldn’t be drawn here, so home is plain for now.'))
-      .catch(() => {});
+    say('St Paul’s couldn’t be drawn here, so home is plain for now.');
   }
   let fetching = false;
   /** What is further on comes down ahead of one's steps, a file at a time, never on cellular data and never while one walks

@@ -63,5 +63,5 @@ export function rise(o) {
     e.preventDefault(); e.stopPropagation(); put(onStep(v, c.step, c.min), gestureId(), true);
   });
   draw(false);
-  return { el, id: o.id, /** From outside (Undo, a filter glass, a drag on the photo): it glides there. @param {number} v @param {number} [st] */ set(v, st) { if (st !== undefined) start = st; if (d?.mode === 'drag' || v === value) return; value = v; draw(true); } };
+  return { el, id: o.id, /** From outside (Undo, a filter glass, a drag on the photo): it glides there. */ set(/** @type {number} */ v, /** @type {number | undefined} */ st = undefined) { if (st !== undefined) start = st; if (d?.mode === 'drag' || v === value) return; value = v; draw(true); } };
 }

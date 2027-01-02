@@ -8,7 +8,7 @@
 import { h, icon } from '../shell/dom.js';
 import * as deps from './deps.js';
 import * as runner from './runner.js';
-import { STARTERS, extraFor, withExtra, allJobs, summary, sizeOf, bytesOf, count, dims, mb } from './recipes.js';
+import { STARTERS, extraFor, withExtra, allJobs, summary, sizeOf, count, dims, mb } from './recipes.js';
 import { openEditor } from './edit.js';
 import { runView } from './run.js';
 

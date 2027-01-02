@@ -228,7 +228,7 @@ export async function mountEditor(el, o = {}) {
     route: (r) => { if (r.tool && r.tool !== sheet.tab()) show(r.tool); },
     tab: () => sheet.tab(), height: () => sheet.height(), setHeight: sheet.setHeight, room: () => sheet.alone(),
     unmount: () => {
-      closeAll(); closeMore(); settle(); stopPicking(); clearTimeout(dotsT); dotsT = 0; d.destroy(); aim.end(); offKeys.f(); corner?.remove(); corner = null; document.removeEventListener('tools:aim', aimKey);
+      closeAll(); closeMore(); settle(); stopPicking(); clearTimeout(dotsT); dotsT = 0; aim.end(); offKeys.f(); corner?.remove(); corner = null; document.removeEventListener('tools:aim', aimKey);
       document.removeEventListener('keydown', keys); document.removeEventListener('tools:zoom', onZoom); document.removeEventListener('tools:tab', onTab);
       ro.disconnect(); offTap(); offAid(); offs.forEach((f) => f()); docOff?.(); offViewer(); root.remove(); popRoot(null); photoArea(null);
     },

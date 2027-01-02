@@ -9,7 +9,7 @@ import { h } from '../controls/h.js';
 import * as deps from '../editor/deps.js';
 import { aimKey } from './aimkey.js';
 import { pickFromPhoto, photoEl } from '../editor/pick.js';
-import { bindSlider, key, note, wip, onRefresh, refreshAll, BAND_HUE } from './kit.js';
+import { bindSlider, key, wip, onRefresh, refreshAll, BAND_HUE } from './kit.js';
 import { boardFor } from './board.js';
 import { rangeFor, swatchOf, rangeView, toOklab } from './color-math.js';
 
