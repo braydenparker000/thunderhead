@@ -43,11 +43,11 @@ export function openInfo(o = {}) {
       ].filter((x) => x !== null));
       const fuji = deps.fuji(), rf = deps.fujiFacts(fuji);
       if (fuji && rf.length) {
-        el.append(h('h3', { class: 't2-cap' }, 'In the camera'), list(rf.map(([k, v]) => [k, v])),
+        el.append(h('h3', { class: 't2-find-cap' }, 'In the camera'), list(rf.map(([k, v]) => [k, v])),
           row({ label: 'Match the camera’s recipe', line: fuji.filmSimulation || '', icon: 'film-strip', run: () => { close(); void deps.matchCameraRecipe(); } }));
       }
       const sum = editSummary();
-      if (sum.length) el.append(h('h3', { class: 't2-cap' }, `${sum.length} changed`), list(sum.map(([, what, v]) => [what, v])));
+      if (sum.length) el.append(h('h3', { class: 't2-find-cap' }, `${sum.length} changed`), list(sum.map(([, what, v]) => [what, v])));
       if (o.openKeys && matchMedia('(any-pointer: fine)').matches) el.append(row({ label: 'Keyboard shortcuts', icon: 'keyboard', run: () => { close(); o.openKeys?.(); } }));   // (named where there may be keys)
     },
   });

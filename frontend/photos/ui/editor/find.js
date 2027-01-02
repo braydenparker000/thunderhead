@@ -1,7 +1,7 @@
 // @ts-check
 // Find a tool (the key beside Edit's tabs, and / on a keyboard): every control, section and action of the editor, by its name or by
 // what people call it ("fade", "crooked", "teal"). A tap goes there with the control in hand; one that has been moved says
-// its value. With nothing typed it lists what has been changed on this photo, then what was last looked for.
+// its value. With nothing typed it lists them all, tab by tab, after what was last looked for.
 import { h } from '../controls/h.js';
 import { icon } from '../controls/icons.js';
 import { sign, signOf } from '../controls/signs.js';
@@ -45,7 +45,7 @@ function named(path, label) {
   if (m[1] === 'bw.mix') return `${cap(m[2])} in black & white`;
   if (m[1] === 'grading') return m[3] ? `${cap(m[2])} ${{ h: 'hue', s: 'saturation', l: 'lightness' }[m[3]] || label}` : `Grading ${label.toLowerCase()}`;
   if (m[1] === 'sharpen') return m[2] === 'amount' ? 'Sharpening' : `Sharpening ${label.toLowerCase()}`;
-  if (m[1] === 'noise') return label;
+  if (m[1] === 'noise') return /noise/i.test(label) ? label : `${label} noise`;
   return m[2] === 'amount' ? cap(m[1]) : `${cap(m[1])} ${label.toLowerCase()}`;
 }
 
@@ -105,26 +105,32 @@ export function openFind(more = [], own = null) {
     body: (el, close) => {
       const field = h('input', { type: 'search', class: 't2-search', placeholder: own?.hint || 'Warm, haze, crooked…', 'aria-label': own?.title || 'Find a tool', enterkeyhint: 'go', autocomplete: 'off' });
       const list = h('div', { class: 't2-find-list', role: 'listbox', 'aria-label': 'Tools' });
-      /** @param {Found} f */
-      const line = (f) => {
+      /** @param {Found} f @param {boolean} [told] with where it is, where the list does not say so */
+      const line = (f, told) => {
         const d = deps.doc(), c = f.path ? /** @type {any} */ (deps.controlAt(f.path)) : null, moved = !!f.path && d.edited(f.path), v = moved ? c.format(d.get(/** @type {string} */ (f.path))) : '';
-        const art = f.icon || !f.path ? icon(f.icon || 'tone', 24) : sign(signOf(f.path), 24).el;
-        const b = h('button', { type: 'button', role: 'option', class: `t2-find-row${moved ? ' edited' : ''}` }, h('span', { class: 't2-find-i' }, art), h('span', { class: 't2-find-n' }, f.name), h('span', { class: 't2-find-w' }, v || f.where));
+        const art = f.icon || !f.path ? icon(f.icon || 'tone', 22) : sign(signOf(f.path), 22).el;
+        const b = h('button', { type: 'button', role: 'option', class: `t2-find-row${moved ? ' edited' : ''}` }, h('span', { class: 't2-find-i' }, art), h('span', { class: 't2-find-n' }, f.name), h('span', { class: 't2-find-w' }, v || (told ? f.where : '')));
         b.addEventListener('click', () => { close(); go(f); });
         return b;
       };
+      /** Some of them in two columns under a name. @param {string} name @param {Found[]} fs */
+      const part = (name, fs) => (fs.length ? [h('h3', { class: 't2-find-cap' }, name), h('div', { class: 't2-find-two', role: 'presentation' }, ...fs.map((f) => line(f)))] : []);
       const draw = () => {
         const ws = plain(field.value).split(/\s+/).filter(Boolean);
-        const hits = ws.length ? all.map((f) => ({ f, s: score(f, ws) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 24).map((x) => x.f) : [];
-        if (ws.length) { list.replaceChildren(...(hits.length ? hits.map(line) : [h('p', { class: 't2-empty' }, own ? 'No look by that name' : 'No tool by that name')])); return; }
-        const changed = all.filter((f) => f.path && deps.doc().edited(f.path)).slice(0, 12), last = /** @type {Found[]} */ (recent().map((id) => by.get(id)).filter((f) => !!f && !changed.includes(f)));
-        if (own) { list.replaceChildren(...[...last, ...all.filter((f) => !last.includes(f)).slice(0, 40)].map(line)); return; }
-        const first = /** @type {Found[]} */ (last.length ? last : ['target', 'upright', 'light/curves', 'color/mixer', 'color/grading', 'color/bw'].map((id) => by.get(id)).filter(Boolean));
-        list.replaceChildren(...(changed.length ? [h('h3', { class: 't2-cap' }, 'Changed on this photo'), ...changed.map(line)] : []), h('h3', { class: 't2-cap' }, last.length ? 'Last found' : 'Try'), ...first.map(line));
+        list.scrollTop = 0;
+        if (ws.length) {
+          const hits = all.map((f) => ({ f, s: score(f, ws) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 24);
+          list.replaceChildren(...(hits.length ? hits.map((x) => line(x.f, true)) : [h('p', { class: 't2-empty' }, own ? 'No look by that name' : 'No tool by that name')]));
+          return;
+        }
+        const last = /** @type {Found[]} */ (recent().map((id) => by.get(id)).filter(Boolean)).slice(0, 4);
+        if (own) { list.replaceChildren(...[...last, ...all.filter((f) => !last.includes(f)).slice(0, 40)].map((f) => line(f, true))); return; }
+        const whole = all.filter((f) => !f.path || !f.section), of = (/** @type {string} */ w) => { const fs = whole.filter((f) => f.where.split(', ')[0] === w); return [...fs.filter((f) => f.path), ...fs.filter((f) => !f.path)]; };
+        list.replaceChildren(...part('Last found', last), ...[...new Set([...Object.values(TAB_INFO).map((t) => t.title), ...whole.map((f) => f.where.split(', ')[0])])].flatMap((w) => part(w, of(w))));
       };
       field.addEventListener('input', draw);
       field.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); /** @type {HTMLElement | null} */ (list.querySelector('.t2-find-row'))?.click(); } });
-      el.append(h('div', { class: 't2-find-top' }, field), list);
+      el.append(h('label', { class: 't2-find-top' }, icon('magnifying-glass', 18), field), list);
       draw();
       requestAnimationFrame(() => field.focus());
     },

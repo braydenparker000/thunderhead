@@ -14,6 +14,7 @@ function may(e) {
   if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return false;
   const t = /** @type {Element | null} */ (e.target instanceof Element ? e.target : null);
   if (t?.closest('.vw-chrome, .vw-overlay, .vw-divider, .ly-touch, .t2-pick-layer, button, input')) return false;
+  if (document.activeElement?.matches('input:not([type=range]), textarea')) return false;   // (a tap that puts the keyboard away is only that)
   const r = deps.route();
   if (r?.screen === 'editor' && ((r.mode || 'edit') !== 'edit' || OWN.has(r.tool))) return false;
   if (deps.S?.armed?.() || document.querySelector('.t2-pick-layer')) return false;

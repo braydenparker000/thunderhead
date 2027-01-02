@@ -27,17 +27,18 @@ export function rise(o) {
     if (was !== value && ((was - start) * (value - start) < 0 || value === start)) env.tick('detent'); else if (was !== value && (value === c.min || value === c.max)) env.tick('end');
     (done ? o.onCommit : o.onInput)(value, g);
   };
-  /** @type {null | { id: number, y: number, ly: number, lt: number, g: string, gl: import('./slider.js').Glide, h: number, mode: '' | 'drag' | 'compare', t: number, raf: number, v: number }} */
+  /** @type {null | { id: number, y: number, ly: number, lt: number, t0: number, g: string, gl: import('./slider.js').Glide, h: number, mode: '' | 'drag' | 'compare', t: number, raf: number, v: number }} */
   let d = null, last = -1e9;
   el.addEventListener('pointerdown', (e) => {
     if (d || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    d = { id: e.pointerId, y: e.clientY, ly: e.clientY, lt: e.timeStamp, g: gestureId(), gl: { p: m.pos(value), speed: 0, hold: 0, dir: 0 }, h: Math.max(150, line.getBoundingClientRect().height), mode: '', raf: 0, v: value,
+    d = { id: e.pointerId, y: e.clientY, ly: e.clientY, lt: e.timeStamp, t0: e.timeStamp, g: gestureId(), gl: { p: m.pos(value), speed: 0, hold: 0, dir: 0 }, h: Math.max(150, line.getBoundingClientRect().height), mode: '', raf: 0, v: value,
       t: window.setTimeout(() => { if (d && !d.mode && o.onCompare && value !== start) { d.mode = 'compare'; el.classList.add('comparing'); o.onCompare(true); } }, 380) };
     at.set(m.pos(value));
     try { el.setPointerCapture(e.pointerId); } catch { /* still moved */ }
   });
   el.addEventListener('pointermove', (e) => {
-    if (!d || e.pointerId !== d.id || d.mode === 'compare') return;
+    if (!d || e.pointerId !== d.id) return;
+    if (d.mode === 'compare') { if (Math.abs(e.clientY - d.y) < 7) return; o.onCompare?.(false); el.classList.remove('comparing'); d.mode = ''; }   // (a finger that rested before it moved still moves it)
     if (!d.mode) { if (Math.abs(e.clientY - d.y) < 3) return; clearTimeout(d.t); d.mode = 'drag'; el.classList.add('dragging'); d.ly = e.clientY; d.lt = e.timeStamp; return; }
     const px = d.ly - e.clientY, dt = e.timeStamp - d.lt; d.ly = e.clientY; d.lt = e.timeStamp;
     const stop = start > c.min && start < c.max ? m.pos(start) : null;
@@ -48,7 +49,7 @@ export function rise(o) {
   const end = (/** @type {PointerEvent} */ e) => {
     if (!d || e.pointerId !== d.id) return;
     const g = d; d = null; clearTimeout(g.t); cancelAnimationFrame(g.raf); el.classList.remove('dragging', 'comparing');
-    if (g.mode === 'compare') { o.onCompare?.(false); return; }
+    if (g.mode === 'compare') { o.onCompare?.(false); if (e.type !== 'pointerup' || e.timeStamp - g.t0 >= 380) return; }   // (a tap that a busy moment made look like a hold is still a tap)
     if (g.mode === 'drag') { put(g.v, g.g, true); return; }
     if (e.type !== 'pointerup') return;
     if (e.timeStamp - last < 340 && value !== start) { last = -1e9; put(start, gestureId(), true, true); } else last = e.timeStamp;

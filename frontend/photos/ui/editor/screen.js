@@ -104,7 +104,7 @@ export async function mountEditor(el, o = {}) {
   /** Finds any tool, and what the screen itself can do. */
   const find = () => openFind([
     { id: 'target', name: 'Drag on the photo', where: 'Light, Color', icon: 'target', words: 'point pick tone part touch targeted', run: () => { if (!['light', 'color'].includes(sheet.tab())) show('light'); if (!aim.on()) aim.toggle(); } },
-    { id: 'auto', name: 'Auto light', where: 'Edit', icon: 'magic-wand', words: 'automatic fix enhance', run: () => { if (!modeIsEdit()) show('light'); void auto(); } },
+    { id: 'auto', name: 'Auto light', where: 'Light', icon: 'magic-wand', words: 'automatic fix enhance', run: () => { if (!modeIsEdit()) show('light'); void auto(); } },
     { id: 'upright', name: 'Upright', where: 'Crop', icon: 'upright', words: 'straighten buildings perspective vertical lines crooked auto', run: () => { show('crop'); document.dispatchEvent(new CustomEvent('tools:upright')); } },
     { id: 'compare', name: 'Before and after', where: 'View', icon: 'compare', words: 'compare original side by side', run: () => compare() },
     { id: 'closer', name: 'Look closer', where: 'View', icon: 'zoom', words: 'zoom 100% 200% pixels full detail sharp', run: () => closer() },

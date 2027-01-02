@@ -9,7 +9,7 @@ import { peekMasks, renderList } from '../layers/list.js';
 import { maskSection } from '../layers/mask.js';
 import { sections as adjustSections } from '../layers/adjust.js';
 import { mount as onPhoto, unmount as offPhoto } from '../layers/onphoto.js';
-import { addKind, offered, wordOf } from '../layers/add.js';
+import { addKind, offered, signOfKind, wordOf } from '../layers/add.js';
 import { toast } from '../layers/dom.js';
 
 /** @type {import('../layers/deps.js').Section} */
@@ -35,7 +35,7 @@ const follow = () => { const k = `${store.chosenId()}|${store.chosenItem()?.kind
 
 /** What people call a mask's kind, for Find a tool. */
 const ALSO = /** @type {Record<string, string>} */ ({ sky: 'clouds blue select', subject: 'select cutout animal', background: 'select behind blur', people: 'person face portrait select', object: 'select thing tap', brush: 'paint draw dodge burn', linear: 'gradient graduated filter sky horizon', radial: 'gradient circle oval spotlight vignette', luma: 'luminance range tones bright dark', color: 'range select hue', all: 'everything fill layer', teeth: 'whiten', eyes: 'bright', skin: 'smooth' });
-const finds = () => offered().map((k) => ({ id: `mask/${k}`, name: `${wordOf(k)} mask`, icon: 'mask', words: `select layer local ${ALSO[k] || ''}`,
+const finds = () => offered().map((k) => ({ id: `mask/${k}`, name: `${wordOf(k)} mask`, icon: signOfKind(k), words: `select layer local ${ALSO[k] || ''}`,
   run: () => { document.dispatchEvent(new CustomEvent('tools:tab', { detail: 'layers' })); void addKind(k); } }));
 
 export const TOOL = {

@@ -129,8 +129,6 @@
 .t2-step-l{font-size:var(--ed-fs-small);font-weight:500;color:var(--ed-ink-3);margin-right:auto}
 .t2-step-k{width:36px;height:44px;display:grid;place-items:center;color:var(--ed-ink-off)}
 .t2-step-in{width:40px;height:40px;padding:0;border:0;border-radius:var(--ed-r-pic);background:none;color:var(--ed-ink-on);font:500 20px/1 var(--ed-font);text-align:center}
-.t2-search::-webkit-search-cancel-button{display:none}
-.t2-search{flex:1;min-width:0;height:44px;padding:0 14px;border:0;border-radius:var(--ed-key-radius);background:var(--ed-tile);-webkit-appearance:none;appearance:none;color:var(--ed-ink);font:var(--ed-fs-input) var(--ed-font)}
 
 /* ---- lists of lines ---- */
 .t2-lines{display:flex;flex-direction:column;padding:0 16px}

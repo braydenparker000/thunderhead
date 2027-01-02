@@ -16,8 +16,8 @@
 //   drag away vertically while dragging slower the further the finger is from the row (×0.5, ×0.25, ×0.1), shown
 //   let go while it runs (`fling`)      it runs on and slows, stops on its start if it meets it, and a finger put down
 //                                       again catches it: one change in all
-//   two taps on the tile                it glides back to where it starts (the photo's start, else the control's)
-//   hold the tile still                 before/after of this one control while held (`onCompare`)
+//   two taps on the tile, its number too  it glides back to where it starts (the photo's start, else the control's)
+//   hold the tile still                 before/after of this one control while held (`onCompare`); moved then, it drags
 //   tap the value                       type it (the number keyboard), Enter applies, out-of-range clamps
 //   − / + keys                          one step; held, they repeat (shown under a mouse, in a list)
 //   keyboard on the focused track       ← → step, Shift ×10, Alt fine, PageUp/PageDown ×10, Home/End, Delete resets
@@ -44,9 +44,10 @@ import { spring } from './spring.js';
 
 /** The row last in hand (touched or focused): the one that shows its − and + keys in a list. */
 let inHand = /** @type {HTMLElement | null} */ (null);
-const HOLD = 350, SLOP = 3, TAP_SLOP = 7, SCROLL = 8, DOUBLE = 320, STOP_PX = 10;
-/** A finger lifted within this (ms) of its last move, at this speed (px/ms) or more, lets the value run on; its speed fades by 1/e in FADE ms. */
-const FLING_MS = 45, FLING_V = 0.45, FADE = 190;
+const HOLD = 350, SLOP = 3, TAP_SLOP = 7, SCROLL = 8, DOUBLE = 320, TYPE = 270, STOP_PX = 10;
+/** A finger lifted within this (ms) of its last move, at this speed (px/ms) or more, lets the value run on; its speed, FLING_TOP at most,
+ * fades by 1/e in FADE ms: a quick flick goes about a quarter of the range further, never to its far end. */
+const FLING_MS = 45, FLING_V = 0.45, FLING_TOP = 1.1, FADE = 80;
 /** What is still moving by itself (a run, a glide back): each ends at once where it was going, as one change. */
 const moving = /** @type {Set<() => void>} */ (new Set());
 /** Ends whatever still moves by itself (before Undo, another tool, another photo). */
@@ -222,7 +223,7 @@ export function slider(o) {
   /** @type {null | { id: number, x: number, y: number, cy: number, t: number, w: number, left: number, gl: Glide, mode: 'wait' | 'drag' | 'compare' | 'repeat',
    *   on: Element, lx: number, lt: number, factor: number, g: string, timer: number, dir: number, moved: boolean, sent: boolean, v0: number, pending: number | null, caught: boolean }} */
   let d = null;
-  let raf = 0, lastTap = { on: /** @type {Element | null} */ (null), t: -1e9 }, rep = 0;
+  let raf = 0, lastTap = -1e9, rep = 0, typing = 0;
   const take = () => { if (inHand === el) return; inHand?.classList.remove('active'); inHand = el; el.classList.add('active'); };
   const showFine = (/** @type {number} */ f) => { fine.hidden = f >= 1; fine.textContent = f < 1 ? `Fine ×${f}` : ''; el.classList.toggle('fine', f < 1); };
   function frame() {
@@ -235,10 +236,11 @@ export function slider(o) {
     o.onInput?.(v, { gesture: d.g });
   }
   function down(/** @type {PointerEvent} */ e, /** @type {Element | undefined} */ as = undefined) {
-    if (o.readOnly || editing || (e.pointerType === 'mouse' && e.button !== 0) || d) return;
+    if (o.readOnly || (e.pointerType === 'mouse' && e.button !== 0) || d) return;
+    if (editing) typed(true);   // (a finger beside the field is done typing, and works the slider at once)
     // (a finger on a value still running catches it, and what it does next is the same change)
     const was = auto, caught = !!was, g = was?.g || gestureId();
-    was?.drop(); settle();
+    was?.drop(); settle(); clearTimeout(typing);
     take();
     const r = track.getBoundingClientRect(), row = el.getBoundingClientRect();   // (read once, here: never in a move)
     const on = as || /** @type {Element} */ (e.target).closest('.t2-sl-label, .t2-sl-value, .t2-sl-step') || track;
@@ -252,8 +254,9 @@ export function slider(o) {
   const grab = (e) => { if (!d) down(e, track); };
   function held() {
     if (!d || d.mode !== 'wait') return;
-    if ((d.on === name || d.on === track) && o.onCompare && !same(value, start)) { d.mode = 'compare'; el.classList.add('comparing'); o.onCompare(true); return; }
-    if (d.on.classList.contains('t2-sl-step')) { d.mode = 'repeat'; const by = Number(/** @type {HTMLElement} */ (d.on).dataset.by); rep = window.setInterval(() => step(by), 70); step(by); }
+    if (d.on.classList.contains('t2-sl-step')) { d.mode = 'repeat'; const by = Number(/** @type {HTMLElement} */ (d.on).dataset.by); rep = window.setInterval(() => step(by), 70); step(by); return; }
+    if (d.caught) { d.caught = false; o.onCommit?.(value, { gesture: d.g }); }   // (what was caught stands; holding on is a look at it)
+    if (o.onCompare && !same(value, start)) { d.mode = 'compare'; el.classList.add('comparing'); o.onCompare(true); return; }
   }
   function move(/** @type {PointerEvent} */ e) {
     if (!d || e.pointerId !== d.id) return;
@@ -267,6 +270,10 @@ export function slider(o) {
       }
       if (along >= SCROLL) { const left = d; release(); if (left.caught) o.onCommit?.(value, { gesture: left.g }); return; }   // a vertical start is the sheet's scroll (touch-action: pan-y)
       return;
+    }
+    if (d.mode === 'compare' && Math.abs(dx) >= TAP_SLOP) {   // (a finger that rested before it moved still moves the value)
+      o.onCompare?.(false); el.classList.remove('comparing'); el.classList.add('dragging');
+      d.mode = 'drag'; d.lx = e.clientX; d.lt = e.timeStamp; return;
     }
     if (d.mode !== 'drag') return;
     const f = awayFactor(Math.abs(e.clientY - d.cy));
@@ -282,24 +289,25 @@ export function slider(o) {
     if (!d || e.pointerId !== d.id) return;
     const g = d, cancelled = e.type === 'pointercancel';
     release();
-    if (g.mode === 'compare') { o.onCompare?.(false); return; }
+    if (g.mode === 'compare') { o.onCompare?.(false); if (cancelled || e.timeStamp - g.t >= HOLD) return; }   // (a tap that a busy moment made look like a hold is still a tap)
     if (g.mode === 'repeat') { o.onCommit?.(value, { gesture: g.g }); return; }
     if (g.mode === 'drag') {
       if (raf) { cancelAnimationFrame(raf); d = g; frame(); d = null; }
       const quick = g.gl.speed * g.factor;
-      if (o.fling && !cancelled && e.pointerType !== 'mouse' && !env.reduced() && !g.gl.hold && e.timeStamp - g.lt < FLING_MS && quick > FLING_V && g.gl.p > 0 && g.gl.p < 1) { run(quick * g.dir, g); return; }
+      if (o.fling && !cancelled && e.pointerType !== 'mouse' && !env.reduced() && !g.gl.hold && e.timeStamp - g.lt < FLING_MS && quick > FLING_V && g.gl.p > 0 && g.gl.p < 1) { run(Math.min(FLING_TOP, quick) * g.dir, g); return; }
       if (g.sent || value !== g.v0) o.onCommit?.(value, { gesture: g.g });
       return;
     }
-    if (g.caught) { o.onCommit?.(value, { gesture: g.g }); if (!cancelled) lastTap = { on: g.on, t: e.timeStamp }; return; }
+    if (g.caught) { o.onCommit?.(value, { gesture: g.g }); if (!cancelled) lastTap = e.timeStamp; return; }
     if (cancelled) return;
-    // a tap
-    if (g.on === name || g.on === track) {
-      if (lastTap.on === g.on && e.timeStamp - lastTap.t < DOUBLE && !same(value, start)) { lastTap = { on: null, t: -1e9 }; home(); return; }
-      lastTap = { on: g.on, t: e.timeStamp };
-      o.onActivate?.();
-    } else if (g.on === num) type();
-    else if (g.on.classList.contains('t2-sl-step')) step(Number(/** @type {HTMLElement} */ (g.on).dataset.by));
+    // a tap: a key steps; two of them anywhere else reset; one on the number types (once no second has come, where there is something to reset)
+    if (g.on.classList.contains('t2-sl-step')) { step(Number(/** @type {HTMLElement} */ (g.on).dataset.by)); return; }
+    const moved = !same(value, start), twice = e.timeStamp - lastTap < DOUBLE;
+    lastTap = twice ? -1e9 : e.timeStamp;
+    if (twice && moved) home();
+    else if (g.on !== num) o.onActivate?.();
+    else if (!moved || e.pointerType === 'mouse') type();
+    else typing = window.setTimeout(type, TYPE);
   }
   function release() {
     if (!d) return;
@@ -324,7 +332,9 @@ export function slider(o) {
   // (a click from a key's own activation, Enter or Space on it, steps or types as a tap does)
   for (const k of [minus, plus]) k.addEventListener('click', (e) => { if (e.detail === 0) step(Number(k.dataset.by)); });
   num.addEventListener('click', (e) => { if (e.detail === 0) type(); });
+  num.addEventListener('mousedown', (e) => { if (editing && e.target === num) e.preventDefault(); });   // (the one a touch sends after itself would take the field's focus away)
 
+  let typed = (/** @type {boolean} */ _keep) => {};
   // ---- typing a value -------------------------------------------------------------------------------------------
   function type() {
     if (editing || o.readOnly) return;
@@ -333,7 +343,7 @@ export function slider(o) {
     num.replaceChildren(input); num.classList.add('typing');
     input.focus(); input.select();
     let done = false;
-    const end = (/** @type {boolean} */ keep) => {
+    const end = typed = (/** @type {boolean} */ keep) => {
       if (done) return; done = true; editing = false; num.classList.remove('typing');
       const v = parseTyped(input.value);
       num.textContent = fmt(value);
@@ -342,7 +352,7 @@ export function slider(o) {
     };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); end(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(false); } });
     input.addEventListener('blur', () => end(true));
-    input.addEventListener('pointerdown', (e) => e.stopPropagation());
+    input.addEventListener('pointerdown', (e) => e.stopPropagation());   // (its own: the caret, a selection)
   }
 
   // ---- the keyboard ---------------------------------------------------------------------------------------------
@@ -374,6 +384,6 @@ export function slider(o) {
     active: (on) => { if (on) take(); else if (inHand === el) { inHand = null; el.classList.remove('active'); } },
     grab,
     dragging: () => !!auto || (!!d && d.mode !== 'wait'),
-    destroy: () => { auto?.end(); release(); cancelAnimationFrame(raf); needle.stop(); kick.stop(); if (inHand === el) inHand = null; el.remove(); },
+    destroy: () => { auto?.end(); release(); clearTimeout(typing); cancelAnimationFrame(raf); needle.stop(); kick.stop(); if (inHand === el) inHand = null; el.remove(); },
   };
 }
