@@ -105,15 +105,15 @@ export function advancedSection() {
         const id = `R${Date.now().toString(36).slice(-5)}`, r = rangeFor(got.rgb, id);
         deps.doc().commit('color.ranges', [...ranges(), r], '', 'Color range added');
         rangeSel = id; draw();
-      }, { icon: 'eyedropper', text: 'Pick color' });
-      const viewKey = key('View the selected range on the photo', () => { viewing = !viewing; viewKey.setAttribute('aria-pressed', String(viewing)); void showRange(viewing ? ranges().find((r) => r.id === rangeSel) || null : null); }, { icon: 'eye', text: 'View range', pressed: false });
-      const del = key('Delete the selected range', () => { deps.doc().commit('color.ranges', ranges().filter((r) => r.id !== rangeSel), '', 'Color range removed'); rangeSel = ranges()[0]?.id || ''; draw(); void showRange(null); }, { icon: 'trash' });
-      el.append(h('div', { class: 't2-row' }, add, viewKey, del), chips, list);
+      }, { icon: 'eyedropper', text: 'Pick a color', cls: 'plain' });
+      const viewKey = key('View the selected range on the photo', () => { viewing = !viewing; viewKey.setAttribute('aria-pressed', String(viewing)); void showRange(viewing ? ranges().find((r) => r.id === rangeSel) || null : null); }, { icon: 'eye', pressed: false, cls: 'plain' });
+      const del = key('Delete the selected range', () => { deps.doc().commit('color.ranges', ranges().filter((r) => r.id !== rangeSel), '', 'Color range removed'); rangeSel = ranges()[0]?.id || ''; draw(); void showRange(null); }, { icon: 'trash', cls: 'plain' });
+      el.append(h('div', { class: 't2-pick-row' }, chips, add, h('span', { class: 't2-gap' }), viewKey, del), list);
       /** The chosen range's own controls: what it does to the colour, then how far it reaches. */
       const own = Object.fromEntries(RANGE_CONTROLS.map(([k, label, min, max, def]) => [k, { id: `range.${k}`, control: { id: `range.${k}`, label, min, max, step: 1, def, fine: 0.1, format: (/** @type {number} */ v) => `${min < 0 && v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v))}` },
         start: () => def, get: () => Number(ranges().find((x) => x.id === rangeSel)?.[k] ?? def), put: (/** @type {number} */ v, /** @type {string} */ g, /** @type {boolean} */ done) => put(k, v, `cr:${rangeSel}:${g}`, done) }]));
-      const strip = h('div', { class: 't2-in-strip', hidden: true }), empty = note('Pick a color in the photo to change it alone. Up to eight.');
-      list.append(strip, empty);
+      const strip = h('div', { class: 't2-in-strip', hidden: true });
+      list.append(strip);
       boardFor('ranges', () => [['h', 's', 'l'].map((k) => own[k]), ['width', 'lWidth', 'cWidth', 'smooth'].map((k) => own[k])])(strip);
       let drawnKey = '';
       const draw = () => {
@@ -131,7 +131,7 @@ export function advancedSection() {
           c.addEventListener('click', () => { rangeSel = x.id; draw(); refreshAll(); if (viewing) void showRange(x); });
           return c;
         }));
-        chips.hidden = strip.hidden = viewKey.hidden = del.hidden = !rs.length; empty.hidden = !!rs.length;
+        chips.hidden = strip.hidden = viewKey.hidden = del.hidden = !rs.length; /** @type {HTMLElement} */ (add.lastChild).hidden = !!rs.length; add.hidden = rs.length >= 8;
       };
       /** @param {string} k @param {number} v @param {string} g @param {boolean} commit */
       const put = (k, v, g, commit) => {
@@ -163,7 +163,7 @@ export function skinSection() {
       const sw = h('span', { class: 't2-band-sw t2-skin-sw' });
       const syncSw = () => {
         const p = deps.doc().get('color.skin.pick');
-        sw.style.background = Array.isArray(p) ? swatchOf(p) : 'transparent';
+        sw.hidden = !Array.isArray(p); if (Array.isArray(p)) sw.style.background = swatchOf(p);
       };
       const pickKey = key('Pick the skin color from the photo', async () => {
         const pid = deps.photo()?.id || '';
@@ -172,8 +172,8 @@ export function skinSection() {
         const [L, a, b] = toOklab(got.rgb);
         deps.doc().commit('color.skin.pick', [+a.toFixed(5), +b.toFixed(5), +L.toFixed(5)], '', 'Skin tone picked');
         syncSw();
-      }, { icon: 'eyedropper', text: 'Pick skin' });
-      el.append(h('div', { class: 't2-row' }, pickKey, sw));
+      }, { icon: 'eyedropper', text: 'Pick skin', cls: 'plain' });
+      el.append(h('div', { class: 't2-pick-row' }, sw, pickKey));
       const strip = h('div', { class: 't2-in-strip' });
       el.append(strip);
       boardFor('skin', () => [SKIN.slice(0, 3), SKIN.slice(3)], { 'color.skin.hue': 'Hue', 'color.skin.sat': 'Saturation', 'color.skin.lum': 'Lightness', 'color.skin.uniformity.hue': 'Even hue', 'color.skin.uniformity.sat': 'Even satur.', 'color.skin.uniformity.lum': 'Even light' })(strip);

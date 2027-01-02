@@ -112,14 +112,14 @@ function draw(o) {
   list().forEach((s, i) => {
     const c = o.at(s.x, s.y), e = o.at(s.x + s.r, s.y), q = o.at(s.sx, s.sy), r = Math.max(4, Math.hypot(e[0] - c[0], e[1] - c[1])), on = i === chosen();
     const d = Math.hypot(q[0] - c[0], q[1] - c[1]);
-    if (s.path && s.path.length >= 4) for (const [dx, dy, cls] of /** @type {[number, number, string][]} */ ([[0, 0, 'spot'], [s.sx - s.x, s.sy - s.y, 'source']])) {
+    if (s.path && s.path.length >= 4) for (const [dx, dy, cls] of /** @type {[number, number, string][]} */ ([[0, 0, 'spot'], ...(on ? [[s.sx - s.x, s.sy - s.y, 'source']] : [])])) {
       const pts = []; for (let k = 0; k < s.path.length; k += 2) pts.push(o.at(s.path[k] + dx, s.path[k + 1] + dy).map((/** @type {number} */ v) => v.toFixed(1)).join(','));
       o.add('polyline', { points: pts.join(' '), class: `ly-stroke ${cls}${on ? ' on' : ''}`, 'stroke-width': 2 * r });
     }
-    if (d > 2 * r && !(/** @type {any} */ (s).patch)) { const k = r / d; line(o, [c[0] + (q[0] - c[0]) * k, c[1] + (q[1] - c[1]) * k], [q[0] - (q[0] - c[0]) * k, q[1] - (q[1] - c[1]) * k], `join${on ? ' on' : ''}`); }
+    if (on && d > 2 * r && !(/** @type {any} */ (s).patch)) { const k = r / d; line(o, [c[0] + (q[0] - c[0]) * k, c[1] + (q[1] - c[1]) * k], [q[0] - (q[0] - c[0]) * k, q[1] - (q[1] - c[1]) * k], `join${on ? ' on' : ''}`); }
     const fill = /** @type {any} */ (s).patch;   // Remove's fill: no source; a lasso drawn as its outline
     if (fill?.lasso) { const pts = []; for (let k = 0; k < fill.lasso.length; k += 2) pts.push(o.at(fill.lasso[k], fill.lasso[k + 1]).map((/** @type {number} */ v) => v.toFixed(1)).join(',')); o.add('polygon', { points: pts.join(' '), class: `ly-lasso${on ? ' on' : ''}` }); }
-    for (const [p, cls, kind] of /** @type {[number[], string, string][]} */ (fill ? [[c, 'spot', `t${i}`]] : [[c, 'spot', `t${i}`], [q, 'source', `s${i}`]])) {
+    for (const [p, cls, kind] of /** @type {[number[], string, string][]} */ (fill || !on ? [[c, 'spot', `t${i}`]] : [[c, 'spot', `t${i}`], [q, 'source', `s${i}`]])) {
       o.add('circle', { cx: p[0], cy: p[1], r, class: `ly-spot-under ${cls}` });
       o.add('circle', { cx: p[0], cy: p[1], r, class: `ly-spot ${cls}${on ? ' on' : ''}` });
       const hnd = handle(o, p[0], p[1], kind, 'spot-hit'); hnd.setAttribute('data-r', String(r));
@@ -169,6 +169,7 @@ function up(e) {
     if (was.path.length >= 4) add(was.p.u, was.p.v, view.retouch.size, was.path);
     return;
   }
+  if (was?.began && e.type === 'pointercancel') { const d = deps.doc(); if (d?.open.drop) d.open.drop(was.key); return; }   // (a second finger came down: it was the start of a zoom)
   if (!was || e.type !== 'pointerup' || was.began || deps.engine.pinching()) return;
   if (was.on) { choose(was.on[0]); return; }
   add(was.p.u, was.p.v, view.retouch.size);

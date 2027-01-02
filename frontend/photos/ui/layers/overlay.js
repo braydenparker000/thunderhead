@@ -8,6 +8,7 @@
 import * as deps from './deps.js';
 import { h, s } from './dom.js';
 import { clientToShown, shownToClient } from './coords.js';
+import { view } from './view.js';
 
 /** An overlay over the photo. `draw()` is called whenever the photo moves under it or the tab asks.
  * @param {string} name @param {{ draw: (o: Overlay) => void, down?: (e: PointerEvent, o: Overlay) => void, move?: (e: PointerEvent, o: Overlay) => void, up?: (e: PointerEvent, o: Overlay) => void, hover?: (e: PointerEvent, o: Overlay) => void, label?: string }} fns */
@@ -29,7 +30,7 @@ export function overlay(name, fns) {
     where: (e) => { const [u, v] = clientToShown(o.rect(), e.clientX, e.clientY), q = deps.engine.toMask(u, v); return { u, v, q }; },
     /** Clears the SVG. */ clear: () => svg.replaceChildren(),
     /** Adds an SVG element. @param {string} tag @param {Record<string, any>} a */ add: (tag, a) => { const e = s(tag, a); svg.append(e); return e; },
-    redraw: () => fns.draw(o),
+    redraw: () => { fns.draw(o); sized(o); },
     remove: () => { stop(); remove(); },
   };
   let id = -1;
@@ -38,11 +39,18 @@ export function overlay(name, fns) {
   const end = (/** @type {PointerEvent} */ e) => { if (e.pointerId !== id) return; id = -1; fns.up?.(e, o); };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   el.addEventListener('pointerleave', (e) => { if (id < 0) fns.hover?.(/** @type {any} */ ({ clientX: NaN, clientY: NaN, pointerType: e.pointerType }), o); });
-  const stop = deps.viewer.on(() => fns.draw(o));
-  requestAnimationFrame(() => fns.draw(o));
+  const stop = deps.viewer.on(() => o.redraw());
+  requestAnimationFrame(() => o.redraw());
   return o;
 }
 
+/** The brush being sized, in the middle of what is seen of the photo. @param {any} o */
+function sized(o) {
+  const z = view.sizing; if (!z) return;
+  const r = o.el.getBoundingClientRect(), p = o.rect(), x = (Math.max(r.left, p.left) + Math.min(r.right, p.left + p.width)) / 2 - r.left, y = (Math.max(r.top, p.top) + Math.min(r.bottom, p.top + p.height)) / 2 - r.top;
+  o.add('circle', { cx: x, cy: y, r: z.px / 2, class: 'ly-brush' });
+  if (z.hard > 0.02 && z.hard < 0.98) o.add('circle', { cx: x, cy: y, r: (z.px / 2) * z.hard, class: 'ly-brush inner' });
+}
 /** A draggable handle: a ring with a dark edge, big enough for a finger (its hit circle is 22 px). @param {any} o @param {number} x @param {number} y @param {string} kind @param {string} [cls] */
 export function handle(o, x, y, kind, cls = '') {
   const g = o.add('g', { class: `ly-handle ${cls}`, 'data-handle': kind, transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})` });

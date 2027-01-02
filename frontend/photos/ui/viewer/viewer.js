@@ -81,7 +81,7 @@ export function reclaim() { if (!slot) { released = false; return; } slot.datase
 /** The window lets the photo go to a tab's own slot (session.js puts it in the first [data-keep="photo"] it finds). */
 export function release() { released = true; pauseDrawer?.(true); if (slot) slot.dataset.keep = 'photo-away'; }
 /** A CSS filter on the photo (Retouch's dust view): zoom.js lays its window's filter on the photo. @param {string} css */
-export function filter(css) { if (slot) slot.style.filter = css; }
+export function filter(css) { if (slot) slot.style.filter = css; const g = /** @type {HTMLElement | null | undefined} */ (root?.querySelector('.vw-graph-wrap')); if (g) g.style.filter = css; }   // (the graph draws on canvases of its own)
 
 // ---- zoom ------------------------------------------------------------------------------------------------------------
 /** Zooms to a stop ('fit', 'fill', '50', '100', '200', '400') or a scale, about the window's middle or a page point.

@@ -145,7 +145,7 @@ export function createSheet(host, o) {
     for (const el of p.el.children) el.classList.toggle('alone', el === sec);
     body.hidden = false;   // (before it is drawn: a histogram asks whether it is in sight)
     if (sec) { sec.classList.add('open'); p.open.get(id)?.(); }
-    titleK.textContent = s?.title || `All ${TAB_INFO[tab].title.toLowerCase()} controls`;
+    titleK.textContent = s?.title || (tab === 'looks' ? 'All looks' : `All ${TAB_INFO[tab].title.toLowerCase()} controls`);
     titleK.setAttribute('aria-label', s ? `${s.title}: hold to see the photo without it` : titleK.textContent);
     lay();
     body.scrollTop = 0;

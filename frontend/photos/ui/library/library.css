@@ -2,7 +2,6 @@
    Its look is the editor's (EDITOR.md, §4.13): black under the photos, flat dark keys, sheets over the grid, and Fuji red
    for the one primary key and for what is chosen in the grid. What is on in a row of keys is light with dark words.
    Nothing to read is under 12 px. Tokens from ui/tokens.css. Every touch target is 44 px or more. Paths relative to this file. */
-.lib-host{position:fixed;inset:0;z-index:50}
 .lib{color-scheme:dark;--lib-ink-off:var(--ed-ink-3);--lib-red-text:var(--ed-red-ink);--lib-line:rgba(255,255,255,0.09);--lib-gutter:16px;position:absolute;inset:0;display:flex;flex-direction:column;background:var(--ed-bg);color:var(--ed-ink);font-family:var(--ed-font);font-size:var(--ed-fs-small);overflow:hidden;padding-top:env(safe-area-inset-top);-webkit-user-select:none;user-select:none}
 :where(.lib) button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 .lib button:focus-visible,.lib input:focus-visible,.lib select:focus-visible,.lib textarea:focus-visible,.lib .lib-tile:focus-visible{outline:var(--ed-focus);outline-offset:2px}

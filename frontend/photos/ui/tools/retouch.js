@@ -6,10 +6,11 @@
 import * as deps from '../layers/deps.js';
 import * as store from '../layers/store.js';
 import * as spots from '../layers/spots.js';
-import { setView, view } from '../layers/view.js';
+import { setView, sizing, view } from '../layers/view.js';
 import { h, toast } from '../layers/dom.js';
 import { icon } from '../layers/icons.js';
-import { boardFor, own } from './board.js';
+import { env } from '../controls/h.js';
+import { boardFor, lines, own } from './board.js';
 
 const TOOLS = /** @type {const} */ ([['Heal', 'bandaids'], ['Clone', 'stamp'], ['Remove', 'vanish']]);
 /** The chosen spot's size on screen, in px across. */
@@ -24,6 +25,7 @@ const setting = (k, label, o) => own(`retouch.${k}`, label, { ...o,
   get: () => { const i = spots.chosen(), s = spots.list()[i]; return !s ? view.retouch[k] : k === 'size' ? sizeOf(i) : Math.round(s[k] * 100); },
   put: (/** @type {number} */ x, /** @type {string} */ g) => {
     const v = Math.round(x), j = spots.chosen();
+    if (j < 0 && k !== 'opacity') { const R = { ...view.retouch, [k]: v }; sizing(R.size, 1 - R.feather / 100); }   // (the next spot's width, on the photo; the chosen one shows its own)
     setView({ retouch: { ...view.retouch, [k]: v } });
     if (j < 0) return;
     if (k === 'size') { const s = spots.list()[j], t = deps.viewer.transform(), [u, w] = deps.engine.toShown(s.x, s.y), e = deps.engine.toMask(u + v / 2 / t.width, w); spots.patch(j, { r: +Math.hypot(e[0] - s.x, e[1] - s.y).toFixed(5) }, 'Spot size', `spot:${g}`); }
@@ -33,26 +35,37 @@ const set = (/** @type {Partial<typeof view.retouch>} */ p) => setView({ retouch
 const SET = { size: setting('size', 'Size', { min: 8, max: 300, def: 40, unit: ' px' }), feather: setting('feather', 'Feather', { def: 50, unit: '%' }), opacity: setting('opacity', 'Opacity', { def: 100, unit: '%' }),
   level: own('retouch.level', 'Threshold', { def: 30, sign: 'over', get: () => view.retouch.level ?? 30, put: (v) => set({ level: Math.round(v) }) }) };
 /** @typedef {import('./board.js').Key} Key */
-const KIND = /** @type {Key[]} */ (TOOLS.map(([t, ic]) => ({ id: t, title: t, icon: ic, tool: true, on: () => view.retouch.tool === t,
-  run: () => { set({ tool: t }); const j = spots.chosen(); if (j >= 0 && spots.list()[j].tool !== t) spots.patch(j, { tool: t }, `Spot · ${t}`); } })));
-const SHOW = /** @type {Key[]} */ ([
+const pick = (/** @type {typeof TOOLS[number][0]} */ t) => { set({ tool: t }); const j = spots.chosen(); if (j >= 0 && spots.list()[j].tool !== t && t !== 'Remove') spots.patch(j, { tool: t }, `Spot · ${t}`); };
+/** The ways of healing, and the dust finder, as one box of keys. @param {HTMLElement} el */
+function ways(el) {
+  const keys = [...TOOLS.map(([t, ic]) => ({ id: t, title: t, ic, on: () => view.retouch.tool === t, run: () => pick(t) })), { id: 'dust', title: 'Find dust', ic: 'search', on: () => !!view.retouch.dust, run: () => set({ dust: !view.retouch.dust }) }];
+  const bs = keys.map((k) => h('button', { type: 'button', class: 't2-act', dataset: { id: k.id }, onclick: () => { env.tick('detent'); k.run(); } }, icon(k.ic, 24), h('span', {}, k.title)));
+  const draw = () => bs.forEach((b, i) => b.setAttribute('aria-pressed', String(keys[i].on())));
+  draw(); el.append(h('div', { class: 't2-acts boxed', role: 'group', 'aria-label': 'Heal with' }, ...bs));
+  return draw;
+}
+const KEYS = /** @type {Key[]} */ ([
   // (Remove's region: brushed, a stroke the size wide, or lassoed, drawn round, any shape)
   { id: 'lasso', title: 'Lasso', icon: 'select', on: () => !!view.retouch.lasso, run: () => set({ lasso: !view.retouch.lasso }), hidden: () => view.retouch.tool !== 'Remove' },
-  { id: 'rings', title: 'Rings', icon: 'eye', on: () => !!view.retouch.rings, run: () => set({ rings: !view.retouch.rings }) },
-  { id: 'dust', title: 'Find dust', icon: 'search', on: () => !!view.retouch.dust, run: () => set({ dust: !view.retouch.dust }) },
+  { id: 'rings', title: 'Rings', icon: 'eye', on: () => !!view.retouch.rings, run: () => set({ rings: !view.retouch.rings }), hidden: () => !spots.list().length },
+  { id: 'all', title: 'Spots', icon: 'stack', open: 'spots', hidden: () => spots.list().length < 2 },
+  { id: 'gone', title: 'Delete', icon: 'trash', run: () => { const i = spots.chosen(); if (i >= 0) { spots.remove(i); env.tick('done'); } }, hidden: () => spots.chosen() < 0 },
 ]);
-/** The whole tool in two rows: which one is in hand, then its size, feather and strength, and what shows on the photo. */
-const strip = boardFor('retouch', () => [[...KIND, ...SHOW.slice(0, 1)], [SET.size, SET.feather, SET.opacity, ...(view.retouch.dust ? [SET.level] : []), ...SHOW.slice(1)]], {}, store.listen);
+const sizes = () => [SET.size, ...(view.retouch.dust ? [SET.level] : [SET.feather, SET.opacity])];
+/** The tool under the photo: what heals, then the next spot's size, feather and strength (the chosen one takes them too). @param {HTMLElement} el */
+function peek(el) {
+  const top = h('div', {}), under = h('div', {}), draw = ways(top);
+  el.append(top, under);
+  const end = boardFor('retouch', () => [[...sizes(), ...KEYS]], {}, store.listen)(under), off = store.listen(draw);
+  return () => { off(); end(); top.remove(); under.remove(); };
+}
 /** @type {import('../layers/deps.js').Section} */
 const tool = {
   id: 'spot', title: 'Spot', bare: true,
   render(el) {
-    const box = h('div', {}), hint = h('p', { class: 'ly-hint' });
-    el.replaceChildren(box, hint);
-    strip(box);
-    const say = () => { hint.textContent = view.retouch.tool === 'Remove' ? (view.retouch.lasso ? 'Draw round what to remove' : 'Paint over what to remove') : 'Tap a spot, or drag along a scratch'; };
-    say();
-    const off = store.listen(() => { if (el.isConnected) say(); else off(); });
+    const draw = ways(el), box = h('div', {});
+    el.append(box); lines(sizes, store.listen)(box);
+    const off = store.listen(() => { if (el.isConnected) draw(); else off(); });
   },
   edited: () => 0,
   reset: () => set({ size: 40, feather: 50, opacity: 100 }),
@@ -62,28 +75,21 @@ const tool = {
 const list = {
   id: 'spots', title: 'Spots', hidden: () => !spots.list().length,
   render(el) {
-    let lastKey = '';
+    let was = '';
     const draw = () => {
-      const s = spots.list(), i = spots.chosen();
-      const pl = s.some((x) => x.path) ? spots.places() : 0;
-      const key = `${s.length}|${i}|${pl}|${s.map((x) => `${x.tool}:${Math.round(x.feather * 100)}:${Math.round(x.opacity * 100)}:${!!x.path}`).join(',')}`;
-      if (key === lastKey) return;
-      lastKey = key;
-      el.replaceChildren(
-        h('div', { class: 'ly-list-head' }, h('span', { class: 'ly-count' }, `${s.length} of ${spots.MOST}`, s.some((x) => x.path) ? ` · ${pl} of ${spots.MOST} places` : ''),
-          h('button', { type: 'button', class: 'ly-text-key', disabled: !s.length, onclick: () => { spots.remove(s.length - 1); } }, icon('arrow-counter-clockwise', 16), 'Undo spot'),
-          h('button', { type: 'button', class: 'ly-text-key danger', disabled: !s.length, onclick: () => { const n = s.length; spots.clear(); toast(`${n} spots cleared`, { label: 'Undo', run: () => store.undo() }); } }, icon('trash', 16), 'Clear all')),
-        s.length ? h('div', { class: 'ly-list', role: 'listbox', 'aria-label': 'Spots' }, ...s.map((x, k) => h('div', { class: `ly-row spot${k === i ? ' chosen' : ''}`, role: 'option', 'aria-selected': String(k === i), tabindex: '0', onclick: () => spots.choose(k) },
-          h('span', { class: `ly-kind k-${x.tool.toLowerCase()}`, 'aria-hidden': 'true' }, icon(TOOLS.find((t) => t[0] === x.tool)?.[1] || 'bandaids', 18)),
-          h('span', { class: 'ly-row-text' }, h('span', { class: 'ly-row-name' }, `${x.tool} ${x.path ? 'stroke ' : ''}${k + 1}`), h('span', { class: 'ly-row-sub' }, `${Math.round(x.feather * 100)}% feather · ${Math.round(x.opacity * 100)}% opacity`)),
-          h('button', { type: 'button', class: 'ly-more', 'aria-label': `Delete ${x.tool} ${k + 1}`, onclick: (/** @type {Event} */ e) => { e.stopPropagation(); spots.remove(k); } }, icon('x', 18)))))
-          : h('p', { class: 'ly-empty' }, 'No spots yet. Tap the photo where a speck is.'));
+      const s = spots.list(), i = spots.chosen(), key = `${s.length}|${i}|${s.map((x) => `${x.tool}:${Math.round(x.feather * 100)}:${Math.round(x.opacity * 100)}:${!!x.path}`).join(',')}`;
+      if (key === was) return;
+      was = key;
+      el.replaceChildren(h('div', { class: 'ly-parts-l', role: 'listbox', 'aria-label': 'Spots' }, ...s.map((x, k) => h('div', { class: `ly-part${k === i ? ' chosen' : ''}` },
+        h('button', { type: 'button', class: 'ly-part-n', role: 'option', 'aria-selected': String(k === i), onclick: () => spots.choose(k) }, icon(TOOLS.find((t) => t[0] === x.tool)?.[1] || 'bandaids', 20), h('span', {}, `${x.tool}${x.path ? ' stroke' : ''} ${k + 1}`)),
+        h('span', { class: 'ly-part-s' }, x.opacity < 1 ? `${Math.round(x.opacity * 100)}%` : ''),
+        h('button', { type: 'button', class: 'ly-iconkey', 'aria-label': `Delete ${x.tool} ${k + 1}`, onclick: () => spots.remove(k) }, icon('x', 18))))));
     };
     draw();
     const off = store.listen(() => { if (el.isConnected) draw(); else off(); });
   },
   edited: () => spots.list().length,
-  reset: () => spots.clear(),
+  reset: () => { const n = spots.list().length; spots.clear(); toast(`${n} spot${n > 1 ? 's' : ''} deleted`, { label: 'Undo', run: () => store.undo() }); },
   /** The photo without its spots while held. */
   beforeAfter: (on) => deps.engine.previewSpots(on ? [] : null),
 };
@@ -91,8 +97,8 @@ const list = {
 /** For Find a tool: each way of healing, and the dust finder. */
 const finds = () => {
   const go = (/** @type {() => void} */ run) => () => { document.dispatchEvent(new CustomEvent('tools:tab', { detail: 'retouch' })); run(); };
-  return [{ id: 'heal/heal', name: 'Heal', icon: 'bandaids', words: 'spot blemish fix skin repair', run: go(() => set({ tool: 'Heal' })) }, { id: 'heal/clone', name: 'Clone', icon: 'stamp', words: 'stamp copy paint', run: go(() => set({ tool: 'Clone' })) },
+  return [{ id: 'heal/heal', name: 'Heal', icon: 'bandaids', words: 'spot blemish fix skin repair', run: go(() => pick('Heal')) }, { id: 'heal/clone', name: 'Clone', icon: 'stamp', words: 'stamp copy paint', run: go(() => set({ tool: 'Clone' })) },
     { id: 'heal/remove', name: 'Remove', icon: 'vanish', words: 'erase delete object person wire', run: go(() => set({ tool: 'Remove' })) }, { id: 'heal/dust', name: 'Find dust', icon: 'search', words: 'sensor spots clean visualize', run: go(() => set({ dust: true })) }];
 };
-export const TOOL = { title: 'Heal', icon: 'bandaids', finds, peek: strip, sections: [tool, list], mount() { void deps.docReady(); spots.mount(); }, unmount() { spots.unmount(); } };
+export const TOOL = { title: 'Heal', icon: 'bandaids', finds, peek, sections: [tool, list], mount() { void deps.docReady(); spots.mount(); }, unmount() { spots.unmount(); } };
 void deps.registerTool('retouch', TOOL);

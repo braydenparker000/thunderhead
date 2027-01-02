@@ -11,7 +11,7 @@ import { h, toast } from './dom.js';
 import { icon } from './icons.js';
 import { signOfKind, starts } from './add.js';
 import { tiles as adjusts } from './adjust.js';
-import { maskShown, setView, view } from './view.js';
+import { maskShown, setView, sizing, view } from './view.js';
 import { env } from '../controls/h.js';
 import { openMore } from '../editor/more.js';
 import { pop } from '../editor/pop.js';
@@ -141,7 +141,7 @@ export function peekMasks(el) {
   };
   const turnTo = (/** @type {boolean} */ on) => () => { const l = store.chosen(); if (!l) return; hand.set(l.id, on); if (on) show(true); else store.tell(); };
   const set = (/** @type {any} */ p) => setView({ brush: { ...view.brush, ...p } });
-  const num = (/** @type {'size' | 'hardness' | 'flow'} */ k, /** @type {string} */ label, /** @type {any} */ o) => own(`brush.${k}`, label, { ...o, get: () => view.brush[k], put: (v) => set({ [k]: Math.round(v) }) });
+  const num = (/** @type {'size' | 'hardness' | 'flow'} */ k, /** @type {string} */ label, /** @type {any} */ o) => own(`brush.${k}`, label, { ...o, get: () => view.brush[k], put: (v) => { const b = { ...view.brush, [k]: Math.round(v) }; if (k !== 'flow') sizing(b.size, b.hardness / 100); set(b); } });
   const item = (/** @type {'feather' | 'range'} */ k, /** @type {string} */ label, /** @type {number} */ def) => own(`item.${k}`, label, { def, sign: k === 'range' ? 'over' : 'feather', get: () => store.chosenItem()?.[k] ?? def, put: (v, g) => { const l = store.chosen(), m = store.chosenItem(); if (l && m) store.setItem(l.id, m.id, { [k]: Math.round(v) }, `· ${label}`, `item:${k}:${g}`, `${Math.round(v)}`); } });
   const size = num('size', 'Size', { min: 4, max: 300, def: 60, unit: ' px', sign: 'size' }), hard = num('hardness', 'Hardness', { def: 50, sign: 'feather' }), flow = num('flow', 'Flow', { min: 1, def: 60, sign: 'opacity' });
   const K = { erase: { id: 'erase', title: 'Erase', icon: 'eraser', on: () => !!view.brush.erase, run: () => set({ erase: !view.brush.erase }) },

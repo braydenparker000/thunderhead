@@ -6,29 +6,7 @@
 .ly-iconkey{width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:var(--ed-r-full);color:var(--ed-ink);flex:none}
 .ly-iconkey:disabled{color:var(--ed-ink-off);opacity:.5}
 .ly-iconkey.on{color:var(--ed-red-ink)}
-.ly-iconkey:focus-visible,.ly-chip:focus-visible,.ly-row:focus-visible,.ly-seg-key:focus-visible,.ly-text-key:focus-visible,.ly-tab:focus-visible,.ly-ruler:focus-visible,.ly-slider:focus-visible{outline:var(--ed-focus);outline-offset:-2px}
-.ly-text-key,.ly-chip{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:none;min-width:48px;height:44px;padding:0 14px;border-radius:var(--ed-key-radius);background:var(--ed-tile);color:var(--ed-ink-key);font-size:var(--ed-fs-small);font-weight:500;white-space:nowrap}
-.ly-text-key:active,.ly-chip:active{background:var(--ed-tile-fill)}
-.ly-text-key:disabled{opacity:.4}
-.ly-text-key.danger{color:var(--ed-red-ink)}
-.ly-text-key.primary:not(:disabled){background:var(--ed-primary);color:var(--ed-on-red)}
-.ly-chip.on{background:var(--ed-paper);color:var(--ed-paper-ink)}
-.ly-chips{display:flex;flex-wrap:wrap;gap:3px;padding:3px 8px;align-items:center}
-.ly-chips.line{flex-wrap:nowrap;gap:0;border-radius:var(--ed-r-l);overflow-x:auto;scrollbar-width:none}
-.ly-chips.line .ly-chip{flex:1 0 auto;padding:0 10px;border-radius:0;box-shadow:3px 0 0 var(--ed-plate)}
-.ly-chips.line .ly-chip:first-child{border-radius:var(--ed-r-m) 0 0 var(--ed-r-m)}.ly-chips.line .ly-chip:last-child{border-radius:0 var(--ed-r-m) var(--ed-r-m) 0;box-shadow:none}
-.ly-chips.line::-webkit-scrollbar{display:none}
-.ly-chips-label{margin:12px 16px 4px;font-size:var(--ed-fs-label);font-weight:500;color:var(--ed-ink-3)}
-.ly-seg{display:flex;gap:3px;margin:3px 8px;border-radius:var(--ed-r-m);overflow:hidden}
-.ly-seg-key{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;height:44px;padding:0 4px;background:var(--ed-tile);font-size:var(--ed-fs-small);font-weight:500;color:var(--ed-ink-off);white-space:nowrap}
-.ly-seg-key.on{background:var(--ed-paper);color:var(--ed-paper-ink)}
-.ly-check{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 16px;font-size:var(--ed-fs-small);color:var(--ed-ink)}
-.ly-check.small{font-size:var(--ed-fs-label);color:var(--ed-ink-3)}
-.ly-check.ly-auto{display:flex}.ly-check.ly-auto small{color:var(--ed-ink-3);font-size:var(--ed-fs-label)}
-.ly-checks{display:flex;flex-wrap:wrap}
-.ly-hint{display:flex;align-items:center;gap:8px;margin:4px 16px 6px;font-size:var(--ed-fs-label);line-height:var(--ed-lh-body);color:var(--ed-ink-3)}
-.ly-note{font-size:var(--ed-fs-label);color:var(--ed-ink-3)}
-.ly-empty{margin:8px 16px;font-size:var(--ed-fs-small);color:var(--ed-ink-3)}
+.ly-iconkey:focus-visible,.ly-row:focus-visible,.ly-quiet:focus-visible{outline:var(--ed-focus);outline-offset:-2px}
 .ly-i{flex:none}
 
 /* ---- the tiles that start a mask: a picture of what each one takes, its name on a tag over it ---- */
@@ -113,7 +91,6 @@
 .ly-part.chosen .ly-part-n,.ly-part-n:only-child{color:var(--ed-ink)}
 .ly-part-m{min-width:72px;height:44px;padding:0 10px;text-align:right;font-size:var(--ed-fs-small);color:var(--ed-ink-2)}
 .ly-part .ly-iconkey{margin-right:-13px;color:var(--ed-ink-3)}
-.ly-rows{display:flex;flex-direction:column}
 
 /* ---- over the photo ---- */
 .ly-overlay{position:absolute;inset:0;z-index:3}
@@ -134,8 +111,7 @@
 .ly-line.inner{stroke-dasharray:4 4;stroke:rgba(255,255,255,.82)}
 .ly-line.brush-path{stroke-width:1.25}
 .ly-line.brush-path.erase{stroke:var(--ed-red-ink);stroke-dasharray:5 4}
-.ly-line.join{stroke:rgba(255,255,255,.7);stroke-dasharray:2 4}
-.ly-line.join.on{stroke:var(--ed-red-ink)}
+.ly-line.join{stroke-width:1;stroke-dasharray:3 3}
 .ly-hit{fill:transparent}
 .ly-knob{fill:rgba(8,8,9,.66);stroke:#fff;stroke-width:1.25}
 .ly-handle.pin .ly-knob{fill:var(--ed-red);stroke:#fff}
@@ -145,10 +121,10 @@
 .ly-brush.erase{stroke:var(--ed-red-ink);stroke-dasharray:4 3}
 .ly-brush.inner{stroke-width:1;stroke-dasharray:2 3;opacity:.7}
 .ly-spot,.ly-spot-under{fill:none}
-.ly-spot-under{stroke:rgba(0,0,0,.5);stroke-width:3.5}
-.ly-spot{stroke:#fff;stroke-width:1.5}
-.ly-spot.source{stroke-dasharray:5 4}
-.ly-spot.on{stroke:var(--ed-red-ink);stroke-width:2}
+.ly-spot-under{stroke:rgba(0,0,0,.45);stroke-width:2.5}
+.ly-spot{stroke:rgba(255,255,255,.8);stroke-width:1}
+.ly-spot.on{stroke:#fff;stroke-width:1.5}
+.ly-spot.source.on{stroke:var(--ed-red)}
 
 /* ---- the crop ---- */
 .ly-crop{position:absolute;inset:0;overflow:hidden;background:var(--ed-surface-0);touch-action:none}
@@ -202,17 +178,22 @@
 .ly-stroke,.ly-stroke-live{fill:none;stroke-linecap:round;stroke-linejoin:round}
 .ly-stroke.spot{stroke:rgba(255,255,255,.22)}
 .ly-stroke.source{stroke:rgba(255,255,255,.1)}
-.ly-stroke.on{stroke:rgba(255,80,80,.25)}
+.ly-stroke.spot.on{stroke:rgba(255,255,255,.34)}
 .ly-stroke-live{stroke:rgba(255,255,255,.35)}
 .ly-lasso-live{fill:rgba(255,80,80,.15);stroke:#fff;stroke-width:1.5;stroke-dasharray:4 3}
 .ly-lasso{fill:none;stroke:#fff;stroke-width:1.5;stroke-dasharray:4 3}
-.ly-lasso.on{stroke:var(--ed-red-ink)}
+.ly-lasso{stroke-width:1;opacity:.8}.ly-lasso.on{stroke-width:1.5;opacity:1}
+.ly-part-s{font-size:var(--ed-fs-small);color:var(--ed-ink-3)}
 /* Object, tap to select (pick.js): the bar over the photo's foot, the taps (add green, take away red) and the box */
-.ly-pick-bar{position:absolute;left:8px;right:8px;bottom:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px;border-radius:var(--ed-r-m);background:color-mix(in srgb,var(--bg,#111) 86%,transparent);pointer-events:auto;touch-action:manipulation}
-.ly-pick-say{flex:1 1 120px;font-size:var(--ed-fs-label);opacity:.85}
-.ly-pick-tap{stroke:#fff;stroke-width:2}
-.ly-pick-tap.add{fill:#2fbf71}
-.ly-pick-tap.sub{fill:#e5484d}
-.ly-pick-box{fill:none;stroke:#fff;stroke-width:2;stroke-dasharray:6 4}
 .ly-touch[data-tool="pick"]{cursor:crosshair}
 .t2-peek:has(>div>.ly-shapes){padding:8px 0 4px}
+/* an object picked by tapping it: what a tap does, on glass over the photo */
+.ly-pick-bar{position:absolute;left:10px;right:10px;bottom:10px;padding:2px 8px 6px;border-radius:var(--ed-r-s);background:rgba(8,8,9,.66);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);pointer-events:auto;touch-action:manipulation}
+.ly-pick-row{display:flex;align-items:center;min-height:44px}
+.ly-pick-row .t2-seg{flex:1;margin:0;justify-content:flex-start}
+.ly-pick-row .t2-seg-b{display:flex;align-items:center;gap:5px;padding:0 9px 0 6px}.ly-pick-row .t2-seg-b::after{left:6px;right:9px}
+.ly-pick-say{flex:1;padding-left:6px;font-size:var(--ed-fs-small);color:var(--ed-ink)}
+.ly-quiet{flex:none;min-width:44px;height:44px;padding:0 10px;font-size:var(--ed-fs-small);color:var(--ed-ink-2)}.ly-quiet:disabled{opacity:.35}
+.ly-pick-tap{fill:rgba(8,8,9,.5);stroke:#fff;stroke-width:1.25}
+.ly-pick-sign{fill:none;stroke:#fff;stroke-width:1.25;stroke-linecap:round}
+.ly-pick-box{fill:none;stroke:#fff;stroke-width:1;stroke-dasharray:4 3}

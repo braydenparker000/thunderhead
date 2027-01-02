@@ -30,6 +30,12 @@ const FILMS = /** @type {[RegExp, Label][]} */ ([
   [/monochrome|b\s*&\s*w|black/i, { ground: '#e6e6e3', band: '#1a1a1a', ink: '#1a1a1a', mark: '#7c7c7c', name: 'MONO', kind: 'CHROME', art: 'split' }],
   [/sepia/i, { ground: '#8a5a33', band: '#e9d3ac', ink: '#f5e6c8', mark: '#4a2c14', name: 'SEPIA', art: 'bands' }],
 ]);
+/** What each film does to a photo, in a few words (the shelf says it under the name). */
+const WORDS = /** @type {[RegExp, string][]} */ ([[/provia/i, 'True and bright'], [/velvia/i, 'Deep, rich color'], [/astia/i, 'Soft skin, blue skies'], [/classic\s*chrome/i, 'Muted, like a magazine'], [/reala/i, 'Faithful, a little crisp'], [/neg.*hi/i, 'Portraits with snap'],
+  [/pro\s*neg/i, 'Portraits, soft light'], [/classic\s*neg/i, 'Snapshot from a drawer'], [/nostalgic/i, 'Amber light'], [/bleach/i, 'Silver and hard'], [/eterna/i, 'Quiet, like cinema'], [/acros/i, 'Fine black and white'], [/monochrome/i, 'Plain black and white'], [/sepia/i, 'Old paper'],
+  [/adobe\s*color/i, 'Neutral, a little lively'], [/adobe\s*standard/i, 'As it was shot'], [/vivid/i, 'Bright and lively'], [/portrait/i, 'Soft skin'], [/landscape/i, 'Skies and greens'], [/neutral/i, 'Flat, room to work']]);
+/** @param {string} name the profile's, as it is listed @returns {string} '' for one that says nothing of itself */
+export const wordsOf = (name) => { const f = /acros|monochrome/i.test(name) ? FILTER.find(([re]) => re.test(name)) : null, w = WORDS.find(([re]) => re.test(name))?.[1] || ''; return f ? `Black and white, ${{ Y: 'yellow', R: 'red', G: 'green' }[f[2]]} filter` : w; };
 /** The filter a black and white film was set with: its name's + part, as the stripe's colour. */
 const FILTER = /** @type {[RegExp, string, string][]} */ ([[/\+\s*ye?/i, '#f5c400', 'Y'], [/\+\s*r/i, '#e4321b', 'R'], [/\+\s*g/i, '#1f9a51', 'G']]);
 /** The label a profile gets: its film's, or, for one this has no film for, a plain one of its own, in a colour its name gives it.

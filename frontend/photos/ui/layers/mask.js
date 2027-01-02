@@ -8,7 +8,7 @@
 import * as deps from './deps.js';
 import * as store from './store.js';
 import * as M from './model.js';
-import { DISPLAYS, setView, view } from './view.js';
+import { DISPLAYS, setView, sizing, view } from './view.js';
 import { segmented, toggle } from '../controls/basic.js';
 import { env } from '../controls/h.js';
 import { h, toast } from './dom.js';
@@ -43,7 +43,7 @@ export function maskSection(part) {
       const it = (/** @type {Partial<M.MaskItem>} */ p, /** @type {string} */ what, /** @type {string} */ g = '', text = '') => { const l = store.chosen(), m = store.chosenItem(); if (l && m) store.setItem(l.id, m.id, p, what, g, text); };
       /** An item's own number. @param {'feather' | 'range' | 'amount'} k @param {string} label @param {number} def @param {string} [unit] */
       const item = (k, label, def, unit = '') => own(`item.${k}`, label, { def, unit, get: () => store.chosenItem()?.[k] ?? def, put: (v, g) => it({ [k]: Math.round(v) }, `· ${label}`, `item:${k}:${g}`, `${Math.round(v)}${unit}`) });
-      const brushN = (/** @type {'size' | 'hardness' | 'flow'} */ k, /** @type {string} */ label, /** @type {any} */ o) => own(`brush.${k}`, label, { ...o, get: () => view.brush[k], put: (v) => setView({ brush: { ...view.brush, [k]: Math.round(v) } }) });
+      const brushN = (/** @type {'size' | 'hardness' | 'flow'} */ k, /** @type {string} */ label, /** @type {any} */ o) => own(`brush.${k}`, label, { ...o, get: () => view.brush[k], put: (v) => { const b = { ...view.brush, [k]: Math.round(v) }; if (k !== 'flow') sizing(b.size, b.hardness / 100); setView({ brush: b }); } });
       const T = {
         size: brushN('size', 'Size', { min: 4, max: 300, def: 60, unit: ' px' }), hardness: brushN('hardness', 'Hardness', { def: 50, sign: 'feather' }), flow: brushN('flow', 'Flow', { min: 1, def: 60 }),
         opacity: own('layer.opacity', 'Opacity', { def: 100, unit: '%', get: () => store.chosen()?.opacity ?? 100, put: (v, g) => { const l = store.chosen(); if (l) store.opacity(l.id, v, `op:${g}`); } }),

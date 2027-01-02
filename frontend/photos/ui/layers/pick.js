@@ -17,7 +17,7 @@ let live = /** @type {null | { stop: () => void }} */ (null);
 export async function start() {
   live?.stop();
   const ob = await deps.objectStart();
-  if (!ob) { toast('Object needs SAM 2.1 and an open photo'); return; }
+  if (!ob) { toast('The object finder is not on this phone yet'); return; }
   const O = ob, { pic } = ob, aspect = pic.width / pic.height;
   let mode = /** @type {'add' | 'sub' | 'box'} */ ('add'), taps = /** @type {Tap[]} */ ([]), box = /** @type {number[] | null} */ (null);
   let mask = /** @type {{ width: number, height: number, data: Uint8Array } | null} */ (null), ctl = /** @type {AbortController | null} */ (null), drag = /** @type {number[] | null} */ (null), busy = false;
@@ -26,16 +26,15 @@ export async function start() {
   o.el.dataset.tool = 'pick'; o.el.append(bar);
   for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) bar.addEventListener(t, (e) => e.stopPropagation());   // the bar's own, not a tap
   const say = h('span', { class: 'ly-pick-say', 'aria-live': 'polite' }, 'Reading the photo…');
-  const key = (/** @type {typeof mode} */ m, /** @type {string} */ ic, /** @type {string} */ label) => h('button', { type: 'button', class: `ly-seg-key${mode === m ? ' on' : ''}`, 'aria-pressed': String(mode === m), 'data-mode': m, onclick: () => { mode = m; bars(); } }, icon(ic, 16), label);
+  const key = (/** @type {typeof mode} */ m, /** @type {string} */ ic, /** @type {string} */ label) => h('button', { type: 'button', class: 't2-seg-b', role: 'radio', 'aria-checked': String(mode === m), 'data-mode': m, onclick: () => { mode = m; bars(); } }, icon(ic, 20), label);
   function bars() {
-    bar.replaceChildren(h('div', { class: 'ly-seg', role: 'group', 'aria-label': 'Tap does' }, key('add', 'plus', 'Add'), key('sub', 'subtract', 'Subtract'), key('box', 'square', 'Box')),
-      say,
-      h('button', { type: 'button', class: 'ly-text-key', disabled: !taps.length && !box, onclick: () => { taps = []; box = null; mask = null; bars(); o.redraw(); } }, icon('arrow-counter-clockwise', 16), 'Clear'),
-      h('button', { type: 'button', class: 'ly-text-key', onclick: () => stop() }, icon('x', 16), 'Cancel'),
-      h('button', { type: 'button', class: 'ly-text-key primary', disabled: !mask || busy, onclick: () => void done() }, icon('check', 16), 'Done'));
+    bar.replaceChildren(h('div', { class: 'ly-pick-row' }, say, h('button', { type: 'button', class: 'ly-quiet', disabled: !taps.length && !box, onclick: () => { taps = []; box = null; mask = null; bars(); o.redraw(); } }, 'Clear')),
+      h('div', { class: 'ly-pick-row' }, h('div', { class: 't2-seg', role: 'radiogroup', 'aria-label': 'A tap' }, key('add', 'plus', 'Add'), key('sub', 'subtract', 'Subtract'), key('box', 'square', 'Box')),
+        h('button', { type: 'button', class: 'ly-quiet', onclick: () => stop() }, 'Cancel'),
+        h('button', { type: 'button', class: 't2-done', disabled: !mask || busy, onclick: () => void done() }, 'Done')));
   }
   bars();
-  void ob.warm().then((/** @type {any} */ e) => { say.textContent = e ? 'Tap the object' : 'SAM 2.1 could not read the photo'; }, () => { say.textContent = 'SAM 2.1 could not read the photo'; });
+  void ob.warm().then((/** @type {any} */ e) => { say.textContent = e ? 'Tap the object' : 'This photo could not be read'; }, () => { say.textContent = 'This photo could not be read'; });
 
   /** Mask units → the picture's (u, v). @param {number[]} q */
   const uv = (q) => [Math.min(1, Math.max(0, q[0])), Math.min(1, Math.max(0, q[1] * aspect))];
@@ -45,7 +44,7 @@ export async function start() {
     try {
       const r = await O.preview(taps, box, c.signal);
       if (c.signal.aborted) return;
-      mask = r ? r.raster : null; say.textContent = r ? `Selected${r.score != null ? ` · ${Math.round(r.score * 100)}% sure` : ''}` : 'SAM 2.1 is not on this phone';
+      mask = r ? r.raster : null; say.textContent = r ? 'Selected' : 'The object finder is not on this phone yet';
     } catch (e) { if (/** @type {any} */ (e)?.name !== 'AbortError') { console.warn('pick', e); say.textContent = 'Could not select that'; } }
     finally { if (ctl === c) { busy = false; bars(); o.redraw(); } }
   }
@@ -61,7 +60,7 @@ export async function start() {
     else { taps = [...taps, { u: p[0], v: p[1], add: mode === 'add' }]; void ask(); }
     drag = null; oo.redraw();
   }
-  /** The mask tinted over the photo, the taps (green add, red take away) and the box. @param {any} oo */
+  /** The mask tinted over the photo, the taps (a plus adds, a minus takes away) and the box. @param {any} oo */
   function draw(oo) {
     const r = oo.rect(), [ox, oy] = oo.origin(), c = /** @type {HTMLCanvasElement} */ (oo.canvas), W = c.clientWidth, H = c.clientHeight;
     if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
@@ -72,14 +71,14 @@ export async function start() {
         const q = deps.engine.toMask((i + 0.5) / n, (j + 0.5) / m), [u, v] = [q[0], q[1] * aspect];
         if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;
         const a = mask.data[Math.floor(v * mask.height) * mask.width + Math.floor(u * mask.width)];
-        if (a > 8) im.data.set([60, 140, 255, Math.round(a * 0.55)], (j * n + i) * 4);
+        if (a > 8) im.data.set([225, 32, 62, Math.round(a * 0.5)], (j * n + i) * 4);
       }
       const t = new OffscreenCanvas(n, m); /** @type {OffscreenCanvasRenderingContext2D} */ (t.getContext('2d')).putImageData(im, 0, 0);
       g.drawImage(t, r.left - ox, r.top - oy, r.width, r.height);
     }
     oo.clear();
     const at = (/** @type {number} */ u, /** @type {number} */ v) => oo.at(u, v / aspect);
-    for (const t of taps) { const [x, y] = at(t.u, t.v); oo.add('circle', { cx: x, cy: y, r: 9, class: `ly-pick-tap ${t.add ? 'add' : 'sub'}` }); }
+    for (const t of taps) { const [x, y] = at(t.u, t.v); oo.add('circle', { cx: x, cy: y, r: 9, class: 'ly-pick-tap' }); oo.add('path', { d: `M${x - 4},${y}h8${t.add ? `M${x},${y - 4}v8` : ''}`, class: 'ly-pick-sign' }); }
     if (box) { const a = at(box[0], box[1]), b = at(box[2], box[3]); oo.add('path', { d: `M${a[0]},${a[1]}L${b[0]},${a[1]}L${b[0]},${b[1]}L${a[0]},${b[1]}Z`, class: 'ly-pick-box' }); }
   }
   async function done() {

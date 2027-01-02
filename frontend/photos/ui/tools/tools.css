@@ -84,11 +84,6 @@
 @keyframes t2-tl-in{from{transform:translateY(40%);opacity:0}}
 @media (prefers-reduced-motion:reduce){.t2-tl.in{animation:none}.t2-tl,.t2-tl-face,.t2-tl .t2-sl{transition:none}}
 /* (the Looks' recipe sets still stand in a row of keys) */
-.t2-chips{display:flex;gap:3px;overflow-x:auto;padding:4px 8px 6px;scrollbar-width:none;flex:none}
-.t2-chips::-webkit-scrollbar{display:none}
-.t2-chip{flex:none;height:44px;padding:0 12px;display:flex;align-items:center;gap:6px;border-radius:var(--ed-r-m);background:var(--ed-tile);color:var(--ed-ink-off);font-size:var(--ed-fs-small);touch-action:pan-x}
-.t2-chip-v{color:var(--ed-ink-3);font-size:var(--ed-fs-label)}
-.t2-chip.on{background:var(--ed-paper);color:var(--ed-paper-ink)}.t2-chip.on .t2-chip-v{color:var(--ed-paper-ink-2)}
 
 /* ---- keys, rows, fields ---- */
 .t2-row{display:flex;align-items:center;gap:8px;padding:4px 12px;flex-wrap:wrap}
@@ -161,6 +156,7 @@
 .t2-act[aria-busy=true] svg{animation:t2-busy 900ms ease-in-out infinite alternate}
 @keyframes t2-busy{to{opacity:.25}}
 .t2-acts.boxed{margin:6px 16px 8px;border:var(--ed-hl) solid var(--ed-line);border-radius:var(--ed-r-s)}
+.t2-peek .t2-acts.boxed{margin:0 0 8px}
 .t2-acts.boxed .t2-act+.t2-act{border-left:var(--ed-hl) solid var(--ed-line)}
 .t2-acts.boxed .t2-act::after{left:22%;right:22%;bottom:-.75px}
 
@@ -278,53 +274,65 @@
 .t2-band-sw{display:block;width:18px;height:18px;border-radius:50%}
 .t2-band::before{content:'';position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px;border-radius:50%;box-shadow:inset 0 0 0 1.25px var(--ed-ink);opacity:0}
 .t2-band.on::before{opacity:1}
-.t2-skin-sw{width:26px;height:26px;box-shadow:0 0 0 1px var(--ed-line-strong)}
+.t2-skin-sw{width:26px;height:26px;margin:0 6px}.t2-band-sw[hidden]{display:none}
+.t2-pick-row{display:flex;align-items:center;height:50px;padding:0 10px}.t2-pick-row .t2-bands{padding:0;min-width:0}.t2-gap{flex:1}
+.t2-key.plain .t2-i{width:22px;height:22px}.t2-key.plain{border:0;padding:0 8px;min-width:44px;color:var(--ed-ink)}.t2-key.plain[aria-pressed]{color:var(--ed-ink-3)}.t2-key.plain[aria-pressed="true"]{background:none;color:var(--ed-ink)}
 
 /* ---- look tiles ---- */
-.t2-strip{display:flex;gap:3px;margin:0 8px;border-radius:var(--ed-r-l);overflow-x:auto;scrollbar-width:none}
+.t2-strip{display:flex;gap:4px;padding:2px 16px 0;overflow-x:auto;scrollbar-width:none;scroll-padding:0 40%}
 .t2-strip::-webkit-scrollbar{display:none}
 .t2-tile-wrap{position:relative;flex:none}
-.t2-tile{position:relative;display:block;width:104px;height:132px;overflow:hidden;background:var(--ed-tile);text-align:left;color:var(--ed-ink-on);font-size:var(--ed-fs-label);line-height:16px}
-.t2-tile-pic{position:absolute;inset:0;display:block}
-.t2-tile-img{width:100%;height:100%;object-fit:cover;display:block}
+.t2-tile{display:block;width:104px;text-align:left;color:var(--ed-ink-3);font-size:var(--ed-fs-small);line-height:16px;transition:color 150ms}
+.t2-tile-pic{position:relative;display:block;height:70px;background:var(--ed-tile);overflow:hidden}
+.t2-tile-img{width:100%;height:100%;object-fit:cover;display:block;transition:transform var(--ed-d-quick) var(--ed-pop)}
 .t2-tile-img:not([src]){visibility:hidden}
 .t2-tile:active .t2-tile-img{transform:scale(1.04)}
-.t2-tile-img{transition:transform var(--ed-d-quick) var(--ed-pop)}
-.t2-tile-name{position:absolute;left:0;bottom:0;max-width:100%;box-sizing:border-box;padding:2px 7px 3px;background:#000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.t2-tile.on .t2-tile-name{background:var(--ed-paper);color:var(--ed-paper-ink)}
-.t2-tile.on::after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 0 2px var(--ed-paper);pointer-events:none}
-.t2-tile-tag{position:absolute;left:0;top:0;padding:1px 6px 2px;background:rgba(0,0,0,0.72);color:var(--ed-ink-2)}
-.t2-tile.key{display:grid;place-items:center;align-content:center;gap:8px;color:var(--ed-ink-key);text-align:center}
-.t2-tile-star{position:absolute;right:0;top:0;width:44px;height:44px;display:grid;place-items:center;color:#fff;opacity:.72;filter:drop-shadow(0 0 2px #000)}
+.t2-tile-name{display:block;padding:7px 8px 6px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2-tile.on{color:var(--ed-ink)}
+.t2-tile.on .t2-tile-pic{overflow:visible;box-shadow:0 0 0 1.25px var(--ed-ink)}
+.t2-tile.on .t2-tile-img{transform:none}
+.t2-tile.key{width:88px;height:70px;display:grid;place-items:center;align-content:center;gap:7px;border:var(--ed-hl) solid var(--ed-line);border-radius:var(--ed-r-s);color:var(--ed-ink-2)}
+.t2-tile.key .t2-i{color:var(--ed-ink)}
+.t2-tile-star{position:absolute;right:0;top:0;width:44px;height:44px;display:grid;place-items:center;color:#fff;opacity:.8;filter:drop-shadow(0 0 2px rgba(0,0,0,.8))}
 .t2-tile-star.on{opacity:1;color:var(--ed-red)}
-.t2-strip-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));overflow:hidden}
-.t2-strip-grid .t2-tile{width:100%;height:112px}
+.t2-strip .t2-tile-star:not(.on){display:none}
+.t2-strip-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 4px;overflow:visible}
+.t2-strip-grid .t2-tile{width:100%}.t2-strip-grid .t2-tile.key{width:100%}
+.t2-strip-grid .t2-tile-pic,.t2-strip-grid .t2-tile.key{height:80px}
+.t2-strip.t2-strip-grid .t2-tile-star{display:grid}
 .t2-strip[hidden]{display:none}
-.t2-looks-head{margin-bottom:3px}
-.t2-peek .t2-looks-head{margin-top:0}
-.t2-looks-peek{height:132px}
-.t2-looks-peek .t2-empty{align-self:center}
-.t2-looks-seg{margin-bottom:3px}.t2-seg.t2-looks-seg{margin-top:3px}
-/* the profiles: rolls of film on a shelf (looks/shelf.js) */
-.t2-shelf{display:flex;height:132px;padding:0 calc(50% - 38px);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;position:relative;-webkit-mask:linear-gradient(90deg,transparent,#000 20px calc(100% - 20px),transparent);mask:linear-gradient(90deg,transparent,#000 20px calc(100% - 20px),transparent)}
-.t2-shelf::-webkit-scrollbar{display:none}
-.t2-roll-b{position:relative;flex:none;width:74px;height:132px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;color:var(--ed-ink-off)}
-.t2-roll{flex:none;margin:0 -8px 1px 4px;transition:transform var(--ed-d-spring) var(--ed-spring)}
-.t2-roll-n{height:22px;max-width:86px;display:flex;align-items:center;justify-content:center;font-size:var(--ed-fs-micro);line-height:14px;white-space:nowrap}
-.t2-roll-n>span{padding:2px 6px 3px;max-width:100%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis}
-.t2-roll-b.on{z-index:1;color:var(--ed-paper-ink)}.t2-roll-b.on .t2-roll{transform:translateY(-3px) scale(1.06)}
-.t2-roll-b.on .t2-roll-n{max-width:none}.t2-roll-b.on .t2-roll-n>span{max-width:none;background:var(--ed-paper);border-radius:3px}
+.t2-peek .t2-looks-head{margin:0;padding:0 0 8px}
+.t2-looks-peek{margin:0 -16px}
+/* (each kind as tall as the others: the names over them stay where the finger left them) */
+.t2-peek:has(>.t2-looks-peek){display:flex;flex-direction:column}
+.t2-looks-peek:not([data-kind="recipes"],[data-kind="profiles"]) .t2-tile{width:152px}.t2-looks-peek:not([data-kind="recipes"],[data-kind="profiles"]) :is(.t2-tile-pic,.t2-tile.key){height:101px}
+.t2-looks-under{min-height:52px}.t2-looks-under .t2-lines{padding-inline:0;margin-inline:0}
+.t2-looks-peek:is([data-kind="styles"],[data-kind="luts"]){min-height:168px;padding-top:6px;box-sizing:border-box}
+.t2-looks-peek[data-kind="recipes"] .t2-tile{width:92px}.t2-looks-peek[data-kind="recipes"] .t2-tile-pic{height:58px}
+.t2-looks-peek .t2-empty{align-self:center;flex:1;min-height:93px;display:grid;place-items:center}
+/* the profiles: rolls of film that turn under the finger (looks/shelf.js) */
+.t2-car{position:relative;height:108px;overflow:hidden;touch-action:pan-y;cursor:grab;outline-offset:-2px}
+.t2-car:active{cursor:grabbing}
+.t2-ci{position:absolute;left:50%;top:0;height:108px;padding-bottom:4px;box-sizing:border-box;display:flex;align-items:flex-end;transform-origin:50% 82%;will-change:transform}
+.t2-cap{height:41px;text-align:center}
+.t2-cap b{display:block;font-weight:300;font-size:19px;line-height:22px;color:var(--ed-ink);white-space:nowrap}
+.t2-cap span{display:block;font-size:13px;line-height:16px;min-height:16px;color:var(--ed-ink-2)}
+.t2-shelf{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 0;padding:10px 8px 4px}
+.t2-roll-b{width:100%;display:flex;flex-direction:column;align-items:center;color:var(--ed-ink-3)}
+.t2-roll-b .t2-roll{transition:transform var(--ed-d-spring) var(--ed-spring);margin-left:10px}
+.t2-roll-n{max-width:88px;padding-top:5px;font-size:12px;line-height:16px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2-roll-b.on{color:var(--ed-ink)}.t2-roll-b.on .t2-roll{transform:translateY(-2px) scale(1.06)}
+.t2-roll-b.on .t2-roll-n{box-shadow:0 1.5px 0 var(--ed-red)}
 .t2-roll-b:active .t2-roll{transform:scale(.97)}
-.t2-shelf.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 0;height:auto;margin-top:8px;padding:0 8px;overflow:visible;-webkit-mask:none;mask:none}
-.t2-shelf.grid .t2-roll-b{width:100%}.t2-roll-w{position:relative}.t2-roll-w .t2-tile-star{top:-8px;right:-2px;color:var(--ed-ink-off)}.t2-roll-w .t2-tile-star.on{color:var(--ed-red)}
-@media (prefers-reduced-motion:reduce){.t2-roll{transition:none}}
+.t2-roll-w{position:relative}.t2-roll-w .t2-tile-star{top:-10px;right:-6px;color:var(--ed-ink-3);filter:none}.t2-roll-w .t2-tile-star.on{color:var(--ed-red)}
+@media (prefers-reduced-motion:reduce){.t2-roll-b .t2-roll{transition:none}}
 /* a recipe's settings, as the camera's Q menu shows them */
-.t2-q{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-flow:dense;gap:3px;margin:0 8px 3px;border-radius:var(--ed-r-l);overflow:hidden}
-.t2-q-c{min-width:0;height:50px;padding:7px 9px 0;box-sizing:border-box;background:var(--ed-tile)}.t2-q-c.wide{grid-column:span 2}
-.t2-pop .t2-q{margin:0 0 8px}.t2-q-c dt,.t2-q-c dd{margin:0}.t2-q-c.two{grid-column:span 2}
-.t2-q-c :is(span,dt){display:block;font-size:var(--ed-fs-micro);line-height:14px;color:var(--ed-ink-3);white-space:nowrap}
-.t2-q-c :is(b,dd){display:block;font-size:18px;line-height:22px;font-weight:500;color:var(--ed-ink-on);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.t2-q-c.wide b{color:var(--ed-red-ink)}.t2-q-c.tip b{color:var(--ed-ink-3)}
+.t2-q{display:grid;grid-template-columns:repeat(5,1fr);margin:4px 0 6px;border:var(--ed-hl) solid var(--ed-line);border-radius:var(--ed-r-s);overflow:hidden}
+.t2-q-c{min-width:0;padding:5px 0 4px 9px;box-shadow:calc(-1*var(--ed-hl)) calc(-1*var(--ed-hl)) 0 var(--ed-line);white-space:nowrap}.t2-q-c.wide{grid-column:span 2}
+.t2-q-c b{display:block;font-size:14px;line-height:17px;font-weight:400;color:var(--ed-ink);overflow:hidden;text-overflow:ellipsis}
+.t2-q-c span{display:block;font-size:12px;line-height:14px;color:var(--ed-ink-3)}
+.t2-sheet-body .t2-q{margin:4px 16px 8px}
+.t2-q-c.tip{grid-column:1/-1;display:flex;flex-direction:row-reverse;justify-content:flex-end;align-items:baseline;gap:8px;padding:6px 0 7px 9px}.t2-q-c.tip b{color:var(--ed-ink-2)}
 
 /* ---- the dial (input mode) ---- */
 .t2-dial{padding:4px 12px 8px}

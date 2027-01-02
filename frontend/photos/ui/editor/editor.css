@@ -241,8 +241,6 @@ html[data-drafting] .t2-hg{-webkit-backdrop-filter:none;backdrop-filter:none}
 .t2-prow-act.danger{color:var(--ed-red-ink)}
 .t2-prow-act:disabled{opacity:.3;cursor:default}
 .t2-plist{display:flex;flex-direction:column}
-.t2-checkrow{display:flex;align-items:center;gap:14px;min-height:50px;border-top:var(--ed-hl) solid var(--ed-line);font-size:var(--ed-fs-body)}
-.t2-checkrow:first-child{border-top:0}
 .t2-big{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin:0 0 8px;border:var(--ed-hl) solid var(--ed-line);border-radius:var(--ed-r-l)}
 .t2-big>div{padding:13px 0 12px 15px}.t2-big>div+div{border-left:var(--ed-hl) solid var(--ed-line)}
 .t2-big dd{margin:0;font-size:29px;line-height:32px;font-weight:var(--ed-w-num)}

@@ -127,8 +127,6 @@ html[data-drafting] .vw-chrome *{backdrop-filter:none;-webkit-backdrop-filter:no
 .vw-pane-detail{position:absolute;left:0;top:0;transform-origin:0 0}
 .vw-pane-tag{position:absolute;left:calc(var(--pl,0px) + 10px);top:calc(var(--pt,0px) + 10px);height:26px;padding:0 9px;border-radius:6px;background:var(--glass);font:500 var(--ed-fs-label)/26px var(--ed-font);color:#fff}
 .vw-pane-tag[hidden]{display:none}
-.vw-pane-before{background:transparent}
-.vw-pane-before .vw-pane-tag{left:50%;transform:translateX(-50%)}
 /* (the photo itself is the other side: its name at the top, at the other corner) */
 .vw[data-mode=compare]::after{content:var(--vw-b-label,'B');position:absolute;right:calc(var(--pr,0px) + 10px);top:calc(var(--pt,0px) + 10px);z-index:4;height:26px;padding:0 9px;border-radius:6px;font:500 var(--ed-fs-label)/26px var(--ed-font);color:#fff;background:var(--glass);pointer-events:none}
 .vw[data-mode=compare] .vw-badge:not(.fit){top:44px}
