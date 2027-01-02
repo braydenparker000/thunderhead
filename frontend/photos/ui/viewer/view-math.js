@@ -88,7 +88,7 @@ export function placed(f, cw, ch, X, Y, w, h) {
 export function stops(v) {
   const most = v.most ?? 4 * v.full, fill = Math.max(v.f.W / v.f.w, v.f.H / v.f.h), out = [{ id: 'fit', label: 'Fit', z: 1 }];
   if (fill > 1.02) out.push({ id: 'fill', label: 'Fill', z: fill });
-  for (const p of [50, 100, 200, 400]) { const z = (p / 100) * v.full; if (z > 1.02 && z <= most * 1.0001) out.push({ id: String(p), label: `${p} %`, z }); }
+  for (const p of [50, 100, 200, 400]) { const z = (p / 100) * v.full; if (z > 1.02 && z <= most * 1.0001) out.push({ id: String(p), label: `${p}%`, z }); }
   return out.sort((a, b) => a.z - b.z);
 }
 /** The next stop in or out from where the view is (a key, the wheel's notch). @param {View} v @param {1 | -1} dir */
@@ -101,7 +101,7 @@ export function nextStop(v, dir) {
 export function label(v) {
   if (v.z <= 1.02) return 'Fit';
   const p = percent(v) * 100;
-  return `${p < 10 ? p.toFixed(1) : Math.round(p)} %`;
+  return `${p < 10 ? p.toFixed(1) : Math.round(p)}%`;
 }
 
 /** Where a double tap goes (Settings › Interface › Double-tap the photo, `ui.doubleTap`): '100' fit ⇄ 100 %, '200'

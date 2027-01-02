@@ -70,15 +70,15 @@ const ALL = '*';
 
 /** The tools in `host`. `start` 'full': a tab opens with all its controls (Settings › Tools open with).
  * @param {HTMLElement} host @param {{ start?: () => string, onHeight?: (h: Height, px: number) => void, onTab?: (tab: string) => void,
- *   docked?: () => boolean, tabsEl: HTMLElement, subsEl?: HTMLElement, onOpen?: (tab: string) => void, onRoom?: (id: string) => void, undo?: () => void,
+ *   docked?: () => boolean, tabsEl: HTMLElement, subsEl?: HTMLElement, onOpen?: (tab: string) => void, onRoom?: (id: string) => void, undo?: () => void, redo?: () => void,
  *   reset?: (paths: string[], label: string) => void, edited?: (paths: string[]) => boolean, layer?: (id: string, close: () => void) => (() => void) | null, settle?: () => void }} o `onOpen`: a section asked for in another
  *   tab: that tab is shown first; `onRoom`: a room opened ('' as it closes); `layer`: puts a room on the back ladder and gives what takes it off; `settle`: ends what still moves by itself */
 export function createSheet(host, o) {
   const body = h('div', { class: 't2-sheet-body' });
   const peekEl = h('div', { class: 't2-peek' });
-  const undoK = h('button', { type: 'button', class: 't2-foot-k', 'aria-label': 'Undo the last change' }, icon('undo', 23)), resetK = h('button', { type: 'button', class: 't2-foot-t' }, 'Reset');
+  const undoK = h('button', { type: 'button', class: 't2-foot-k', 'aria-label': 'Undo the last change' }, icon('undo', 23)), redoK = h('button', { type: 'button', class: 't2-foot-k', 'aria-label': 'Redo', hidden: true }, icon('redo', 23)), resetK = h('button', { type: 'button', class: 't2-foot-t' }, 'Reset');
   const titleK = h('button', { type: 'button', class: 't2-foot-n' }), doneK = h('button', { type: 'button', class: 't2-done' }, 'Done');
-  const foot = h('div', { class: 't2-foot', hidden: true }, h('div', {}, undoK, resetK), titleK, h('div', {}, doneK));
+  const foot = h('div', { class: 't2-foot', hidden: true }, h('div', {}, undoK, resetK), titleK, h('div', {}, redoK, doneK));   // (Redo only when there is something to do again, where it moves no other key)
   host.append(o.tabsEl, peekEl, ...(o.subsEl ? [o.subsEl] : []), body, foot);   // (the modes stand last on a phone by CSS order: the keyboard meets them first either way)
   /** @type {Map<string, { el: HTMLElement, built: Set<string>, heads: Map<string, HTMLElement>, open: Map<string, () => void> }>} */
   const panes = new Map();
@@ -89,6 +89,7 @@ export function createSheet(host, o) {
   const spEl = h('div', { class: 't2-pane t2-special', hidden: true });
   let tab = '', unpeek = /** @type {(() => void) | void} */ (undefined);
   const onRoom = (/** @type {string} */ id) => { o.onRoom?.(id); toolEvents.dispatchEvent(new CustomEvent('room', { detail: id })); };
+  let again = false;   // (whether something undone can be done again)
   const alone = () => (solo && solo.id !== ALL ? solo.sp?.id || solo.id : '');
   const height = () => /** @type {Height} */ (solo ? 'full' : 'peek');
 
@@ -190,10 +191,10 @@ export function createSheet(host, o) {
   const count = (/** @type {Section[]} */ l) => l.reduce((n, x) => { try { return n + x.edited(); } catch { return n; } }, 0);
   function drawFoot() {
     if (!solo) return;
-    const sp = solo.sp; undoK.hidden = sp?.undo === false; resetK.hidden = !!sp && !sp.paths && !sp.reset;
+    const sp = solo.sp; undoK.hidden = sp?.undo === false; redoK.hidden = undoK.hidden || !again; resetK.hidden = !!sp && !sp.paths && !sp.reset;
     resetK.disabled = sp ? !!sp.paths && !o.edited?.(sp.paths()) : !count(inRoom());
   }
-  undoK.addEventListener('click', () => o.undo?.());
+  undoK.addEventListener('click', () => o.undo?.()); redoK.addEventListener('click', () => o.redo?.());
   doneK.addEventListener('click', () => { if (solo?.sp?.done) solo.sp.done(); else closeRoom(); });
   resetK.addEventListener('click', () => {
     o.settle?.();
@@ -340,7 +341,7 @@ export function createSheet(host, o) {
     all: () => openRoom(ALL),
     close: closeRoom, special,
     /** Whether there is anything to take back (the room's own Undo). @param {boolean} u */
-    can: (u) => { undoK.disabled = !u; },
+    can: (/** @type {boolean} */ u, /** @type {boolean} */ r) => { undoK.disabled = !u; again = r; redoK.hidden = undoK.hidden || !r; },
     /** The section shown alone, or ''. */
     alone,
     /** How many of the tab's controls are changed. */

@@ -53,7 +53,7 @@ export async function mountEditor(el, o = {}) {
   const docked = () => root.dataset.layout === 'docked';
   const sheet = createSheet(sheetEl, {
     tabsEl: tabs.el, subsEl: tabs.subs, docked, start: () => (deps.setting('ui.sheetStart', 'peek') === 'peek' ? 'peek' : 'full'),
-    onOpen: (id) => show(id), undo: () => undo(), settle, reset: (paths, label) => deps.doc().reset(paths, label), edited: (paths) => paths.some((p) => deps.doc().edited(p)),
+    onOpen: (id) => show(id), undo: () => undo(), redo: () => redo(), settle, reset: (paths, label) => deps.doc().reset(paths, label), edited: (paths) => paths.some((p) => deps.doc().edited(p)),
     layer: (id, close) => deps.overlay('sheet', `ed-room-${id}`, close),
     onRoom: (id) => { root.dataset.room = id; root.classList.toggle('roomy', !!id); aim.sync(); corner?.place(); },
     onTab: (id) => { tabs.select(id); try { sessionStorage.setItem(TAB_KEY, id); } catch { /* not kept */ } },
@@ -167,7 +167,7 @@ export async function mountEditor(el, o = {}) {
     lastSig = sig; lastEdit = curEdit;
     scheduleRefresh();
     bar.title(p?.name?.replace(/\.(RAF|JPE?G)$/i, '') || 'No photo open', root.classList.contains('narrow') ? p?.how || '' : p?.line || '');
-    bar.can(dd.canUndo(), dd.canRedo()); sheet.can(dd.canUndo()); tabs.auto(isAuto());
+    bar.can(dd.canUndo(), dd.canRedo()); sheet.can(dd.canUndo(), dd.canRedo()); tabs.auto(isAuto());
     status.hidden = !p?.status; status.textContent = p?.status || '';
     if ((p?.id || '') !== lastPhoto) { lastPhoto = p?.id || ''; sheet.redraw(); refreshAll(); }
     // the sections' counts and the tabs' dots ask every control whether it has moved: with a finger down they follow a

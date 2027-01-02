@@ -71,7 +71,7 @@ divided, not what is left. Where the code and this page differ, the code is righ
 9. **One router on the History API** in the one document; back ladder sheet → sub-panel → zoom → compare →
    editor → Library → Thunderhead home. Compare is a **mode of the editor**, not a page.
 10. **Traditional layout**: photo on top; a fixed row of nine tool tabs; labelled sliders in a bottom sheet with
-    peek/half/full heights; tap a tab to change section, no swiping between sections; landscape docks the panel right.
+    two heights, the strip and a room; tap a tab to change section, no swiping between sections; landscape docks the panel right.
 11. **The editor's settings live inside the editor** (its own IndexedDB store, `/photos/?settings`); the site's
     Settings › Photos becomes one link row to it.
 12. **The move from `/lab/editor/` to `/photos/` is the last, mechanical step** (§3.8), prepared in wave 0 by
@@ -939,7 +939,7 @@ would break when the folder moves); the editor's own paths come from one constan
 | Top bar | 52 | back · title (name + shot line) · undo (hold: the history) · before/after · ⋯ · Export, as signs without boxes |
 | Photo | the rest above the sheet | the viewer; overlays (the small histogram, a tap opens it, the busy badge, grid, crop frame, mask overlay) |
 | Edit's row | 44 | while Edit is in hand, at the sheet's head: Light · Color · Detail · Effects · Lens in capitals in a box, a red line under the one shown; beside it **Auto** (Looks has its own four here: Profiles · Recipes · Styles · LUTs). A second tap on the tab in hand, or a hold on any, opens its tools above the word (`ui/editor/more.js`), each with what is set in it, **Find** among them |
-| Sheet | peek 216: the tab's **strip** (§4.3), one box of tiles; a tool that needs room (curve, levels, mixer, grading, white balance …) opens in the strip's place with Undo, Reset and Done at its foot. half 40 % of the screen + 56 / full: as tall as the tab's tools are, up to 74 %: the same tools as sections | the tab's tools; the photo shrinks to fit above it (never under it) |
+| Sheet | peek 216: the tab's **strip** (§4.3), one box of tiles; a tool that needs room (curve, levels, mixer, grading, white balance …) opens in the strip's place with Undo, Reset, Redo (when something can be done again) and Done at its foot. full: as tall as the tab's tools are, up to 74 %: the same tools as sections | the tab's tools; the photo shrinks to fit above it (never under it) |
 | Tool row | 60 | five tools, a sign over its name: **Edit · Crop · Mask · Heal · Looks**; the one in hand is a white tag |
 
 At < 400 px width the histogram toggle moves into ⋯. The tab row is part of the sheet (it rises with it).
@@ -967,7 +967,7 @@ people call it, with the control in hand; with nothing typed it lists what was c
 (`ui/editor/target.js`; its key stands at the photo's corner in Light and Color) moves the tone or the colours under the finger:
 one drag is one step for Undo, and a second finger gives back what the first had moved (`drop`, app/doc/open.js).
 
-Tapping a tab changes the sheet's content and keeps its height; tapping the active tab toggles peek ↔ half.
+Tapping a tab changes the sheet's content and shows its strip; tapping the active word of Edit opens its menu: the rooms, with what each is set to.
 **Zoom is there in every tool** (`viewer/viewer.js`, `dataset.zoom`): two fingers anywhere on the photo, also with a brush, a crop frame,
 a heal spot, the aim or a compare open; one finger stays the tool's. A second finger takes back what the first had begun. The crop has its own
 zoom of the frame (`layers/cropframe.js`), which goes back to the whole frame when its shape or turn changes.

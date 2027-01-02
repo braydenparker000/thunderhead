@@ -104,7 +104,7 @@ test('curves: channels and points move the picture; the editor keeps its points;
   const pts = await page.evaluate(async () => (await import('/photos/ui/editor/deps.js')).doc().get('curves.rgb'));
   assert.equal(pts.length, 3); assert.ok(pts[1][1] > 0.55, `the point went up (${pts[1][1]})`);
   // the selected point's output, typed
-  const out = sec.locator('input[aria-label="Out"]');
+  const out = sec.locator('input[aria-label^="Out"]');
   await out.fill('200'); await out.press('Enter');
   const curveRgb = () => page.evaluate(async () => (await import('/photos/ui/editor/deps.js')).doc().get('curves.rgb'));
   await waitUntil(async () => Math.abs((await curveRgb())[1][1] * 255 - 200) < 0.6, { message: 'the typed output reached the curve' });
@@ -127,7 +127,7 @@ test('a grading wheel, copy with the group picker, paste, and the History list',
   await room(page, 'color', 'grading');
   const sec = page.locator('.t2-sec[data-section="grading"]');
   const base = await hash();
-  const disc = await sec.locator('.t2-wh-disc').boundingBox(), cx = disc.x + disc.width / 2, cy = disc.y + disc.height / 2;
+  const disc = await sec.locator('.t2-wh').boundingBox(), cx = disc.x + disc.width / 2, cy = disc.y + disc.height / 2;
   await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx + 50, cy, { steps: 6 }); await page.mouse.up();
   assert.notEqual(await hash(), base, 'the wheel tinted the shadows');
   const sat = await deps(`deps.doc().get('color.grading.shadows.s')`);
@@ -138,8 +138,7 @@ test('a grading wheel, copy with the group picker, paste, and the History list',
   await page.locator('.t2-bar-k[aria-label="More"]').click();
   await page.locator('.t2-tb [data-id="copy"]').click();
   const groups = page.locator('.t2-tb.four');
-  for (const b of await groups.locator('[aria-pressed="true"]').all()) { if ((await b.getAttribute('data-id')) !== 'color') await b.click(); }
-  if ((await groups.locator('[data-id="color"]').getAttribute('aria-pressed')) !== 'true') await groups.locator('[data-id="color"]').click();
+  for (const [id, on] of await groups.locator('[data-id]').evaluateAll((l) => l.map((b) => [b.dataset.id, b.getAttribute('aria-pressed') === 'true']))) if (on !== (id === 'color')) await groups.locator(`[data-id="${id}"]`).click();
   await page.getByRole('button', { name: 'Copy 1', exact: true }).click();
   await deps(`deps.doc().reset(['color.grading.shadows.h', 'color.grading.shadows.s'], 'x')`);
   assert.equal(await deps(`deps.doc().get('color.grading.shadows.s')`), 0);

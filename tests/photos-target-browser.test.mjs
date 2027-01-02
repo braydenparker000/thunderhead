@@ -1,5 +1,5 @@
-// Drag on the photo (frontend/photos/ui/editor/target.js) under a real pointer: the key at the photo's corner can be
-// pressed (the viewer's own keys lie over that corner too), a drag up on a part of the photo lifts the tone that part is
+// Drag on the photo (frontend/photos/ui/editor/target.js) under a real pointer: its line in the
+// menu of Light and of Color can be pressed, a drag up on a part of the photo lifts the tone that part is
 // made of as one step, a second finger gives back what the first had moved, and another tool puts it away.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +15,7 @@ after(async () => { await browser?.close(); server?.close(); });
 
 const TONES = ['light.blacks', 'light.shadows', 'light.brightness', 'light.highlights', 'light.whites'];
 
-test('the key can be pressed, a drag on the photo changes that part as one step, and a second finger gives it back', opts, async () => {
+test('its line in the menu can be pressed, a drag on the photo changes that part as one step, and a second finger gives it back', opts, async () => {
   const { context, page, errors } = await openEditor(browser, base, { query: '?readback' });
   const [id] = await addDrawn(page, [{ name: 'DSCF0412.jpg', w: 1200, h: 800 }]);
   await openPhoto(page, id);
@@ -24,8 +24,9 @@ test('the key can be pressed, a drag on the photo changes that part as one step,
   const tones = () => page.evaluate(async (t) => { const d = (await import('/photos/ui/editor/deps.js')).doc(); return t.map((p) => Number(d.get(p))); }, TONES);
   const steps = () => page.evaluate(async (S) => (await import(S)).history().steps.length, SESSION);
   await rest();
-  await page.click('.t2-aim', { timeout: 10_000 });   // a real press: whatever lies over the key would take it
-  assert.equal(await page.getAttribute('.t2-aim', 'aria-pressed'), 'true');
+  await page.click('#t2-tab-light', { timeout: 10_000 });   // real presses, the word again and the line in its menu: whatever lies over them would take them
+  await page.click('.t2-more [data-door="aim"]', { timeout: 10_000 });
+  await page.waitForSelector('.t2-ed.aiming');
   await page.waitForSelector('.t2-aim-layer[data-ready]');   // (the photo's pixels are read ahead of a finger)
 
   const n0 = await steps(), [x, y] = await until(() => page.evaluate(async () => {   // the middle of the photo, once it stands where it stays
@@ -55,7 +56,7 @@ test('the key can be pressed, a drag on the photo changes that part as one step,
 
   // in Color, where two colours meet: both faders move, and it is still one step
   await page.evaluate(() => document.dispatchEvent(new CustomEvent('tools:tab', { detail: 'color' })));
-  await page.click('.t2-aim', { timeout: 10_000 });
+  await page.click('#t2-tab-color', { timeout: 10_000 }); await page.click('.t2-more [data-door="aim"]', { timeout: 10_000 });
   await page.waitForSelector('.t2-aim-layer[data-ready]');
   const [u, v] = await page.evaluate(async () => {
     const im = await (await import('/photos/ui/editor/deps.js')).engine.pixels(), { bandsAt } = await import('/photos/ui/editor/part.js'), { colourAt } = await import('/photos/ui/editor/pick.js');
@@ -77,7 +78,7 @@ test('the key can be pressed, a drag on the photo changes that part as one step,
 
   await page.evaluate(() => document.dispatchEvent(new CustomEvent('tools:tab', { detail: 'crop' })));
   await until(async () => !(await page.locator('.t2-aim-layer').count()), { message: 'another tool puts it away' });
-  assert.equal(await page.locator('.t2-aim').isVisible(), false);
+  assert.equal(await page.locator('.t2-ed.aiming').count(), 0);
   assert.deepEqual(errors, []);
   await context.close();
 });

@@ -4,7 +4,7 @@
 // beside the start can be set. Pure numbers through `glide`, and the real row on a small stand-in for the page.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { glide, gainFor, slider } from '../frontend/photos/ui/controls/slider.js';
+import { glide, gainFor, followFor, slider } from '../frontend/photos/ui/controls/slider.js';
 
 // ---- a stand-in for the few page things the row uses --------------------------------------------------------------
 class El {
@@ -151,4 +151,10 @@ test('the row: a vertical start is the list’s scroll, and two taps on the labe
   r.down(150, label); r.move(4); r.up();   // a tap that wanders 4 px on the label is still a tap
   r.down(150, label); r.up();
   assert.equal(r.s.value(), 0, 'back to where it starts');
+});
+
+test('a mark under the finger itself: with it at any pace but a slow one, which is halved', () => {
+  assert.equal(followFor(0), 0.5); assert.equal(followFor(0.02), 0.5); assert.equal(followFor(0.22), 1); assert.equal(followFor(3), 1);
+  for (let v = 0, was = 0; v < 0.3; v += 0.01) { const g = followFor(v); assert.ok(g >= was, 'never less for going quicker'); was = g; }
+  for (const v of [0.1, 0.3, 0.8]) assert.ok(followFor(v) >= gainFor(v), 'it keeps nearer to the finger than a slider does');
 });

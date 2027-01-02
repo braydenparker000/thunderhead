@@ -82,8 +82,8 @@ export async function shot(page, name) { if (SHOTS) await page.screenshot({ path
 /** The layers as the tabs see them. @param {any} page */
 export const layersNow = (page) => page.evaluate(async () => JSON.parse(JSON.stringify((await import('/photos/ui/layers/store.js')).layers())));
 /** Undo / redo as the editor's top bar does. @param {any} page */
-export const undo = (page) => page.click('.t2-ed [aria-label^="Undo"]').then(() => settled(page));
-export const redo = (page) => page.click('.t2-ed [aria-label^="Redo"]').then(() => settled(page));
+export const undo = (page) => page.click('.t2-ed [aria-label^="Undo"]:visible').then(() => settled(page));
+export const redo = (page) => page.click('.t2-ed [aria-label^="Redo"]:visible').then(() => settled(page));
 /** Adds a mask by its tile (behind New mask once there is one). @param {any} page @param {keyof typeof TILE} words */
 export async function addLayer(page, words) {
   if (await page.locator('.ly-plus:visible').count()) await page.click('.ly-plus');

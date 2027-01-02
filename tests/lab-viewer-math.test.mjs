@@ -45,8 +45,8 @@ test('zoom stops: fit, fill, 50, 100, 200, 400 %, only those reachable; next and
   const small = M.fit(412, 600, 600, 400), sf = small.fw / (small.w * 2.625);
   assert.deepEqual(M.stops({ z: 1, tx: 0, ty: 0, f: small, full: sf, most: 4 * sf }).map((x) => x.id).filter((x) => x === '50'), []);
   assert.equal(M.label({ z: 1, tx: 0, ty: 0, f, full }), 'Fit');
-  assert.equal(M.label({ z: full, tx: 0, ty: 0, f, full }), '100 %');
-  assert.equal(M.label({ z: full * 0.15, tx: 0, ty: 0, f, full }), '15 %');
+  assert.equal(M.label({ z: full, tx: 0, ty: 0, f, full }), '100%');
+  assert.equal(M.label({ z: full * 0.15, tx: 0, ty: 0, f, full }), '15%');
 });
 
 test('a zoom about a point keeps that point of the picture under it (anchor stability)', () => {

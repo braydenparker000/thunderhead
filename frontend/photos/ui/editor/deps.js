@@ -367,7 +367,7 @@ export function freshEdit(cur) {
 /** The groups a style or paste offers, and laying a part of an Edit over the current one (doc/groups.js). */
 export const groups = { pick, lay, held };
 /** Zooms the photo to 100 % and back (the viewer's; app/zoom.js until WP10). */
-export async function zoomToggle() { const v = await load('../viewer/viewer.js').catch(() => null); if (v?.toggleZoom) v.toggleZoom(); else say('100 % comes with the new viewer'); }
+export async function zoomToggle() { const v = await load('../viewer/viewer.js').catch(() => null); if (v?.toggleZoom) v.toggleZoom(); else say('100% comes with the new viewer'); }
 /** Shows the photo at 100 % when it is fitted (a Detail control under the finger: sharpening and grain are judged there); a photo already zoomed is left where it is. */
 export async function zoomClose() { const v = await load('../viewer/viewer.js').catch(() => null); if (v?.zoomTo && v.zoomed && !v.zoomed().on) v.zoomTo('100'); }
 /** Whether the viewer can zoom here (WP10's viewer is there). */

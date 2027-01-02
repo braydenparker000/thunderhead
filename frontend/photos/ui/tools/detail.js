@@ -26,7 +26,7 @@ const LENS = ['optics.distortion', 'optics.vignetting'];
 const DEFRINGE = ['optics.defringe.amount', 'optics.defringe.purpleHue.0', 'optics.defringe.purpleHue.1', 'optics.defringe.greenAmount', 'optics.defringe.greenHue.0', 'optics.defringe.greenHue.1'];
 
 /** A 100 % key: detail is judged at one screen pixel a photo pixel (the viewer's zoom). */
-const loupe = () => { const b = key('See the photo at 100 %', () => document.dispatchEvent(new CustomEvent('tools:zoom', { detail: 'toggle' })), { icon: 'magnifying-glass-plus', text: '100 %', cls: 't2-key-head' }); b.hidden = true; void deps.canZoom().then((ok) => { b.hidden = !ok; }); return b; };   // (shown once the viewer can zoom: WP10)
+const loupe = () => { const b = key('See the photo at 100%', () => document.dispatchEvent(new CustomEvent('tools:zoom', { detail: 'toggle' })), { icon: 'magnifying-glass-plus', text: '100%', cls: 't2-key-head' }); b.hidden = true; void deps.canZoom().then((ok) => { b.hidden = !ok; }); return b; };   // (shown once the viewer can zoom: WP10)
 
 /** While a slider of this section is dragged the photo is shown at 100 % (once a drag: a photo the owner zoomed or moved
  * since is left alone). Gives back how to stop: the strip of quick sliders is one element every tab draws into, and
@@ -84,7 +84,7 @@ registerTool('detail', {
   doors: () => [
     { id: 'hot', title: 'Hot pixels', sign: 'hot', says: () => { const v = String(deps.doc().get('detail.noise.hot') || ''); return v[0]?.toUpperCase() + v.slice(1); }, hidden: () => !deps.renders('detail.noise.hot'),
       run: () => { const c = /** @type {any} */ (deps.controlAt('detail.noise.hot')), v = deps.doc().get('detail.noise.hot'), next = c.options[(c.options.indexOf(v) + 1) % c.options.length]; deps.doc().commit('detail.noise.hot', next, '', `Hot pixels ${next}`); } },
-    { id: 'closer', title: 'See it at 100 %', icon: 'magnifying-glass-plus', run: () => document.dispatchEvent(new CustomEvent('tools:zoom', { detail: 'toggle' })) },
+    { id: 'closer', title: 'See it at 100%', icon: 'magnifying-glass-plus', run: () => document.dispatchEvent(new CustomEvent('tools:zoom', { detail: 'toggle' })) },
   ],
   peek: (el) => { const stop = closeUp(el), un = detailBoard(el); return () => { stop(); if (typeof un === 'function') un(); }; },
 });

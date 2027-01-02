@@ -257,7 +257,7 @@ export async function mount(el) {
       const m = await import('./verify.js'), r = await m.verify();
       chrome.querySelector('.vw-vf-mark')?.remove();
       if (!r || !root) return;
-      const mark = h('button', { type: 'button', class: `vw-vf-mark ${r.pass ? 'pass' : 'fail'}`, 'aria-label': r.pass ? '100 % matches the export: details' : `Does not match the export: ${r.why}` }, r.pass ? '= export' : '≠ export');
+      const mark = h('button', { type: 'button', class: `vw-vf-mark ${r.pass ? 'pass' : 'fail'}`, 'aria-label': r.pass ? '100% matches the export: details' : `Does not match the export: ${r.why}` }, r.pass ? '= export' : '≠ export');
       mark.addEventListener('click', () => m.showReport(r));
       chrome.append(mark);
     }, 600);

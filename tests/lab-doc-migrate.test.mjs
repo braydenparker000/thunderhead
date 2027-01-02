@@ -77,7 +77,7 @@ test('the quirks session.js resolves at open are kept as the photo\'s; the edit 
   assert.deepEqual(e.look, { profile: 'classic-chrome', amount: 120, lut: { id: 'c-mx81k2', amount: 80 } });
   assert.deepEqual(e.curves, { rgb: curve.RGB, luma: curve.Luma });
   assert.deepEqual(e.geometry, geo);
-  assert.deepEqual(e.layers.map((l) => [l.name, l.mask.items[0].kind]), [['Linear gradient', 'linear'], ['Radial gradient', 'radial'], ['Color', 'color'], ['Brightness', 'luma'], ['Brush', 'brush'], ['Brush 2', 'brush']]);
+  assert.deepEqual(e.layers.map((l) => [l.name, l.mask.items[0].kind]), [['Linear gradient', 'linear'], ['Radial gradient', 'radial'], ['Color', 'color'], ['Luminance', 'luma'], ['Brush', 'brush'], ['Brush 2', 'brush']]);
   assert.deepEqual(e.layers[0].mask.items[0], { id: 'I1', kind: 'linear', op: 'add', invert: false, amount: 100, a: linear.a, feather: 70, range: 30 });
   assert.deepEqual(e.layers[1].adjust, { exposure: 0.4, temp: 12, tint: -6, clarity: 15 });
   assert.deepEqual(e.layers[4].mask.items[0].strokes, brush.strokes);

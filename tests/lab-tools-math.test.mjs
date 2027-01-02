@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { toOklab, hueOf, hueDistance, spanOf, rangeWeight, rangeFor, GREY } from '../frontend/photos/ui/tools/color-math.js';
 import { tangents, through, addPoint, movePoint, removePoint, isLinear, PRESETS } from '../frontend/photos/ui/controls/curve.js';
 import { tangents as engineTangents, through as engineThrough } from '../frontend/lab/engine/grade.js';
-import { mapping, awayFactor, followFor } from '../frontend/photos/ui/controls/slider.js';
+import { mapping, awayFactor } from '../frontend/photos/ui/controls/slider.js';
 import { onStep, parseTyped, places } from '../frontend/photos/ui/controls/h.js';
 import { tintAt, placeOf } from '../frontend/photos/ui/controls/wheel.js';
 

@@ -85,7 +85,7 @@ export function normRecipe(r, i = 0) {
 }
 /** A recipe in a line: "JPEG 95, full size". @param {Recipe} r */
 export function recipeLine(r) {
-  const size = r.size.mode === 'full' ? 'full size' : r.size.mode === 'mp' ? `${r.size.value} MP` : r.size.mode === 'pct' ? `${r.size.value} %` : r.size.mode === 'fit' ? `${r.size.w} × ${r.size.h}` : `${r.size.value} px ${r.size.mode === 'long' ? 'long' : 'short'} edge`;
+  const size = r.size.mode === 'full' ? 'full size' : r.size.mode === 'mp' ? `${r.size.value} MP` : r.size.mode === 'pct' ? `${r.size.value}%` : r.size.mode === 'fit' ? `${r.size.w} × ${r.size.h}` : `${r.size.value} px ${r.size.mode === 'long' ? 'long' : 'short'} edge`;
   const bits = r.format === 'tiff' ? 16 : r.format === 'png' && r.depth === 16 ? 16 : 8;
   return `${r.format.toUpperCase()}${r.format === 'jpeg' ? ` ${r.quality}` : ` ${bits}-bit`}${r.format === 'jpeg' && r.hdr ? ' HDR' : ''}, ${size}${r.space === 'srgb' ? '' : ', Display P3'}`;
 }
@@ -126,8 +126,8 @@ export const CATALOGUE = [
     label: 'Jump to where you touch', help: 'Off, a drag moves the value from where it is.', reads: 'WP7 (ui/controls/slider.js env.absolute)' },
   { key: 'ui.sliderSensitivity', group: 'interface', kind: 'number', def: 1, min: 0.5, max: 2, step: 0.1, unit: '×',
     label: 'Slider speed', help: 'How far a value moves for the same drag.', quiet: true, reads: 'WP7 (ui/controls/slider.js)' },
-  { key: 'ui.doubleTap', group: 'interface', kind: 'choice', def: '100', options: [['100', '100 %'], ['200', '200 %'], ['fit-toggle', 'Fit and back']],
-    label: 'Double-tap the photo', help: 'At 100 % one pixel of the photo is one of the screen.', quiet: true, reads: 'WP10 (viewer)', wired: '100/200 → th.s.photos.double_tap (zoom.js)' },
+  { key: 'ui.doubleTap', group: 'interface', kind: 'choice', def: '100', options: [['100', '100%'], ['200', '200%'], ['fit-toggle', 'Fit and back']],
+    label: 'Double-tap the photo', help: 'At 100% one pixel of the photo is one of the screen.', quiet: true, reads: 'WP10 (viewer)', wired: '100/200 → th.s.photos.double_tap (zoom.js)' },
   { key: 'ui.twoFingerUndo', group: 'interface', kind: 'bool', def: true,
     label: 'Two-finger tap to undo', help: 'Three fingers redo.', reads: 'WP10 (app/taps.js)', wired: 'app/taps.js hear()' },
   { key: 'ui.sheetStart', group: 'interface', kind: 'choice', def: 'peek', options: [['peek', 'Strip'], ['half', 'All controls']],
@@ -160,7 +160,7 @@ export const CATALOGUE = [
   { key: 'diag.timings', group: 'diagnostics', kind: 'bool', def: true, adv: true,
     label: 'Record timings', help: 'How long each step took. Never a photo or its name.', reads: 'WP6 (app/timings.js)', wired: 'app/timings.js note()' },
   { key: 'diag.zoomVerify', group: 'diagnostics', kind: 'bool', def: false, adv: true,
-    label: 'Check 100 % against export', help: 'Once the view is at rest, checks it and marks the badge.', reads: 'WP10/WP1 (verify.js viewEqualsExport)' },
+    label: 'Check 100% against export', help: 'Once the view is at rest, checks it and marks the badge.', reads: 'WP10/WP1 (verify.js viewEqualsExport)' },
   { key: 'diag.methods', group: 'diagnostics', kind: 'bool', def: false, adv: true,
     label: 'Methods in compare', help: 'Adds the classic method, the neural network, Difference and Blind.', reads: 'WP10 (compare)' },
   { key: 'diag.engineBench', group: 'diagnostics', kind: 'action', def: null, adv: true,

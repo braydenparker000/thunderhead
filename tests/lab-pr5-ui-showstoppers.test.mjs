@@ -90,7 +90,7 @@ test('PR 5 Track A source invariants: graph-draw, pick, screen, tools, layers, v
   const files = read('frontend/photos/ui/editor/files.js');
   assert.match(spots, /deps\.engine\.id\(\) !== pid/);
   assert.match(add, /deps\.engine\.id\(\) === pid/);
-  assert.match(crop, /deps\.engine\.id\(\) !== pid/);
+  assert.match(crop, /deps\.engine\.id\(\) === pid && .*\) await then\(found\)/);
   assert.match(files, /\(deps\.photo\(\)\?\.id \|\| ''\) !== pid/);
 
   const compare = read('frontend/photos/ui/viewer/compare.js');

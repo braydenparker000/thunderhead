@@ -45,7 +45,7 @@ test('the sheet rising and falling: the picture last drawn goes with the photo, 
   const { context, page, errors } = await viewer();
   try {
     await waitUntil(() => page.evaluate(() => !document.querySelector('.vw-graph-canvas')?.hidden), { message: 'a layer up', timeout: 60_000 });
-    for (const h of ['full', 'half', 'peek', 'full', 'peek']) {
+    for (const h of ['full', 'peek', 'full', 'peek']) {
       // from the moment the sheet stands at its new height, not only once another layer has been drawn for it
       const off = await page.evaluate(async (h) => {
         const frame = () => new Promise((r) => requestAnimationFrame(r)), q = (c) => document.querySelector(c).getBoundingClientRect();
@@ -80,16 +80,16 @@ test('transform and toPicture are exact under zoom; stops; the badge climbs to F
     await call(page, async (V) => (await import(V + 'viewer.js')).zoomTo('100'), V);
     await stageIs(page, 'full 1');
     const z = await call(page, async (V) => { const v = await import(V + 'viewer.js'), t = v.transform(); return { t, z: v.zoomed(), round: v.toPicture(...Object.values(v.fromPicture(0.4, 0.6))) }; }, V);
-    assert.equal(z.z.pct, 100); assert.equal(z.z.label, '100 %');
+    assert.equal(z.z.pct, 100); assert.equal(z.z.label, '100%');
     assert.ok(Math.abs(z.t.width * 2 - 1800) < 1, `100 %: the picture is its own pixels wide on screen (${z.t.width} css px at dpr 2)`);
     assert.ok(Math.abs(z.round.u - 0.4) < 1e-9 && Math.abs(z.round.v - 0.6) < 1e-9);
     const seen = await call(page, () => ({ seen: window.SEEN, stages: window.STAGES }));
     assert.deepEqual(seen.seen, [], 'the detail never shows part-made');
     assert.ok(seen.stages.includes('full:done'), seen.stages.join(' '));
-    assert.equal(await page.locator('.vw-pct').textContent(), '100 %');
+    assert.equal(await page.locator('.vw-pct').textContent(), '100%');
     await shot(page, 'viewer-100');
     // the readout's stops: 200 % then 400 % then back to fit
-    await page.click('.vw-pct'); await page.getByRole('menuitemradio', { name: '200 %' }).click();
+    await page.click('.vw-pct'); await page.getByRole('menuitemradio', { name: '200%' }).click();
     assert.equal((await call(page, async (V) => (await import(V + 'viewer.js')).zoomed(), V)).pct, 200);
     await call(page, async (V) => (await import(V + 'viewer.js')).zoomTo('fit'), V);
     await waitUntil(async () => (await call(page, async (V) => (await import(V + 'viewer.js')).zoomed(), V)).on === false, { message: 'zoom is off' });

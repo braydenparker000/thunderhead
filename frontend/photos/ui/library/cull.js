@@ -33,7 +33,7 @@ export function cull(at) {
   const keysEl = markKeys({ get: () => rec(), set: (patch) => set(patch) });
   const photoOf = (/** @type {number} */ k) => store.photos().find((p) => p.id === ids[k]);
   const view = pager(stage, { n: ids.length, url: (k) => big(ids[k]), full: (k) => across(photoOf(k)),
-    rejected: (k) => photoOf(k)?.flag === 'reject', step: (d) => step(d), zoomed: (pct) => { near.hidden = !pct; if (pct) near.textContent = `${pct} %`; } });
+    rejected: (k) => photoOf(k)?.flag === 'reject', step: (d) => step(d), zoomed: (pct) => { near.hidden = !pct; if (pct) near.textContent = `${pct}%`; } });
   stage.append(said, near);
   const strip = filmstrip({ ids, photo: (id) => store.photos().find((p) => p.id === id), go: (k, run) => { if (k === i) return; i = k; show(run); } });
   const el = h('div.lib-cull', { role: 'dialog', 'aria-label': 'Cull', tabindex: '-1' },
