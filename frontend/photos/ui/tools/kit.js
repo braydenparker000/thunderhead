@@ -106,14 +106,14 @@ export function sliders(el, paths, o = {}) {
 }
 
 /** A section of sliders generated from the control table. `before`/`after` add the tool's own parts (a menu, a curve).
- * `also`: paths its parts set (counted, reset and compared with the sliders). @param {{ id: string, title: string, tab: string, paths: string[],
+ * `also`: paths its parts set (counted, reset and compared with the sliders). `strip`: its controls as a strip of tiles (board.js) in place of rows. @param {{ id: string, title: string, tab: string, paths: string[], strip?: (el: HTMLElement) => void,
  *   also?: string[], keys?: () => HTMLElement[], before?: (el: HTMLElement) => void, after?: (el: HTMLElement) => void, open?: boolean, labels?: Record<string, string>, show?: () => boolean }} o @returns {Section} */
 export function controlSection(o) {
   const all = () => [...o.paths, ...(o.also || [])].filter((p) => deps.renders(p));
   return {
     id: o.id, title: o.title, open: o.open, keys: o.keys,
     hidden: () => (o.show ? !o.show() : !all().length),
-    render: (el) => { o.before?.(el); sliders(el, o.paths, { tab: o.tab, labels: o.labels }); o.after?.(el); },
+    render: (el) => { o.before?.(el); if (o.strip) { const box = h('div', { class: 't2-in-strip' }); el.append(box); o.strip(box); } else sliders(el, o.paths, { tab: o.tab, labels: o.labels }); o.after?.(el); },
     edited: () => all().filter((p) => deps.doc().edited(p)).length,
     reset: () => deps.doc().reset(all(), `${o.title} reset`),
     beforeAfter: (on) => deps.doc().compare(all(), on),

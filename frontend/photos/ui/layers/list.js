@@ -11,6 +11,10 @@ import { h, toast } from './dom.js';
 import { icon } from './icons.js';
 import { scene } from './scene.js';
 import { tiles } from './add.js';
+import { tiles as adjusts } from './adjust.js';
+import { setView, view } from './view.js';
+import { boardFor, own } from '../tools/board.js';
+import { toolEvents } from '../editor/sheet.js';
 
 /** The icon of a kind. @param {string} kind */
 export const kindIcon = (kind) => ({ brush: 'paint-brush', linear: 'gradient', radial: 'circle-dashed', luma: 'sun-dim', color: 'drop', all: 'square', subject: 'selection-foreground', sky: 'cloud-sun' })[kind] || 'stack';
@@ -105,25 +109,38 @@ export function renderList(el) {
   const off = store.listen(() => { if (el.isConnected) draw(); else off(); });
 }
 
-/** The sheet at its lowest: one row that scrolls across, of the ways to start a mask, or of the masks there are (the top
- * one first, the chosen one ringed) after a key for another. @param {HTMLElement} el */
+/** The sheet at its lowest. No mask yet, or a new one wanted: the pictures of every way to start one, two rows that
+ * scroll across. Once there is one: the masks in a row (the top one first, the chosen one ringed) and, under it, the
+ * chosen mask's own strip, so a mask is made and adjusted without the sheet ever covering more of the photo.
+ * @param {HTMLElement} el */
 export function peekMasks(el) {
-  const box = h('div', { class: 'ly-strip' });
-  let was = '', adding = false;
+  const box = h('div', { class: 'ly-strip' }), strip = h('div', { class: 'ly-under' });
+  let was = '', adding = false, end = /** @type {(() => void) | null} */ (null);
+  const erase = { id: 'erase', title: 'Erase', icon: 'eraser', on: () => !!view.brush.erase, run: () => setView({ brush: { ...view.brush, erase: !view.brush.erase } }) };
+  const size = own('brush.size', 'Brush size', { min: 4, max: 300, def: 60, unit: ' px', get: () => view.brush.size, put: (v) => setView({ brush: { ...view.brush, size: Math.round(v) } }) });
+  const all = { id: 'all', title: 'More', icon: 'sliders-horizontal', run: () => toolEvents.dispatchEvent(new CustomEvent('rise')) };
+  const board = boardFor('layer', () => [store.chosenItem()?.kind === 'brush' ? [erase, size, ...adjusts(['exposure', 'highlights', 'shadows', 'temp']), all] : [...adjusts(['exposure', 'contrast', 'highlights', 'shadows', 'temp', 'saturation']), all]], {}, store.listen);
   const draw = () => {
     if (box.querySelector('[aria-busy]')) return;
-    const ls = store.layers(), sel = store.chosenId(), key = `${adding}|${store.segmentation()}|${sel}|${ls.map((l) => `${l.id}:${l.name}:${l.on}:${l.mask.items[0]?.kind}`).join('|')}`;
+    const ls = store.layers(), sel = store.chosenId(), fresh = !ls.length || adding, key = `${adding}|${store.segmentation()}|${sel}|${ls.map((l) => `${l.id}:${l.name}:${l.on}:${l.mask.items[0]?.kind}`).join('|')}`;
     if (key === was) return;
     was = key;
-    if (!ls.length || adding) { box.replaceChildren(tiles(() => { adding = false; was = ''; draw(); })); return; }
+    box.classList.toggle('two', fresh);
+    const one = !fresh && !!store.chosen();
+    if (one && !end) end = board(strip); else if (!one && end) { end(); end = null; strip.replaceChildren(); }
     const tile = (/** @type {HTMLElement} */ pic, /** @type {string} */ words, /** @type {string} */ cls, /** @type {() => void} */ run) => h('button', { type: 'button', class: `ly-tile${cls}`, onclick: run }, h('span', { class: 'ly-tile-pic' }, pic), h('span', { class: 'ly-tile-name' }, words));
+    if (fresh) {
+      const t = tiles(() => { adding = false; was = ''; draw(); });
+      if (ls.length) t.prepend(tile(h('span', { class: 'ly-tile-new' }, icon('caret-left', 24)), 'Back', ' key', () => { adding = false; draw(); }));
+      box.replaceChildren(t); return;
+    }
     box.replaceChildren(h('div', { class: 'ly-tiles' }, h('div', { class: 'ly-tiles-row' },
-      tile(h('span', { class: 'ly-tile-new' }, icon('plus', 22)), 'New', '', () => { adding = true; draw(); }),
+      tile(h('span', { class: 'ly-tile-new' }, icon('plus', 24)), 'New', ' key', () => { adding = true; draw(); }),
       ...[...ls].reverse().map((l) => { const t = tile(scene(l.mask.items[0]?.kind || 'linear'), l.name, `${l.id === sel ? ' on' : ''}${l.on ? '' : ' off'}`, () => store.choose(l.id)); t.setAttribute('aria-pressed', String(l.id === sel)); return t; }))));
   };
-  draw(); el.append(box);
+  draw(); el.append(box, strip);
   const off = store.listen(draw);
-  return () => { off(); box.remove(); };
+  return () => { off(); end?.(); box.remove(); strip.remove(); };
 }
 
 /** Renames in place: the name becomes a field; Enter or leaving it keeps the new name, Escape the old. @param {M.Layer} l @param {HTMLElement} name */

@@ -7,29 +7,21 @@
 .ly-iconkey:disabled{color:var(--ed-ink-off);opacity:.5}
 .ly-iconkey.on{color:var(--ed-red-ink)}
 .ly-iconkey:focus-visible,.ly-chip:focus-visible,.ly-row:focus-visible,.ly-seg-key:focus-visible,.ly-text-key:focus-visible,.ly-tab:focus-visible,.ly-ruler:focus-visible,.ly-slider:focus-visible{outline:var(--ed-focus);outline-offset:-2px}
-/* (keys and chips: 36 px to the eye, 44 to the finger, as the peek row's: the transparent border is the finger's) */
-.ly-text-key,.ly-chip{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-width:44px;min-height:44px;padding:0 14px;border:4px solid transparent;border-left-width:0;border-right-width:0;border-radius:var(--ed-r-full);background:var(--ed-key-fill);background-clip:padding-box;color:var(--ed-ink-key);font-size:var(--ed-fs-small);font-weight:500;white-space:nowrap}
-.ly-text-key:active,.ly-chip:active{background-color:var(--ed-key-on)}
-.ly-text-key{font-weight:500}
+.ly-text-key,.ly-chip{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:none;min-width:48px;height:44px;padding:0 14px;border-radius:var(--ed-key-radius);background:var(--ed-tile);color:var(--ed-ink-key);font-size:var(--ed-fs-small);font-weight:500;white-space:nowrap}
+.ly-text-key:active,.ly-chip:active{background:var(--ed-tile-fill)}
 .ly-text-key:disabled{opacity:.4}
 .ly-text-key.danger{color:var(--ed-red-ink)}
-.ly-text-key.primary:not(:disabled){background-color:var(--ed-primary);color:var(--ed-on-red)}
-.ly-chip.on{background-color:var(--ed-ink-on);color:var(--ed-paper-ink);font-weight:500}
-.ly-chips{display:flex;flex-wrap:wrap;gap:0 6px;padding:2px 12px;align-items:center}
-.ly-chips.line{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.ly-text-key.primary:not(:disabled){background:var(--ed-primary);color:var(--ed-on-red)}
+.ly-chip.on{background:var(--ed-paper);color:var(--ed-paper-ink)}
+.ly-chips{display:flex;flex-wrap:wrap;gap:3px;padding:3px 8px;align-items:center}
+.ly-chips.line{flex-wrap:nowrap;gap:0;border-radius:var(--ed-r-l);overflow-x:auto;scrollbar-width:none}
+.ly-chips.line .ly-chip{flex:1 0 auto;padding:0 10px;border-radius:0;box-shadow:3px 0 0 var(--ed-plate)}
+.ly-chips.line .ly-chip:first-child{border-radius:var(--ed-r-m) 0 0 var(--ed-r-m)}.ly-chips.line .ly-chip:last-child{border-radius:0 var(--ed-r-m) var(--ed-r-m) 0;box-shadow:none}
 .ly-chips.line::-webkit-scrollbar{display:none}
-.ly-shape{flex:none;margin-left:-3px;fill:none;stroke:currentColor;stroke-width:1.9;opacity:.75}
-.ly-shape.free{stroke-dasharray:3.2 2.6}
-.ly-chip.on>.ly-shape{opacity:1;fill:rgba(244,54,61,.9);stroke:var(--ed-paper-ink)}
-.ly-chips-label{margin:8px 16px 0;font-size:var(--ed-fs-label);font-weight:500;color:var(--ed-ink-3)}
-/* a key with its word under it: turns and flips */
-.ly-acts{display:flex;gap:6px;padding:6px 12px 2px}
-.ly-act{flex:1 1 0;min-width:0;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border-radius:var(--ed-r-m);color:var(--ed-ink-key);font-size:var(--ed-fs-micro);font-weight:500}
-.ly-act:active{opacity:0.6}
-.ly-act.on{color:var(--ed-red-ink)}
-.ly-seg{display:flex;gap:2px;margin:4px 12px;padding:3px;border-radius:var(--ed-r-full);background:var(--ed-window-fill)}
-.ly-seg-key{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:44px;padding:0 4px;border-radius:var(--ed-r-full);font-size:var(--ed-fs-small);font-weight:500;color:var(--ed-ink-3);white-space:nowrap}
-.ly-seg-key.on{background:var(--ed-key-on);color:var(--ed-ink-on)}
+.ly-chips-label{margin:12px 16px 4px;font-size:var(--ed-fs-label);font-weight:500;color:var(--ed-ink-3)}
+.ly-seg{display:flex;gap:3px;margin:3px 8px;border-radius:var(--ed-r-m);overflow:hidden}
+.ly-seg-key{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;height:44px;padding:0 4px;background:var(--ed-tile);font-size:var(--ed-fs-small);font-weight:500;color:var(--ed-ink-off);white-space:nowrap}
+.ly-seg-key.on{background:var(--ed-paper);color:var(--ed-paper-ink)}
 .ly-check{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 16px;font-size:var(--ed-fs-small);color:var(--ed-ink)}
 .ly-check.small{font-size:var(--ed-fs-label);color:var(--ed-ink-3)}
 .ly-check.ly-auto{display:flex}.ly-check.ly-auto small{color:var(--ed-ink-3);font-size:var(--ed-fs-label)}
@@ -39,43 +31,46 @@
 .ly-empty{margin:8px 16px;font-size:var(--ed-fs-small);color:var(--ed-ink-3)}
 .ly-i{flex:none}
 
-/* ---- the tiles that start a mask ---- */
-.ly-tiles{padding:0 12px 4px}
-.ly-tiles-cap{margin:12px 4px 8px;font-size:var(--ed-fs-label);font-weight:500;color:var(--ed-ink-3)}
-.ly-tiles-cap:first-child{margin-top:4px}
-.ly-tiles-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 8px}
-.ly-tile{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:6px;min-height:76px;padding:0;text-align:center;color:var(--ed-ink-on);font-size:var(--ed-fs-micro);font-weight:500;white-space:nowrap}
-.ly-tile-pic{position:relative;display:block;aspect-ratio:3/2;border-radius:var(--ed-r-m);overflow:hidden;box-shadow:inset 0 0 0 1px var(--ed-line);transition:transform var(--ed-d-quick) var(--ed-pop)}
+/* ---- the tiles that start a mask: a picture of what each one takes, its name on a tag over it ---- */
+.ly-tiles{padding:0 8px 4px}
+.ly-tiles-cap{margin:12px 6px 6px;font-size:var(--ed-fs-label);font-weight:500;color:var(--ed-ink-3)}
+.ly-tiles-cap:first-child{margin-top:0}
+.ly-tiles-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;border-radius:var(--ed-r-l);overflow:hidden}
+.ly-tile{position:relative;display:block;height:66px;padding:0;overflow:hidden;background:var(--ed-tile);color:var(--ed-ink-on);font-size:var(--ed-fs-label);line-height:16px;white-space:nowrap;text-align:left}
+.ly-tile-pic{position:absolute;inset:0;display:block;transition:transform var(--ed-d-quick) var(--ed-pop)}
 .ly-scene{display:block;width:100%;height:100%;background:var(--ed-surface-2) url(scenes.webp) 0 0/400% 600% no-repeat}
-.ly-tile:active .ly-tile-pic{transform:scale(.95)}
+.ly-tile:active .ly-tile-pic{transform:scale(1.06)}
 .ly-tile:disabled:not(.busy){opacity:.4}
 .ly-tile.busy .ly-scene{opacity:.35}
 .ly-tile.busy .ly-tile-pic::after{content:'';position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;box-sizing:border-box;border-radius:50%;border:2.5px solid rgba(255,255,255,.2);border-top-color:#fff;animation:ly-turn 800ms linear infinite}
-/* one row of them, scrolling across: the sheet at its lowest */
-.ly-strip{overflow-x:auto;scrollbar-width:none}
+.ly-tile-name{position:absolute;left:0;bottom:0;max-width:100%;box-sizing:border-box;padding:2px 7px 3px;background:#000;overflow:hidden;text-overflow:ellipsis}
+.ly-tile.on .ly-tile-name{background:var(--ed-paper);color:var(--ed-paper-ink)}
+.ly-tile.on::after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 0 2px var(--ed-paper);pointer-events:none}
+.ly-tile.off .ly-tile-pic{opacity:.35}
+.ly-tile.key .ly-tile-pic{display:grid;place-items:center;bottom:20px;color:var(--ed-ink-key)}
+.ly-tile.key .ly-tile-name{left:0;right:0;background:none;text-align:center;padding-bottom:9px;color:var(--ed-ink-off)}
+/* in the sheet at its lowest: rows that scroll across; two of them while a mask is being chosen */
+.ly-strip{margin:0 8px;border-radius:var(--ed-r-l);overflow-x:auto;scrollbar-width:none}
 .ly-strip::-webkit-scrollbar{display:none}
-.ly-strip .ly-tiles{display:flex;gap:10px;width:max-content;padding:0 16px}
-.ly-strip .ly-tiles-cap,.ly-strip .ly-empty{display:none}
-.ly-strip .ly-tiles-row{display:flex;gap:10px}
-.ly-strip .ly-tile{width:120px;font-size:var(--ed-fs-label)}
-.ly-tile-name{overflow:hidden;text-overflow:ellipsis}
-.ly-tile.on .ly-tile-pic{box-shadow:0 0 0 2px var(--ed-plate),0 0 0 4px var(--ed-paper)}
-.ly-tile.off{opacity:.5}
-.ly-tile-new{display:grid;place-items:center;width:100%;height:100%;background:var(--ed-key-fill)}
-/* Heal at its lowest: the tool, and its size */
-.ly-peek>:is(.ly-hint,.ly-checks),.ly-peek>.t2-sl~.t2-sl{display:none}
+.ly-strip .ly-tiles{width:max-content;padding:0}
+.ly-strip :is(.ly-tiles-cap,.ly-empty){display:none}
+.ly-strip .ly-tiles-row{display:flex;border-radius:0}
+.ly-strip .ly-tile{width:93px;flex:none}.ly-strip .ly-tile.key{width:54px}
+.ly-strip.two .ly-tiles{display:grid;grid-template-rows:66px 66px;grid-auto-flow:column;gap:3px}
+.ly-strip.two .ly-tiles-row{display:contents}
+.ly-strip.two .ly-tile.key{grid-row:span 2;height:auto}.ly-strip.two .ly-tile.key .ly-tile-pic{bottom:24px}.ly-strip.two .ly-tile.key .ly-tile-name{bottom:36px}
+.ly-under{margin-top:3px}.ly-under .t2-board[data-rows="1"] .t2-tl-row{height:66px}
 @keyframes ly-turn{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.ly-tile.busy .ly-tile-pic::after{animation-duration:3s}.ly-tile-pic{transition:none}}
 
 /* ---- the masks' list ---- */
-.ly-list-head{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px 4px 16px}
+.ly-list-head{display:flex;align-items:center;gap:3px;min-height:44px;padding:0 8px 3px 14px}
 .ly-list-head[hidden],.ly-list[hidden]{display:none}
 .ly-count{font-size:var(--ed-fs-small);font-weight:var(--ed-w-value);color:var(--ed-ink-on)}
 .ly-list-head .ly-note{flex:1}
-.ly-add{margin-left:auto;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px 0 12px;border:4px solid transparent;border-left-width:0;border-right-width:0;border-radius:var(--ed-r-full);background:var(--ed-key-fill);background-clip:padding-box;color:var(--ed-ink-on);font-size:var(--ed-fs-small);font-weight:500}
-.ly-list{display:flex;flex-direction:column;margin:0 8px;border-radius:var(--ed-r-m);overflow:hidden;background:var(--ed-surface-2)}
-.ly-row{position:relative;display:flex;align-items:center;gap:8px;min-height:56px;padding:0 4px 0 0;border-bottom:1px solid var(--ed-line);background:var(--ed-surface-2);transition:transform var(--ed-d-fast) var(--ed-ease-out)}
-.ly-row:last-child{border-bottom:0}
+.ly-add{margin-left:auto;display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 14px;border-radius:var(--ed-key-radius);background:var(--ed-tile);color:var(--ed-ink-on);font-size:var(--ed-fs-small);font-weight:500}
+.ly-list{display:flex;flex-direction:column;gap:3px;margin:0 8px;border-radius:var(--ed-r-l);overflow:hidden}
+.ly-row{position:relative;display:flex;align-items:center;gap:8px;min-height:58px;padding:0 4px 0 0;background:var(--ed-tile);transition:transform var(--ed-d-fast) var(--ed-ease-out)}
 .ly-row.chosen{background:var(--ed-surface-3);box-shadow:inset 3px 0 0 var(--ed-red)}
 .ly-row.lifted{z-index:2;transition:none;box-shadow:inset 3px 0 0 var(--ed-red),0 10px 24px rgba(0,0,0,.6)}
 .ly-row.hidden .ly-row-name,.ly-row.hidden .ly-kind{opacity:.45}
@@ -174,21 +169,20 @@
 .ly-num{width:56px;min-height:44px;box-sizing:border-box;font:inherit;font-size:var(--ed-fs-input);text-align:center;color:var(--ed-ink-on);background:var(--ed-surface-2);border:1px solid var(--ed-line-strong);border-radius:var(--ed-r-pic)}
 .ly-ratio-colon{color:var(--ed-ink-3)}
 .ly-ratio .ly-chip:last-child{margin-left:auto;padding:0 13px}
-.ly-size{display:flex;align-items:center;gap:8px;padding:6px 12px 2px 16px;font-size:var(--ed-fs-label);color:var(--ed-ink-3)}
+.ly-size{display:flex;align-items:center;gap:8px;padding:0 8px 0 16px;font-size:var(--ed-fs-label);color:var(--ed-ink-3)}
 .ly-size .ly-text-key{margin-left:auto}
-.ly-angle{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 12px 4px}
-.ly-angle>:first-child{justify-self:start}.ly-angle>:last-child{justify-self:end}
-.ly-angle-value{font-size:var(--ed-fs-title);font-weight:var(--ed-w-value);color:var(--ed-ink-on)}
-.ly-ruler{position:relative;height:48px;margin:0 16px;overflow:hidden;touch-action:pan-y;cursor:ew-resize;border-radius:var(--ed-r-s);background:var(--ed-window-fill);mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent)}
-.ly-ruler-ticks{position:absolute;left:50%;top:0;bottom:0;display:flex;align-items:flex-start;will-change:transform}
+/* straighten: a tile as wide as the strip's, its scale running under a fixed red mark, the angle over it */
+.ly-angle{display:flex;gap:3px;margin:0 8px;border-radius:var(--ed-r-l);overflow:hidden}
+.ly-angle .t2-act{flex:0 0 54px;height:66px}
+.ly-angle-value{position:absolute;left:0;right:0;top:9px;text-align:center;font-size:24px;line-height:24px;color:var(--ed-ink-on);pointer-events:none}
+.ly-ruler{position:relative;flex:1;min-width:0;height:66px;overflow:hidden;touch-action:pan-y;cursor:ew-resize;background:var(--ed-tile)}
+.ly-ruler-ticks{position:absolute;left:50%;top:40px;bottom:0;display:flex;align-items:flex-end;will-change:transform}
 .ly-tick{position:relative;width:12px;flex:none;height:100%}
-.ly-tick::before{content:'';position:absolute;left:0;top:8px;width:1px;height:8px;background:var(--ed-ink-off)}
-.ly-tick.long::before{height:14px;background:var(--ed-ink-3)}
-.ly-tick.zero::before{background:var(--ed-ink-on)}
-.ly-tick-l{position:absolute;left:0;top:29px;transform:translateX(-50%);font-size:var(--ed-fs-micro);line-height:1;color:var(--ed-ink-3)}
-.ly-tick.zero .ly-tick-l{color:var(--ed-ink-on)}
-.ly-ruler-mark{position:absolute;left:50%;top:2px;height:24px;width:2px;margin-left:-1px;border-radius:1px;background:var(--ed-red)}
-.ly-ruler.fine .ly-ruler-mark{width:3px}
+.ly-tick::before{content:'';position:absolute;left:0;bottom:0;width:1px;height:9px;background:#585858}
+.ly-tick.long::before{height:16px;background:#8c8c8c}
+.ly-tick.zero::before{height:16px;background:var(--ed-ink-on)}
+.ly-ruler-mark{position:absolute;left:50%;bottom:0;height:22px;width:3px;margin-left:-1.5px;background:var(--ed-red)}
+.ly-ruler.fine .ly-ruler-mark{width:5px;margin-left:-2.5px}
 .ly-stroke,.ly-stroke-live{fill:none;stroke-linecap:round;stroke-linejoin:round}
 .ly-stroke.spot{stroke:rgba(255,255,255,.22)}
 .ly-stroke.source{stroke:rgba(255,255,255,.1)}

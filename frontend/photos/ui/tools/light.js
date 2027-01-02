@@ -32,27 +32,33 @@ function tonemapRow(el) {
 
 /** The levels' histogram strip: the photo's luma with the input points marked (black, midtone, white). @param {HTMLElement} el */
 function levelsHistogram(el) {
-  const c = h('canvas', { class: 't2-lv-hist', width: '512', height: '96', 'aria-hidden': 'true' });
+  const c = h('canvas', { class: 't2-lv-hist', width: '512', height: '156', 'aria-hidden': 'true' });
   el.append(c);
   const visible = () => c.isConnected && !c.closest('[hidden]') && c.getClientRects().length > 0;
-  const paint = async () => {
-    if (!visible()) return;
-    const hg = await deps.engine.histogram(), g = c.getContext('2d');
+  let bins = /** @type {Float64Array | null} */ (null), stamp = -1;
+  const draw = () => {
+    const g = c.getContext('2d');
     if (!g) return;
-    g.clearRect(0, 0, 512, 96);
-    if (hg) {
-      let top = 1; const lum = new Float64Array(256);
-      for (let i = 0; i < 256; i++) { lum[i] = (hg.r[i] + hg.g[i] + hg.b[i]) / 3; if (i > 2 && i < 253) top = Math.max(top, lum[i]); }
-      g.fillStyle = 'rgba(242,242,242,0.28)'; g.beginPath(); g.moveTo(0, 96);
-      for (let i = 0; i < 256; i++) g.lineTo(i * 2, 96 - Math.min(1, lum[i] / top) * 90);
-      g.lineTo(512, 96); g.fill();
-    }
+    g.clearRect(0, 0, 512, 156);
+    if (bins) { g.fillStyle = '#5a5a5a'; g.beginPath(); g.moveTo(0, 144); for (let i = 0; i < 256; i++) g.lineTo(i * 2, 144 - bins[i] * 134); g.lineTo(512, 144); g.fill(); }
     const d = deps.doc(), b = Number(d.get('levels.black')), w = Number(d.get('levels.white')), gm = Number(d.get('levels.gamma'));
     const mid = b + (w - b) * Math.pow(0.5, 1 / gm);
-    for (const [x, col] of /** @type {[number, string][]} */ ([[b, '#0b0b0b'], [mid, '#8e8e8e'], [w, '#f2f2f2']])) { g.fillStyle = col; g.strokeStyle = '#ff4322'; g.lineWidth = 2; g.beginPath(); g.moveTo(x * 2, 96); g.lineTo(x * 2 - 7, 84); g.lineTo(x * 2 + 7, 84); g.closePath(); g.fill(); g.stroke(); }
+    g.fillStyle = '#ff4322'; g.fillRect(0, 144, 512, 2);
+    for (const x of [b, mid, w]) { const X = Math.max(8, Math.min(504, x * 2)); g.fillRect(x * 2 - 1, 10, 1.5, 134); g.beginPath(); g.moveTo(X, 142); g.lineTo(X - 8, 156); g.lineTo(X + 8, 156); g.fill(); }
+  };
+  const paint = async () => {
+    if (!visible()) return;
+    draw();
+    if (stamp === deps.engine.stamp()) return;
+    stamp = deps.engine.stamp();
+    const hg = await deps.engine.histogram();
+    if (!hg) return;
+    let top = 1; const lum = new Float64Array(256);
+    for (let i = 0; i < 256; i++) { lum[i] = (hg.r[i] + hg.g[i] + hg.b[i]) / 3; if (i > 2 && i < 253) top = Math.max(top, lum[i]); }
+    bins = lum.map((x) => Math.min(1, x / top)); draw();
   };
   void paint();
-  onRefresh(() => { if (visible() && !deps.drafting()) void paint(); });
+  onRefresh(() => { if (!visible()) return; if (deps.drafting()) draw(); else void paint(); });
 }
 
 registerTool('light', {
@@ -63,6 +69,7 @@ registerTool('light', {
     controlSection({ id: 'presence', title: 'Presence', tab: 'light', paths: PRESENCE, open: true }),
     curvesSection(),
     controlSection({ id: 'levels', title: 'Levels', tab: 'light', paths: LEVELS, open: false,
+      strip: boardFor('levels', () => [LEVELS], { 'levels.outBlack': 'Out black', 'levels.outWhite': 'Out white' }),
       before: (el) => { const w = wip(LEVELS); if (w) el.append(w); levelsHistogram(el); } }),
   ],
   peek: boardFor('light', () => [EXPOSURE.filter((p) => p !== 'light.brightness'), ['light.brightness', ...PRESENCE, door('curves', 'Curve', 'curve'), door('levels', 'Levels', 'levels')]]),

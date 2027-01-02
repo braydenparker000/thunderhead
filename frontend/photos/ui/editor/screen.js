@@ -8,8 +8,9 @@ import * as deps from './deps.js';
 import { createSheet, TABS, toolEvents, toolOf } from './sheet.js';
 import { tabRow } from './tabs.js';
 import { topbar } from './topbar.js';
-import { openMenu, openHistory, copy, paste } from './menu.js';
+import { openMenu, openHistory, copy, paste, resetAll } from './menu.js';
 import { openFind } from './find.js';
+import { target } from './target.js';
 import { popRoot, popOpen, closeAll } from './pop.js';
 import { drawHistogram } from './info.js';
 import { photoArea, stopPicking } from './pick.js';
@@ -44,7 +45,7 @@ export async function mountEditor(el, o = {}) {
     menu: () => openMenu({ histogram: () => { if (!histOn && sheet.height() === 'full') sheet.setHeight('peek'); setHist(!histOn); }, narrow: root.clientWidth < 420 }),
     exportIt: () => deps.openExport(),
   });
-  const tabs = tabRow({ onPick: (id) => show(id), onAgain: () => sheet.toggle(), auto: () => { deps.engine.auto(); deps.tick('end'); }, find: () => openFind() });
+  const tabs = tabRow({ onPick: (id) => show(id), onAgain: () => sheet.toggle(), auto: () => { deps.engine.auto(); deps.tick('end'); }, find: () => find() });
   const docked = () => root.dataset.layout === 'docked';
   const sheet = createSheet(sheetEl, {
     tabsEl: tabs.el, subsEl: tabs.subs, docked, start: deps.setting('ui.sheetStart', 'peek'),
@@ -52,6 +53,20 @@ export async function mountEditor(el, o = {}) {
     onTab: (id) => { tabs.select(id); try { sessionStorage.setItem(TAB_KEY, id); } catch { /* not kept */ } },
   });
   sheetEl.append(dialSlot);
+  const aim = target({ tab: () => sheet.tab(), alone: () => sheet.alone() });
+  /** Finds any tool, and what the screen itself can do. */
+  const find = () => openFind([
+    { id: 'target', name: 'Drag on the photo', where: 'Light, Color', icon: 'target', words: 'point pick tone part touch targeted', run: () => { if (!['light', 'color'].includes(sheet.tab())) show('light'); if (!aim.on()) aim.toggle(); } },
+    { id: 'auto', name: 'Auto light', where: 'Edit', icon: 'magic-wand', words: 'automatic fix enhance', run: () => { deps.engine.auto(); } },
+    { id: 'upright', name: 'Upright', where: 'Crop', icon: 'upright', words: 'straighten buildings perspective vertical lines crooked auto', run: () => { show('crop'); document.dispatchEvent(new CustomEvent('tools:upright')); } },
+    { id: 'compare', name: 'Before and after', where: 'View', icon: 'compare', words: 'compare original side by side', run: () => bar.toggleCompare() },
+    { id: 'scopes', name: 'Scopes', where: 'View', icon: 'chart-bar', words: 'histogram waveform vectorscope clipping', run: () => setHist(!histOn) },
+    { id: 'versions', name: 'Versions', where: 'Photo', icon: 'clock-counter-clockwise', words: 'history snapshot variant undo copy virtual', run: openHistory },
+    { id: 'copy', name: 'Copy settings', where: 'Photo', icon: 'copy', words: 'sync batch', run: () => void copy(true) },
+    { id: 'paste', name: 'Paste settings', where: 'Photo', icon: 'paste', words: 'sync batch', run: () => void paste(false) },
+    { id: 'reset', name: 'Reset all', where: 'Photo', icon: 'arrow-counter-clockwise', words: 'start over clear original', run: () => void resetAll() },
+    { id: 'export', name: 'Export', where: 'Photo', icon: 'export', words: 'save share jpeg download', run: () => deps.openExport() },
+  ]);
   root.append(bar.el, photo, sheetEl);
   el.append(root);
   popRoot(root); photoArea(photo);
@@ -62,10 +77,10 @@ export async function mountEditor(el, o = {}) {
   const offTap = vw?.onTap ? vw.onTap(() => bare(!root.classList.contains('bare'))) : () => {};
   const offAid = vw?.onAid ? vw.onAid((/** @type {any} */ st) => { histOn = !!st?.scope; hist.hidden = true; bar.histogram(histOn); }) : () => {};
   if (vw?.aidState) { histOn = !!vw.aidState()?.scope; bar.histogram(histOn); }
-  photo.append(hist, status);   // (over the photo; .t2-hist only shows when viewer is absent)
+  photo.append(hist, status, aim.el);   // (over the photo; .t2-hist only shows when viewer is absent)
 
   /** @param {string} id */
-  function show(id) { if (!TABS.includes(/** @type {any} */ (id))) return; stopPicking(); root.classList.remove('bare'); sheet.show(id); deps.setRoute?.({ tool: id }); syncDial(); }
+  function show(id) { if (!TABS.includes(/** @type {any} */ (id))) return; stopPicking(); root.classList.remove('bare'); sheet.show(id); aim.sync(); deps.setRoute?.({ tool: id }); syncDial(); }
   const setHist = (/** @type {boolean} */ on) => {
     if (vw?.toggleAid) { vw.toggleAid('scope', on); histOn = !!vw.aidState?.()?.scope; hist.hidden = true; bar.histogram(histOn); return; }
     histOn = on; hist.hidden = !on; bar.histogram(on); if (on) void paintHist();
@@ -151,6 +166,8 @@ export async function mountEditor(el, o = {}) {
     if (k === 'y' && vw?.toggleCompare) { done(); vw.toggleCompare(); return; }
     if (e.key === '\\') { done(); bar.toggleCompare(); return; }
     if (k === 'h') { done(); setHist(!histOn); return; }
+    if (e.key === '/') { done(); find(); return; }
+    if (k === 't') { done(); if (!aim.el.hidden) aim.toggle(); return; }
     if (k === 'f') { done(); bare(!root.classList.contains('bare')); return; }
     if ((k === 'z' || e.key === ' ') && !t.closest('button, [role=slider], [role=tab]')) { done(); void deps.zoomToggle(); return; }
   };
@@ -168,7 +185,7 @@ export async function mountEditor(el, o = {}) {
     route: (r) => { if (r.tool && r.tool !== sheet.tab()) show(r.tool); },
     tab: () => sheet.tab(), height: () => sheet.height(), setHeight: sheet.setHeight,
     unmount: () => {
-      closeAll(); stopPicking(); clearTimeout(dotsT); dotsT = 0; d.destroy();
+      closeAll(); stopPicking(); clearTimeout(dotsT); dotsT = 0; d.destroy(); aim.end();
       activeEvents.removeEventListener('active', syncDial);
       deps.settingEvents.removeEventListener('change', syncDial);
       document.removeEventListener('keydown', keys); document.removeEventListener('tools:zoom', onZoom); document.removeEventListener('tools:tab', onTab);

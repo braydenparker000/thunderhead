@@ -8,6 +8,7 @@
 // engine uses (engine/grade.js `tangents`, copied here so the control has no engine import; tests hold them equal).
 import { h } from './h.js';
 import { stepper } from './basic.js';
+import { icon } from './icons.js';
 
 /** @typedef {[number, number][]} Pts */
 /** Fritsch–Carlson monotone tangents, as engine/grade.js. @param {Pts} pts @returns {number[]} */
@@ -65,23 +66,25 @@ const SV = 'http://www.w3.org/2000/svg';
 const s = (/** @type {string} */ tag, /** @type {Record<string, string>} */ a = {}) => { const e = document.createElementNS(SV, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); return e; };
 
 /** A curve editor. `onInput` while a point moves (each display frame at most), `onCommit` once a gesture ends.
- * @param {{ points: Pts | null, channel: string, label?: string, onInput: (p: Pts) => void, onCommit: (p: Pts) => void }} o */
+ * @param {{ points: Pts | null, channel: string, label?: string, onInput: (p: Pts) => void, onCommit: (p: Pts) => void, wide?: number }} o `wide`: its width over its height */
 export function curveEditor(o) {
+  const W = Math.round(256 * (o.wide || 1)), g4 = (/** @type {number} */ k) => (W * k) / 4;
   let pts = /** @type {Pts} */ ((o.points && o.points.length >= 2 ? o.points : LINEAR).map((p) => [p[0], p[1]]));
   let sel = Math.min(1, pts.length - 1), ch = o.channel;
-  const hist = s('path', { class: 't2-cv-hist' }), grid = s('path', { class: 't2-cv-grid', d: 'M64 0V256M128 0V256M192 0V256M0 64H256M0 128H256M0 192H256' });
-  const diag = s('path', { class: 't2-cv-diag', d: 'M0 256L256 0' }), line = s('path', { class: 't2-cv-line' }), dots = s('g');
-  const svg = s('svg', { viewBox: '-6 -6 268 268', class: 't2-cv-svg', 'aria-hidden': 'true' });
+  const hist = s('path', { class: 't2-cv-hist' }), grid = s('path', { class: 't2-cv-grid', d: `M${g4(1)} 0V256M${g4(2)} 0V256M${g4(3)} 0V256M0 64H${W}M0 128H${W}M0 192H${W}` });
+  const diag = s('path', { class: 't2-cv-diag', d: `M0 256L${W} 0` }), line = s('path', { class: 't2-cv-line' }), dots = s('g');
+  const svg = s('svg', { viewBox: `-6 -6 ${W + 12} 268`, class: 't2-cv-svg', 'aria-hidden': 'true' });
   svg.append(hist, grid, diag, line, dots);
   const box = h('div', { class: 't2-cv-box', role: 'application', tabindex: '0', 'aria-label': `${o.label || 'Tone curve'}: tap to add a point, drag to move it, two taps remove it` }, svg);
-  const inS = stepper({ label: 'Input', value: 0, min: 0, max: 255, step: 1, onChange: (v) => { pts = movePoint(pts, sel, v / 255, pts[sel][1]); draw(); o.onCommit(pts); } });
-  const outS = stepper({ label: 'Output', value: 0, min: 0, max: 255, step: 1, onChange: (v) => { pts = movePoint(pts, sel, pts[sel][0], v / 255); draw(); o.onCommit(pts); } });
-  const del = h('button', { type: 'button', class: 't2-key', 'aria-label': 'Delete the selected point' }, 'Delete point');
+  box.style.aspectRatio = `${W + 12} / 268`;
+  const inS = stepper({ label: 'In', value: 0, min: 0, max: 255, step: 1, onChange: (v) => { pts = movePoint(pts, sel, v / 255, pts[sel][1]); draw(); o.onCommit(pts); } });
+  const outS = stepper({ label: 'Out', value: 0, min: 0, max: 255, step: 1, onChange: (v) => { pts = movePoint(pts, sel, pts[sel][0], v / 255); draw(); o.onCommit(pts); } });
+  const del = h('button', { type: 'button', class: 't2-key', 'aria-label': 'Delete the selected point' }, icon('trash', 20));
   del.addEventListener('click', () => { if (sel > 0 && sel < pts.length - 1) { pts = removePoint(pts, sel); sel = Math.max(0, sel - 1); draw(); o.onCommit(pts); } });
   const el = h('div', { class: 't2-cv' }, box, h('div', { class: 't2-cv-io' }, inS.el, outS.el, del));
 
   function draw() {
-    const m = tangents(pts), X = (/** @type {number} */ u) => (u * 256).toFixed(1), Y = (/** @type {number} */ v) => (256 - v * 256).toFixed(1);
+    const m = tangents(pts), X = (/** @type {number} */ u) => (u * W).toFixed(1), Y = (/** @type {number} */ v) => (256 - v * 256).toFixed(1);
     let d = `M${X(0)} ${Y(through(pts, 0, m))}`;
     for (let i = 1; i <= 64; i++) { const x = i / 64; d += `L${X(x)} ${Y(Math.max(0, Math.min(1, through(pts, x, m))))}`; }
     line.setAttribute('d', d); line.style.stroke = INK[ch] || INK.rgb;
@@ -95,16 +98,16 @@ export function curveEditor(o) {
   let d = null, lastTap = { i: -1, t: -1e9 };
   box.addEventListener('pointerdown', (e) => {
     if (d) return;
-    const r = svg.getBoundingClientRect(), k = r.width / 268, u = ((e.clientX - r.left) / k - 6) / 256, v = 1 - ((e.clientY - r.top) / k - 6) / 256;
-    let best = -1, bd = 0.07;
-    pts.forEach(([pu, pv], i) => { const dd = Math.hypot(pu - u, pv - v); if (dd < bd) { bd = dd; best = i; } });
+    const r = svg.getBoundingClientRect(), k = r.width / (W + 12), u = ((e.clientX - r.left) / k - 6) / W, v = 1 - ((e.clientY - r.top) / k - 6) / 256;
+    let best = -1, bd = 20;
+    pts.forEach(([pu, pv], i) => { const dd = Math.hypot((pu - u) * W, (pv - v) * 256); if (dd < bd) { bd = dd; best = i; } });
     if (best < 0) {
       const [next, i] = addPoint(pts, c01(u));
       if (i < 0) return;
       pts = next; best = i; o.onInput(pts);
     }
     sel = best; draw();
-    d = { id: e.pointerId, x: e.clientX, y: e.clientY, w: r.width * (256 / 268), left: r.left, top: r.top, i: best, p0: [pts[best][0], pts[best][1]], fine: false, moved: false, t: e.timeStamp, timer: 0, raf: 0 };
+    d = { id: e.pointerId, x: e.clientX, y: e.clientY, w: r.width * (W / (W + 12)), left: r.left, top: r.top, i: best, p0: [pts[best][0], pts[best][1]], fine: false, moved: false, t: e.timeStamp, timer: 0, raf: 0 };
     d.timer = window.setTimeout(() => { if (d && !d.moved) { d.fine = true; box.classList.add('fine'); } }, 350);
     try { box.setPointerCapture(e.pointerId); } catch { /* still dragged */ }
   });
@@ -113,7 +116,7 @@ export function curveEditor(o) {
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     if (!d.moved && Math.hypot(dx, dy) < 4) return;
     d.moved = true; clearTimeout(d.timer);
-    const f = d.fine ? 0.25 : 1, x = d.p0[0] + (dx / d.w) * f, y = d.p0[1] - (dy / d.w) * f;
+    const f = d.fine ? 0.25 : 1, x = d.p0[0] + (dx / d.w) * f, y = d.p0[1] - ((dy * W) / 256 / d.w) * f;
     const out = y < -0.25 || y > 1.25;   // dragged far out: shown as going
     box.classList.toggle('removing', out && d.i > 0 && d.i < pts.length - 1);
     pts = movePoint(pts, d.i, x, y);
@@ -154,8 +157,8 @@ export function curveEditor(o) {
       if (!bins) { hist.setAttribute('d', ''); return; }
       let top = 1; for (let i = 2; i < 254; i++) top = Math.max(top, bins[i]);
       let p = 'M0 256';
-      for (let i = 0; i < 256; i += 2) p += `L${i} ${(256 - Math.min(1, bins[i] / top) * 230).toFixed(1)}`;
-      hist.setAttribute('d', `${p}L256 256Z`);
+      for (let i = 0; i < 256; i += 2) p += `L${((i / 256) * W).toFixed(1)} ${(256 - Math.min(1, bins[i] / top) * 230).toFixed(1)}`;
+      hist.setAttribute('d', `${p}L${W} 256Z`);
     },
     points: () => pts,
   };

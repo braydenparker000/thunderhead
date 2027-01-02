@@ -8,24 +8,36 @@
 import { h } from '../controls/h.js';
 import { icon } from '../controls/icons.js';
 import { sign, signOf } from '../controls/signs.js';
-import { mapping } from '../controls/slider.js';
+import { mapping, slider } from '../controls/slider.js';
 import { toolEvents, toolOf } from '../editor/sheet.js';
 import * as deps from '../editor/deps.js';
 import { active, activeEvents, bindSlider, onRefresh, setActive } from './kit.js';
 
 /** A tile that is no slider: a tool to open (`open`: its section's id), something to do (`run`), a switch or a choice of a
  * few (a control's path: each tap takes the next). @typedef {{ id: string, title: string, icon?: string, open?: string, run?: () => void, path?: string,
- *   on?: () => boolean, edited?: () => boolean, hidden?: () => boolean }} Key */
-/** @typedef {string | Key} Item a control's path, or a key */
+ *   on?: () => boolean, tool?: boolean, edited?: () => boolean, hidden?: () => boolean }} Key `on`: whether it is on now; `tool`: one of a few
+ * tools of which one is in hand (it wears the white tag) */
+/** A control that is not the document's by a path (a spot's size, a colour range's width): `get` its value, `put` a new one (`done`: the
+ * finger has let go; `g`: the gesture). @typedef {{ id: string, control: any, sign?: string, start: () => number, get: () => number, put: (v: number, g: string, done: boolean) => void }} Own */
+/** @typedef {string | Key | Own} Item a control's path, a control of the caller's own, or a key */
+
+/** A control of the caller's own, in full. @param {string} id @param {string} label what it is called @param {{ min?: number, max?: number, step?: number, def?: number, unit?: string,
+ *   format?: (v: number) => string, start?: () => number, sign?: string, get: () => number, put: (v: number, g: string, done: boolean) => void }} o @returns {Own} */
+export function own(id, label, o) {
+  const def = o.def ?? 0, step = o.step || 1, min = o.min ?? 0;
+  return { id, sign: o.sign || signOf(id), get: o.get, put: o.put, start: o.start || (() => def),
+    control: { id, label, min, max: o.max ?? 100, step, def, fine: step / 10, unit: o.unit || '', format: o.format || ((/** @type {number} */ v) => `${min < 0 && Math.round(v) > 0 ? '+' : v < -0.5 ? '−' : ''}${Math.abs(Math.round(v))}${o.unit || ''}`) } };
+}
 
 /** What a narrow tile calls a control whose own name is long. */
-const SHORT = /** @type {Record<string, string>} */ ({ Highlights: 'Highs', Saturation: 'Satur.', Brightness: 'Bright', 'Chrome blue': 'Blue', 'Color Chrome': 'Chrome', Sharpening: 'Sharpen', Roundness: 'Round', 'Purple hue from': 'From', 'Purple hue to': 'To', 'Green hue from': 'From', 'Green hue to': 'To' });
+const SHORT = /** @type {Record<string, string>} */ ({ Highlights: 'Highs', Saturation: 'Satur.', Brightness: 'Bright', 'Chrome blue': 'Blue', 'Color Chrome': 'Chrome', Sharpening: 'Sharpen', Roundness: 'Round', 'Purple hue from': 'From', 'Purple hue to': 'To', 'Green hue from': 'From', 'Green hue to': 'To', 'Black point': 'Black', 'White point': 'White', 'Shadow tint': 'Shadows', Lightness: 'Light', Luminance: 'Light', 'Lightness range': 'Lights', 'Saturation range': 'Satur.', Smoothness: 'Smooth', Uniformity: 'Even', 'Brush size': 'Size', 'Part strength': 'Strength' });
 
 /** The board of a tab, for its tool's `peek`. `rows()` says what stands in each row now (a row may follow the tile in hand:
  * a vignette's own four controls). `labels`: a fuller name where the control's own is ambiguous out of its section.
- * @param {string} tab @param {() => Item[][]} rows @param {Record<string, string>} [labels] @returns {(el: HTMLElement) => () => void} */
-export function boardFor(tab, rows, labels = {}) {
-  const shown = (/** @type {Item} */ it) => (typeof it === 'string' ? deps.renders(it) && !!deps.controlAt(it) : !it.hidden?.() && (!it.path || deps.renders(it.path)));
+ * `listen`: what tells it of changes, where that is not the document (the masks' store, a tool's own settings).
+ * @param {string} tab @param {() => Item[][]} rows @param {Record<string, string>} [labels] @param {(fn: () => void) => () => void} [listen] @returns {(el: HTMLElement) => () => void} */
+export function boardFor(tab, rows, labels = {}, listen = onRefresh) {
+  const shown = (/** @type {Item} */ it) => (typeof it === 'string' ? deps.renders(it) && !!deps.controlAt(it) : 'put' in it ? true : !it.hidden?.() && (!it.path || deps.renders(it.path)));
   const idOf = (/** @type {Item} */ it) => (typeof it === 'string' ? it : it.id);
   return (el) => {
     /** @typedef {{ el: HTMLElement, set: () => void, on: (yes: boolean) => void, grab?: (e: PointerEvent) => void, destroy: () => void }} Tile */
@@ -33,27 +45,34 @@ export function boardFor(tab, rows, labels = {}) {
     const board = h('div', { class: 't2-board', role: 'group', 'aria-label': 'Controls' });
     el.replaceChildren(board);
 
-    /** @param {string} p @returns {Tile} */
-    const control = (p) => {
-      const c = /** @type {any} */ (deps.controlAt(p)), name = labels[p] || c.label, m = mapping(c, c.unit === 'K' ? 'log' : 'linear'), zero = c.min < 0 && c.max > 0 ? m.pos(0) : 0;
-      const mark = sign(signOf(p), 24), short = SHORT[name] || name, says = h('span', { class: 't2-tl-l' }, short), fill = h('i', { class: 't2-tl-fill' });
+    const isKey = (/** @type {Item} */ it) => typeof it !== 'string' && !('put' in it);
+    /** @param {string | Own} it @returns {Tile} */
+    const control = (it) => {
+      const own = typeof it === 'string' ? null : it, p = own ? own.id : /** @type {string} */ (it);
+      const c = /** @type {any} */ (own ? own.control : deps.controlAt(p)), name = labels[p] || c.label, m = mapping(c, c.unit === 'K' ? 'log' : 'linear'), zero = c.min < 0 && c.max > 0 ? m.pos(0) : 0;
+      const now = () => { if (own) { const v = own.get(); return { v, moved: Math.abs(v - own.start()) > 1e-6 }; } const d = deps.doc(); return { v: Number(d.get(p)), moved: d.edited(p) }; };
+      const travel = () => board.clientWidth - 24;
+      const made = () => (own ? slider({ control: c, label: name, value: own.get(), start: own.start(), sign: own.sign, travel, onInput: (v, how) => own.put(v, how.gesture, false), onCommit: (v, how) => own.put(v, how.gesture, true) })
+        : bindSlider(p, { tab, label: labels[p], travel }));
+      const mark = sign(own?.sign || signOf(p), 24), short = SHORT[name] || name, says = h('span', { class: 't2-tl-l' }, short), fill = h('i', { class: 't2-tl-fill' });
       const face = h('button', { type: 'button', class: 't2-tl-face', 'aria-label': name }, fill, mark.el, says);
       const box = h('div', { class: 't2-tl', dataset: { path: p } }, face);
       let s = /** @type {import('../controls/slider.js').Slider | null} */ (null);
       face.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button !== 0) return; e.preventDefault(); setActive(tab, p); s?.grab(e); });
       face.addEventListener('click', (e) => { if (e.detail === 0) { setActive(tab, p); s?.track.focus({ preventScroll: true }); } });   // (from a keyboard: on to its slider)
       const set = () => {
-        const d = deps.doc(), v = Number(d.get(p)), at = Math.max(0, Math.min(1, m.pos(v))), moved = d.edited(p), t = moved ? c.format(v) : short;
+        const { v, moved } = now(), at = Math.max(0, Math.min(1, m.pos(v))), t = moved ? c.format(v) : short;
         mark.set(zero ? (at - zero) / (at < zero ? zero : 1 - zero) : 2 * at - 1);
         fill.style.transform = `translateX(${(Math.min(zero, at) * 100).toFixed(2)}%) scaleX(${moved ? Math.abs(at - zero).toFixed(4) : 0})`;
         if (says.textContent !== t) says.textContent = t;
         box.classList.toggle('edited', moved);
         face.setAttribute('aria-label', moved ? `${name}, ${c.format(v)}` : name);
+        if (own && s) { s.setStart(own.start()); s.set(v); }
       };
       return {
         el: box, set, grab: (e) => s?.grab(e),
         on: (yes) => {
-          if (yes && !s) { s = bindSlider(p, { tab, label: labels[p], travel: () => board.clientWidth - 24 }); box.append(s.el); }
+          if (yes && !s) { s = made(); box.append(s.el); }
           box.classList.toggle('on', yes); face.tabIndex = yes ? -1 : 0;
           if (s) { s.el.inert = !yes; s.active(yes); }
         },
@@ -64,7 +83,8 @@ export function boardFor(tab, rows, labels = {}) {
     const key = (k) => {
       const c = k.path ? /** @type {any} */ (deps.controlAt(k.path)) : null, says = h('span', { class: 't2-tl-l' }, k.title);
       const face = h('button', { type: 'button', class: 't2-tl-face', 'aria-label': k.title }, k.icon ? icon(k.icon, 24) : sign(signOf(k.path || ''), 24).el, says);
-      const box = h('div', { class: `t2-tl ${k.path ? 'choice' : 'door'}`, dataset: { key: k.id } }, face);
+      const box = h('div', { class: `t2-tl ${k.path || k.on ? 'choice' : 'door'}`, dataset: { key: k.id } }, face);
+      if (k.tool) box.classList.add('tool');
       face.addEventListener('click', () => {
         if (k.path && c) {
           const d = deps.doc(), v = d.get(k.path), next = c.type === 'toggle' ? !v : c.options[(c.options.indexOf(v) + 1) % c.options.length];
@@ -77,8 +97,9 @@ export function boardFor(tab, rows, labels = {}) {
         set: () => {
           const v = k.path ? deps.doc().get(k.path) : null, moved = k.edited?.() ?? (k.path ? deps.doc().edited(k.path) : edited(k.open || ''));
           box.classList.toggle('edited', moved); box.classList.toggle('lit', k.on?.() ?? (c?.type === 'toggle' && !!v));
+          if (k.on) face.setAttribute('aria-pressed', String(k.on()));
           if (c) { const t = `${k.title} ${word(c, v)}`; if (face.getAttribute('aria-label') !== t) { face.setAttribute('aria-label', t); says.replaceChildren(h('b', {}, word(c, v)), ` ${k.title}`); } }
-          else face.setAttribute('aria-label', moved ? `${k.title}, changed` : k.title);
+          else { face.setAttribute('aria-label', moved && k.open ? `${k.title}, changed` : k.title); if (says.textContent !== k.title) says.textContent = k.title; }
         },
       };
     };
@@ -89,9 +110,10 @@ export function boardFor(tab, rows, labels = {}) {
     let sig = '';
     const lay = (first = false) => {
       const now = rows().map((r) => r.filter(shown)).filter((r) => r.length), s = now.map((r) => r.map(idOf).join()).join('|');
+      // (a row that took the place of another's: the tile in hand stays in hand while it still stands somewhere)
       if (s === sig) return;
       sig = s;
-      const keep = new Set(now.flat().map(idOf)), list = now.flat().filter((it) => typeof it === 'string');
+      const keep = new Set(now.flat().map(idOf)), list = now.flat().filter((it) => !isKey(it)).map(idOf);
       for (const [id, t] of tiles) if (!keep.has(id)) { t.destroy(); tiles.delete(id); }
       const at = active(tab);
       if (!list.includes(at)) { const p = /** @type {string} */ (list[0] || ''); if (first) queueMicrotask(() => setActive(tab, p)); else setActive(tab, p); }
@@ -99,7 +121,7 @@ export function boardFor(tab, rows, labels = {}) {
         const row = h('div', { class: 't2-tl-row' }); let k = 0;
         for (const it of r) {
           const id = idOf(it); let t = tiles.get(id);
-          if (!t) { t = typeof it === 'string' ? control(it) : key(it); tiles.set(id, t); if (!first) { t.el.classList.add('in'); t.el.style.setProperty('--k', String(k++)); } }
+          if (!t) { t = isKey(it) ? key(/** @type {Key} */ (it)) : control(/** @type {string | Own} */ (it)); tiles.set(id, t); if (!first) { t.el.classList.add('in'); t.el.style.setProperty('--k', String(k++)); } }
           row.append(t.el);
         }
         return row;
@@ -115,8 +137,10 @@ export function boardFor(tab, rows, labels = {}) {
     lay(true); mark(); fill();
     const hear = (/** @type {Event} */ e) => { if (/** @type {CustomEvent} */ (e).detail.tab !== tab) return; lay(); mark(); fill(); };
     activeEvents.addEventListener('active', hear);
-    const off = onRefresh(() => { lay(); mark(); fill(); });
-    return () => { activeEvents.removeEventListener('active', hear); off(); for (const t of tiles.values()) t.destroy(); tiles.clear(); };
+    const end = () => { activeEvents.removeEventListener('active', hear); off(); for (const t of tiles.values()) t.destroy(); tiles.clear(); };
+    let stood = false;   // (one in a section goes when its tab is drawn afresh)
+    const off = listen(() => { if (!board.isConnected) { if (stood) end(); return; } stood = true; lay(); mark(); fill(); });
+    return end;
   };
 }
 /** A section of a tab by its id. @param {string} tab @param {string} id */

@@ -89,7 +89,7 @@ export function createSheet(host, o) {
    * tall as it is, up to 66 %). @param {Height} hh */
   const px = (hh) => {
     const H = host.parentElement?.clientHeight || innerHeight, half = Math.round(H * 0.40) + 56;
-    if (solo && hh !== 'peek') return Math.min(Math.round(H * 0.66), tools());
+    if (solo && hh !== 'peek') return Math.min(Math.round(H * 0.68), tools());
     return hh === 'peek' ? PEEK : hh === 'half' ? half : Math.max(half, Math.min(Math.round(H * 0.74), tools()));
   };
   /** The height the sheet stands at now, in px: a tab's tools growing or folding at full move it. */
@@ -120,6 +120,7 @@ export function createSheet(host, o) {
     if (!sec) { solo = null; return; }
     for (const el of p.el.children) el.classList.toggle('alone', el === sec);
     host.classList.add('solo');
+    body.hidden = false;   // (before it is drawn: a histogram asks whether it is in sight)
     if (!sec.classList.contains('open')) { sec.classList.add('open'); p.open.get(id)?.(); }
     say(sec, s, true);
     body.scrollTop = 0;
@@ -244,6 +245,9 @@ export function createSheet(host, o) {
   toolEvents.addEventListener('open', (e) => { const { tab: t, section } = /** @type {CustomEvent} */ (e).detail; if (!host.isConnected) return; if (t !== tab) o.onOpen?.(t); openSection(section); });
   // (the strip asked for: a tool was found there)
   toolEvents.addEventListener('strip', (e) => { if (host.isConnected && /** @type {CustomEvent} */ (e).detail === tab && !o.docked?.()) { unsolo(); setHeight('peek', false); } });
+  // (a section grew or shrank while it stands alone)
+  toolEvents.addEventListener('rise', () => { if (host.isConnected && !solo) setHeight('full'); });
+  toolEvents.addEventListener('fit', () => { if (host.isConnected && solo) setHeight('full', false); });
   toolEvents.addEventListener('refresh', () => { if (tab && host.isConnected) refreshHeads(tab); });
 
   // the grabber: dragged, the sheet follows the finger and snaps to the nearest height; tapped, it steps up (peek → half → full → peek)

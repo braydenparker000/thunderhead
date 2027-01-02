@@ -8,10 +8,12 @@
 import * as deps from '../layers/deps.js';
 import * as store from '../layers/store.js';
 import { geo, setGeo, tools, mount as onPhoto, unmount as offPhoto, draw as redraw } from '../layers/cropframe.js';
-import { PRESETS, boxOf, fit, outSize, parseRatio, ratioOf, rectOf, shares } from '../layers/cropmath.js';
+import { PRESETS, boxOf, fit, guided, outSize, parseRatio, ratioOf, rectOf, shares } from '../layers/cropmath.js';
 import { setView, view } from '../layers/view.js';
 import { h, toast } from '../layers/dom.js';
 import { icon } from '../layers/icons.js';
+import { box, ink, ln, sheetOf } from '../controls/pen.js';
+import { boardFor, own } from './board.js';
 
 /** @typedef {import('../layers/engine.js').Crop} Crop */
 /** The crop with a new shape: the frame as large as fits, centred. @param {Crop} c @param {string} aspect @param {boolean} portrait */
@@ -20,20 +22,18 @@ function shaped(c, aspect, portrait) {
   return { ...c, aspect, portrait, rect: r ? shares(fit(r, bw, bh), bw, bh) : c.rect };
 }
 const sizeText = () => { const c = geo(), [uw, uh] = deps.engine.uncropped(), [w, hh] = outSize(c, uw, uh, deps.engine.cell()); return `${w.toLocaleString('en-US')} × ${hh.toLocaleString('en-US')} px · ${((w * hh) / 1e6).toFixed(1)} MP`; };
-const key = (/** @type {string} */ words, /** @type {boolean} */ on, /** @type {() => void} */ run, /** @type {string} */ ic = '', /** @type {string} */ label = '') => h('button', { type: 'button', class: `ly-chip${on ? ' on' : ''}`, 'aria-pressed': String(on), 'aria-label': label || null, onclick: run }, ic ? icon(ic, 20) : null, words);
-/** A key with its word under its icon. @param {string} words @param {string} ic @param {string} label @param {() => void} run */
-const act = (words, ic, label, run) => h('button', { type: 'button', class: 'ly-act', 'aria-label': label, 'aria-pressed': null, onclick: run }, icon(ic, 25), h('span', {}, words));
-/** A shape's key: a small frame in its own proportion, and its name. @param {string} a @param {() => void} run */
+const key = (/** @type {string} */ words, /** @type {boolean} */ on, /** @type {() => void} */ run, /** @type {string} */ ic = '', /** @type {string} */ label = '') => h('button', { type: 'button', class: `ly-chip${on ? ' on' : ''}`, 'aria-pressed': String(on), 'aria-label': label || null, onclick: run }, ic ? icon(ic, 20) : null, words || null);
+/** A tile with its word under its sign (tools.css `.t2-act`). @param {string} words @param {string} ic @param {string} label @param {() => void} run */
+const act = (words, ic, label, run) => h('button', { type: 'button', class: 't2-act', 'aria-label': label, 'aria-pressed': null, onclick: run }, icon(ic, 24), h('span', {}, words));
+/** A shape's tile: a frame in its own proportion over its name. @param {string} a @param {() => void} run */
 function shapeKey(a, run) {
-  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'rect');
-  for (const [k, v] of Object.entries({ viewBox: '0 0 22 22', width: '22', height: '22', 'aria-hidden': 'true', class: `ly-shape${a === 'Free' ? ' free' : ''}` })) svg.setAttribute(k, v);
-  svg.append(p); p.setAttribute('rx', '2.4');
+  const s = sheetOf(24, 'ly-i'), word = h('span', {}, a);
   let was = 0;
-  return { el: h('button', { type: 'button', class: 'ly-chip', 'aria-pressed': 'false', onclick: run }, svg, a),
+  return { el: h('button', { type: 'button', class: 't2-act', 'aria-pressed': 'false', 'aria-label': a, onclick: run }, s, word),
     /** @param {number} r its width over its height */
-    shape(r) { if (r === was) return; was = r; const w = r >= 1 ? 18 : 18 * r, hh = r >= 1 ? 18 / r : 18; for (const [k, v] of Object.entries({ x: (22 - w) / 2, y: (22 - hh) / 2, width: w, height: hh })) p.setAttribute(k, v.toFixed(2)); } };
+    shape(r) { if (r === was) return; was = r; const w = r >= 1 ? 19 : 19 * r, hh = r >= 1 ? 19 / r : 19; ink(s, [['S', box(12 - w / 2, 12 - hh / 2, w, hh, 2.2)], ...(a === 'Free' ? /** @type {any} */ ([['s', ln(12, 8.5, 12, 15.5, 8.5, 12, 15.5, 12)]]) : [])]); } };
 }
-const setOn = (/** @type {HTMLElement} */ b, /** @type {boolean} */ on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); };
+const setOn = (/** @type {HTMLElement} */ b, /** @type {boolean} */ on) => { if (b.classList.contains('ly-chip')) b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); };
 
 /** The frame back to the whole picture, unturned and upright. */
 const resetCrop = () => setGeo({ ...geo(), quarter: 0, flipH: false, flipV: false, angle: 0, vertical: 0, horizontal: 0, scale: 0, keystoneAspect: 0, rect: null, aspect: 'Original', portrait: false }, 'reset');
@@ -44,7 +44,7 @@ const aspect = {
   id: 'aspect', title: 'Shape', bare: true,
   render(el) {
     const shapes = PRESETS.map((a) => /** @type {const} */ ([a, shapeKey(a, () => setGeo(shaped(geo(), a, a === 'Original' ? !!geo().portrait : false), a))]));
-    el.replaceChildren(h('div', { class: 'ly-chips line', role: 'group', 'aria-label': 'Shape' }, ...shapes.map(([, k]) => k.el)));
+    el.replaceChildren(h('div', { class: 't2-acts scroll', role: 'group', 'aria-label': 'Shape' }, ...shapes.map(([, k]) => k.el)));
     const sync = () => {
       const c = geo(), now = c.aspect || 'Original', [uw, uh] = deps.engine.uncropped(), [bw, bh] = boxOf(c, uw, uh);
       for (const [a, k] of shapes) { setOn(k.el, now === a); k.shape((a !== 'Free' && ratioOf(a, a === now || a === 'Original' ? !!c.portrait : false, bw, bh)) || 1); }
@@ -98,13 +98,31 @@ const frame = {
   edited: () => 0, reset: () => {}, beforeAfter: () => {},
 };
 
+/** Straightens from the photo's own lines (engine/level.js `tilt`). */
+async function levelled() {
+  const pid = deps.engine.id(), t = await deps.engine.level();
+  if (deps.engine.id() !== pid) return;
+  const g = geo(), a = Math.max(-45, Math.min(45, +((g.flipH !== g.flipV ? t : -t)).toFixed(2)));
+  setGeo({ ...g, angle: a }, `auto level ${a.toFixed(2)}°`);
+}
+/** One tap for buildings: finds the walls that should stand upright (engine/level.js `uprights`) and sets Vertical and the
+ * angle so that they do; a photo without such lines is only straightened. */
+async function upright() {
+  const pid = deps.engine.id(), lines = await deps.engine.uprights();
+  if (deps.engine.id() !== pid) return;
+  if (!lines) { toast('No upright lines found, so it was only straightened'); await levelled(); return; }
+  const [w, hh] = deps.engine.uncropped(), r = guided(lines.map((l) => l.map(([u, v]) => [u * w, v * hh])), { ...geo(), vertical: 0, angle: 0 }, w, hh);
+  setGeo(r.crop, `upright (Vertical ${Math.round(r.crop.vertical)}, ${r.crop.angle.toFixed(1)}°)`);
+}
+document.addEventListener('tools:upright', () => void upright());
+
 /** The straighten ruler: ticks every degree (long every 5°), the angle under the red mark; a drag moves it by the finger's
  * travel (0.1° a px; held still first, 0.01°), two taps reset, arrows step a tenth. */
 function ruler() {
-  const c = geo(), track = h('div', { class: 'ly-ruler-ticks' }), el = h('div', { class: 'ly-ruler', role: 'slider', tabindex: '0', 'aria-label': 'Straighten', 'aria-valuemin': '-45', 'aria-valuemax': '45', 'aria-valuenow': String(c.angle), 'aria-valuetext': `${c.angle.toFixed(2)}°` },
-    track, h('span', { class: 'ly-ruler-mark', 'aria-hidden': 'true' }));
-  for (let d = -45; d <= 45; d++) track.append(h('span', { class: `ly-tick${d % 5 ? '' : ' long'}${d === 0 ? ' zero' : ''}` }, d % 5 ? '' : h('span', { class: 'ly-tick-l' }, `${d}`)));
-  const place = (/** @type {number} */ a) => { track.style.transform = `translateX(${-(a + 45) * 12}px)`; el.setAttribute('aria-valuenow', String(a)); el.setAttribute('aria-valuetext', `${a.toFixed(2)}°`); };
+  const c = geo(), track = h('div', { class: 'ly-ruler-ticks' }), val = h('span', { class: 'ly-angle-value', 'aria-hidden': 'true' }), el = h('div', { class: 'ly-ruler', role: 'slider', tabindex: '0', 'aria-label': 'Straighten', 'aria-valuemin': '-45', 'aria-valuemax': '45', 'aria-valuenow': String(c.angle), 'aria-valuetext': `${c.angle.toFixed(2)}°` },
+    track, h('span', { class: 'ly-ruler-mark', 'aria-hidden': 'true' }), val);
+  for (let d = -45; d <= 45; d++) track.append(h('span', { class: `ly-tick${d % 5 ? '' : ' long'}${d === 0 ? ' zero' : ''}` }));
+  const place = (/** @type {number} */ a) => { track.style.transform = `translateX(${-(a + 45) * 12}px)`; el.setAttribute('aria-valuenow', String(a)); el.setAttribute('aria-valuetext', `${a.toFixed(2)}°`); val.textContent = `${a > 0 ? '+' : a < 0 ? '−' : ''}${Math.abs(a).toFixed(1)}°`; };
   place(c.angle);
   let g = /** @type {any} */ (null), last = 0;
   el.addEventListener('pointerdown', (e) => { g = { id: e.pointerId, x: e.clientX, a: geo().angle, fine: false, moved: false, gest: `angle:${Date.now()}`, t: setTimeout(() => { if (g && !g.moved) { g.fine = true; el.classList.add('fine'); } }, 350) }; el.setPointerCapture?.(e.pointerId); });
@@ -124,26 +142,15 @@ function ruler() {
 const straighten = {
   id: 'straighten', title: 'Straighten', bare: true,
   render(el) {
-    const val = h('span', { class: 'ly-angle-value', 'aria-hidden': 'true' }, '');
     const rl = ruler();
-    const autoBtn = key('Auto', false, () => {
-      const pid = deps.engine.id();
-      void deps.engine.level().then((/** @type {number} */ t) => {
-        if (deps.engine.id() !== pid) return;
-        const g = geo(), a = Math.max(-45, Math.min(45, +((g.flipH !== g.flipV ? t : -t)).toFixed(2)));
-        setGeo({ ...g, angle: a }, `auto level ${a.toFixed(2)}°`);
-      });
-    }, 'magic-wand', 'Straighten from the photo’s own lines');
-    const horizonBtn = key('Draw horizon', tools.line === 'horizon', () => { tools.line = tools.line === 'horizon' ? '' : 'horizon'; tools.lines = []; tools.onDone = () => store.tell(); store.tell(); redraw(); }, 'ruler');
-    const hint = h('p', { class: 'ly-hint' }, icon('line-segment', 16), 'Draw along something level and the photo turns to match');
-    el.replaceChildren(h('div', { class: 'ly-angle' }, autoBtn, val, horizonBtn), rl.el, hint);
+    const autoBtn = act('Auto', 'magic-wand', 'Straighten from the photo’s own lines', () => void levelled());
+    const horizonBtn = act('Horizon', 'ruler', 'Draw a level line on the photo', () => { tools.line = tools.line === 'horizon' ? '' : 'horizon'; tools.lines = []; tools.onDone = () => store.tell(); if (tools.line) toast('Draw along something level'); store.tell(); redraw(); });
+    el.replaceChildren(h('div', { class: 'ly-angle' }, autoBtn, rl.el, horizonBtn));
     const sync = () => {
       const c = geo();
-      val.textContent = `${c.angle > 0 ? '+' : c.angle < 0 ? '−' : ''}${Math.abs(c.angle).toFixed(2)}°`;
       if (!rl.dragging()) rl.place(c.angle);
       const on = tools.line === 'horizon';
-      horizonBtn.classList.toggle('on', on); horizonBtn.setAttribute('aria-pressed', String(on));
-      hint.hidden = !on;
+      horizonBtn.setAttribute('aria-pressed', String(on));
     };
     sync();
     const off = store.listen(() => { if (el.isConnected) sync(); else off(); });
@@ -163,7 +170,7 @@ const rotate = {
     const swap = act('Swap', 'swap', 'Swap orientation', () => setGeo(shaped(geo(), geo().aspect || 'Original', !geo().portrait), 'swapped'));
     const size = h('span', { 'aria-live': 'polite' }, ''), reset = h('button', { type: 'button', class: 'ly-text-key', onclick: resetCrop }, 'Reset');
     el.replaceChildren(
-      h('div', { class: 'ly-acts' }, act('Left', 'arrow-u-up-left', 'Rotate left 90°', () => turn(-1)), act('Right', 'arrow-u-up-right', 'Rotate right 90°', () => turn(1)), flipH, flipV, swap),
+      h('div', { class: 't2-acts' }, act('Upright', 'upright', 'Stand the walls upright', () => void upright()), act('Left', 'arrow-u-up-left', 'Rotate left 90°', () => turn(-1)), act('Right', 'arrow-u-up-right', 'Rotate right 90°', () => turn(1)), flipH, flipV, swap),
       h('div', { class: 'ly-size' }, size, reset));
     const sync = () => { const c = geo(); setOn(flipH, !!c.flipH); setOn(flipV, !!c.flipV); setOn(swap, !!c.portrait); size.textContent = sizeText(); reset.disabled = !cropped(); };
     sync();
@@ -174,27 +181,17 @@ const rotate = {
   beforeAfter: () => {},
 };
 
+const tilts = /** @type {[string, string][]} */ ([['vertical', 'Vertical'], ['horizontal', 'Horizontal'], ['scale', 'Scale'], ['keystoneAspect', 'Stretch']]).map(([k, label]) => own(`geometry.${k}`, label, { min: -100,
+  get: () => /** @type {any} */ (geo())[k] ?? 0, put: (v, g) => setGeo({ ...geo(), [k]: Math.round(v) }, `${label} ${Math.round(v)}`, `key:${k}:${g}`) }));
+const perspective = boardFor('crop', () => [[...tilts, { id: 'guided', title: 'Guided', icon: 'perspective', tool: true, on: () => tools.line === 'guided',
+  run: () => { tools.line = tools.line === 'guided' ? '' : 'guided'; tools.lines = []; tools.onDone = () => store.tell(); store.tell(); redraw(); } }]], {}, store.listen);
 /** @type {import('../layers/deps.js').Section} */
 const keystone = {
-  id: 'keystone', title: 'Perspective', open: false,
+  id: 'keystone', title: 'Perspective', open: true,
   render(el) {
-    let made = false, sl = /** @type {Record<string, any>} */ ({}), g = '';
-    const draw = async () => {
-      const c = /** @type {any} */ (geo());
-      if (made) { for (const k of Object.keys(sl)) sl[k]?.set?.(c[k] ?? 0); el.querySelector('.ly-guided')?.classList.toggle('on', tools.line === 'guided'); return; }
-      made = true;
-      const make = await deps.sliderFn(), rows = [];
-      for (const [k, label] of [['vertical', 'Vertical'], ['horizontal', 'Horizontal'], ['scale', 'Scale'], ['keystoneAspect', 'Aspect']]) {
-        const s = make({ control: { id: `geometry.${k}`, label, min: -100, max: 100, step: 1, def: 0, fine: 0.1, format: (/** @type {number} */ v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v))}` }, value: c[k] ?? 0, start: 0,
-          onInput: (/** @type {number} */ v) => { g ||= `key:${k}:${Date.now()}`; setGeo({ ...geo(), [k]: Math.round(v) }, `${label} ${Math.round(v)}`, g); },
-          onCommit: (/** @type {number} */ v) => { setGeo({ ...geo(), [k]: Math.round(v) }, `${label} ${Math.round(v)}`, g || `key:${k}:${Date.now()}`); g = ''; } });
-        sl[k] = s; rows.push(s.el || s);
-      }
-      const guide = h('button', { type: 'button', class: `ly-chip ly-guided${tools.line === 'guided' ? ' on' : ''}`, onclick: () => { tools.line = tools.line === 'guided' ? '' : 'guided'; tools.lines = []; tools.onDone = () => store.tell(); store.tell(); redraw(); } }, icon('perspective', 16), 'Guided');
-      el.replaceChildren(...rows, h('div', { class: 'ly-chips' }, guide), h('p', { class: 'ly-hint' }, 'Guided: draw two lines along what should stand upright'));
-    };
-    void draw();
-    const off = store.listen(() => { if (el.isConnected) void draw(); else off(); });
+    const box = h('div', {});
+    el.replaceChildren(box, h('p', { class: 'ly-hint' }, 'Guided: draw two lines along what should stand upright'));
+    perspective(box);
   },
   edited: () => ['vertical', 'horizontal', 'scale', 'keystoneAspect'].filter((k) => /** @type {any} */ (geo())[k]).length,
   reset: () => setGeo({ ...geo(), vertical: 0, horizontal: 0, scale: 0, keystoneAspect: 0 }, 'keystone reset'),

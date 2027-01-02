@@ -62,7 +62,7 @@ export function tiles(done) {
   const tile = (/** @type {string} */ k) => {
     const words = k === 'paste' ? 'Paste' : TILE[k] || AI_NAMES[k] || M.NAMES[k];
     const b = h('button', { type: 'button', class: 'ly-tile', dataset: { kind: k }, disabled: full || (k === 'brush' && brushes >= c.brushes) },
-      h('span', { class: 'ly-tile-pic' }, scene(k)), h('span', {}, words));
+      h('span', { class: 'ly-tile-pic' }, scene(k)), h('span', { class: 'ly-tile-name' }, words));
     b.addEventListener('click', async () => {
       if (k === 'paste') { await paste(); done(k); return; }
       if (k === 'linear' || k === 'radial') { void addKind(k); done(k); return; }

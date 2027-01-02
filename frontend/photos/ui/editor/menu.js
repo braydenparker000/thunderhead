@@ -187,7 +187,7 @@ export function openPresetsXmp() {
 
 const KEYS = [
   ['Ctrl Z / Ctrl Shift Z', 'Undo / redo'], ['1 – 9', 'Tools'], ['\\', 'Before / after'], ['Y', 'Compare split / side by side'],
-  ['Z or Space', '100 % / fit'], ['H', 'Scopes (histogram, waveform, vectorscope)'], ['J', 'Clipping warning'], ['F', 'The photo alone / the controls back'],
+  ['Z or Space', '100 % / fit'], ['H', 'Scopes (histogram, waveform, vectorscope)'], ['J', 'Clipping warning'], ['F', 'The photo alone / the controls back'], ['/', 'Find a tool'], ['T', 'Drag on the photo'],
   ['P / X / U', 'Pick / reject / unflag'], ['Alt 0 – 5', 'Rate 0–5 stars'], ['Ctrl C / Ctrl V', 'Copy / paste settings'], ['Ctrl Shift V', 'Paste selected'],
   ['Ctrl Shift E', 'Export'], ['← →  on a slider', 'Step (Shift ×10, Alt fine)'], ['Delete on a slider', 'Reset it'], ['Esc / G', 'Back'],
 ];

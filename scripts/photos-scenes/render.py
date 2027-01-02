@@ -137,14 +137,14 @@ def put(img, whom):
     return img, m
 
 # ---- printing: the black and white, and the red ----
-def grade(a):                                        # a little contrast, a cool grey
+def grade(a):                                        # a little contrast, a plain grey
     a = np.clip(a, 0, 1); a = a * 0.72 + 0.28 * smooth(0, 1, a)
-    lo, mid, hi = np.array([14, 16, 19]), np.array([116, 123, 131]), np.array([236, 239, 242])
+    lo, mid, hi = np.array([12, 12, 12]), np.array([118, 118, 118]), np.array([238, 238, 238])
     a = a[..., None]
     return np.where(a < 0.5, lo + (mid - lo) * a * 2, mid + (hi - mid) * (a * 2 - 1))
 def red(a):
     a = np.clip(a, 0, 1)[..., None]
-    lo, mid, hi = np.array([92, 10, 18]), np.array([226, 44, 54]), np.array([255, 150, 146])
+    lo, mid, hi = np.array([74, 14, 4]), np.array([232, 56, 24]), np.array([255, 120, 78])   # (the app's own red, tokens.css --ed-red, as an ink)
     a = 0.16 + 0.84 * a
     return np.where(a < 0.5, lo + (mid - lo) * a * 2, mid + (hi - mid) * (a * 2 - 1))
 def stroke(d, wide): return smooth(wide / 2 + 0.16, wide / 2 - 0.16, np.abs(d))

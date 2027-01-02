@@ -30,7 +30,7 @@ import { count, fingers, onLift, running, runningOn } from './pace.js';
 
 import { BASELINE_EV, STILL, STILL_MS, ZERO } from './session/values.js';
 export { LIVE, STILL, STILL_MS, WB, ZERO, noiseStart } from './session/values.js';
-export { picture, render, pixels, level } from './session/offscreen.js';
+export { picture, render, pixels, level, uprightLines } from './session/offscreen.js';
 export const wideScreen = matchMedia('(color-gamut: p3)').matches, space = /** @type {{ colorSpace: PredefinedColorSpace }} */ ({ colorSpace: wideScreen ? 'display-p3' : 'srgb' });   // a screen that shows Display P3 (a phone's does): the photo is drawn in its colours, stronger than sRGB's where the photo has them; a tile, the histogram, a kept picture and an export's frames stay as asked
 
 export const events = new EventTarget();

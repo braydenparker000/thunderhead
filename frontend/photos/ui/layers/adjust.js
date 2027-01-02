@@ -5,8 +5,8 @@
 // `caps().adjust`). A drag is one step of the history; holding a section's eye shows the photo without that section.
 import * as deps from './deps.js';
 import * as store from './store.js';
-import { setView } from './view.js';
-import { h } from './dom.js';
+import { setView, view } from './view.js';
+import { boardFor, own } from '../tools/board.js';
 
 /** @typedef {import('./deps.js').Section} Section */
 /** @typedef {{ id: string, key: string, label: string, min: number, max: number, step: number, def: number, fine?: number, unit?: string, format?: (v: number) => string }} Def */
@@ -34,6 +34,23 @@ const defs = (s) => SECTIONS[s][2].filter((k) => deps.caps().adjust.includes(k))
 /** A control's value on the chosen mask; each starts at none. @param {Def} d */
 const valueOf = (d) => { const l = store.chosen(); return l ? store.getAdjust(l.adjust, d.key) : 0; };
 
+/** What draws each one's sign: the photo's own control of that name. */
+const SIGN = /** @type {Record<string, string>} */ ({ temp: 'temp', tint: 'tint', hue: 'hue', saturation: 'saturation', vibrance: 'vibrance', 'grade.h': 'hue', 'grade.s': 'saturation', sharpness: 'sharpen', noise: 'noise' });
+let hand = '';
+const made = /** @type {Map<string, import('../tools/board.js').Own>} */ (new Map());
+/** Controls of the chosen mask as tiles of a strip (tools/board.js), those the engine draws. @param {string[]} keys */
+export const tiles = (keys) => keys.filter((k) => deps.caps().adjust.includes(k)).map((k) => {
+  const d = layerDef(k), was = made.get(k);
+  if (was && was.control.label === d.label && was.control.format === d.format) return was;
+  const t = own(`layer.${k}`, d.label, { ...d, sign: SIGN[k] || k, get: () => valueOf(d), put: (v, g, done) => {
+    if (!done && hand !== g) { hand = g; setView({ adjusting: true }); }
+    set(d, v, `adj:${k}:${g}`);
+    if (done) { hand = ''; if (view.adjusting) setView({ adjusting: false }); }
+  } });
+  made.set(k, t);
+  return t;
+});
+
 /** The three adjustment sections. @returns {Section[]} */
 export function sections() {
   return SECTIONS.map(([id, title], s) => {
@@ -41,30 +58,7 @@ export function sections() {
     const sec = {
       id, title, open: id === 'light', hidden: () => !store.chosen(),
       render(el) {
-        let made = '', sliders = /** @type {Map<string, any>} */ (new Map()), gesture = '';
-        const build = async () => {
-          await ready;
-          const l = store.chosen(), list = defs(s), key = `${l?.id || ''}|${list.map((d) => d.key).join()}`;
-          if (!l) return;
-          if (key === made) { for (const d of list) sliders.get(d.key)?.set?.(valueOf(d)); return; }
-          made = key; sliders = new Map();
-          const make = await deps.sliderFn(), rows = h('div', { class: 'ly-rows' });
-          for (const d of list) {
-            const sl = make({ control: d, value: valueOf(d), start: 0,
-              onInput: (/** @type {number} */ v) => {
-                if (!gesture) { gesture = `adj:${id}:${d.key}:${Date.now()}`; setView({ adjusting: true }); }
-                set(d, v, gesture);
-              },
-              onCommit: (/** @type {number} */ v) => { set(d, v, gesture || `adj:${d.key}:${Date.now()}`); gesture = ''; setView({ adjusting: false }); },
-              onHold: (/** @type {boolean} */ on) => hold([d], on) });
-            const node = sl?.el || sl;
-            sliders.set(d.key, sl);
-            rows.append(node);
-          }
-          el.replaceChildren(rows);
-        };
-        void build();
-        const off = store.listen(() => { if (el.isConnected) void build(); else off(); });
+        void ready.then(() => { if (el.isConnected || !el.children.length) boardFor(`layer-${id}`, () => (s === 1 ? [tiles(['temp', 'tint', 'hue', 'saturation', 'vibrance']), tiles(['grade.h', 'grade.s'])] : [tiles(SECTIONS[s][2])]), {}, store.listen)(el); });
       },
       edited: () => defs(s).filter((d) => Math.abs(valueOf(d)) > 1e-9).length,
       reset() {

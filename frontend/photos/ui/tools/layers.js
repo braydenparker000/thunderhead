@@ -33,7 +33,7 @@ let off = () => {}, seen = '';
 const follow = () => { const k = `${store.chosenId()}|${store.chosenItem()?.kind || ''}`; if (k !== seen) { seen = k; deps.refreshSheet(); } };
 
 export const TOOL = {
-  title: 'Mask', icon: 'mask', opens: /** @type {const} */ ('half'), peek: peekMasks, sections: [list, maskSection('tool'), ...adjustSections(), maskSection('mask')],
+  title: 'Mask', icon: 'mask', peek: peekMasks, sections: [list, maskSection('tool'), ...adjustSections(), maskSection('mask')],
   mount() {
     store.onRefusal((why) => toast(why)); void deps.docReady(); onPhoto();
     const ls = store.layers(); if (ls.length && !store.chosen()) store.choose(ls[ls.length - 1].id);   // (a photo with masks opens on its top one)

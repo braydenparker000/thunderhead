@@ -1,52 +1,50 @@
 // @ts-check
 // Color › Color editor (docs/design/EDITOR-ARCHITECTURE.md §4.2, §6; Capture One's Color Editor): three parts.
-//   Basic      the eight hue bands (red … magenta), each with hue, saturation and lightness: by band (a band's chip, its
-//              three sliders) or by attribute (one attribute, all eight bands), the two ways Lightroom and C1 show it.
+//   Mixer      the eight hue bands (red … magenta) as a bank of faders, which move the bands' hue, saturation or lightness.
 //   Advanced   colours picked from the photo, each a range (≤ 8) with its hue span and smoothness and its own hue,
 //              saturation and lightness shift; "View range" greys what is outside the selected one on the photo.
 //   Skin tone  a picked skin colour moved (hue, saturation, lightness) and made even (uniformity of each).
 // Advanced and Skin tone wait for WP3's kernels: they show only when the engine draws them (or with `?wip=1`).
 import { h } from '../controls/h.js';
-import { slider } from '../controls/slider.js';
+import { faders } from '../controls/fader.js';
 import { segmented } from '../controls/basic.js';
 import * as deps from '../editor/deps.js';
 import { pickFromPhoto, photoEl } from '../editor/pick.js';
-import { sliders, key, note, wip, onRefresh, BAND_HUE } from './kit.js';
+import { key, note, wip, onRefresh, refreshAll, BAND_HUE } from './kit.js';
+import { boardFor } from './board.js';
 import { rangeFor, swatchOf, rangeView, toOklab } from './color-math.js';
 
 const BANDS = deps.MIX_COLOURS.map((c) => c.toLowerCase());
 const ATTR = /** @type {Record<string, string>} */ ({ h: 'Hue', s: 'Saturation', l: 'Lightness' });
 const BASIC = BANDS.flatMap((b) => ['h', 's', 'l'].map((a) => `color.mixer.${b}.${a}`));
-let band = 'red', by = 'band', rangeSel = '';
+const cap = (/** @type {string} */ s) => s[0].toUpperCase() + s.slice(1);
+let by = 's', rangeSel = '';
+/** What the mixer's faders move now: h, s or l (a drag on the photo moves the same: editor/target.js). */
+export const mixerBy = () => by;
 
 /** @returns {import('../editor/sheet.js').Section} */
 export function basicSection() {
   return {
-    id: 'mixer', title: 'Color editor', open: false,
+    id: 'mixer', title: 'Color mixer', open: false,
     hidden: () => !BASIC.some((p) => deps.renders(p)),
     render(el) {
-      const view = segmented({ label: 'Show', options: [['band', 'By color'], ['h', 'Hue'], ['s', 'Saturation'], ['l', 'Lightness']], value: by, small: true, onChange: (v) => { by = v; draw(); } });
-      const chips = h('div', { class: 't2-bands', role: 'tablist', 'aria-label': 'Color band' });
-      const list = h('div', { class: 't2-band-sliders' });
-      el.append(view.el, chips, list);
+      const path = (/** @type {string} */ b) => `color.mixer.${b}.${by}`;
+      const view = segmented({ label: 'What the faders move', options: [['h', 'Hue'], ['s', 'Saturation'], ['l', 'Lightness']], value: by, small: true, onChange: (v) => { by = v; draw(); } });
+      const bank = h('div', {});
+      el.append(view.el, bank);
+      let fd = /** @type {ReturnType<typeof faders> | null} */ (null);
       const draw = () => {
-        chips.hidden = by !== 'band';
-        chips.replaceChildren(...BANDS.map((b) => {
-          const edited = ['h', 's', 'l'].some((a) => deps.doc().edited(`color.mixer.${b}.${a}`));
-          const c = h('button', { type: 'button', role: 'tab', class: `t2-band${b === band ? ' on' : ''}${edited ? ' edited' : ''}`, 'aria-selected': String(b === band), 'aria-label': `${b}${edited ? ', changed' : ''}` }, h('span', { class: 't2-band-sw' }));
-          /** @type {HTMLElement} */ (c.firstChild).style.background = `hsl(${BAND_HUE[b]} 72% 52%)`;
-          c.addEventListener('click', () => { band = b; draw(); });
-          return c;
-        }));
-        list.replaceChildren();
-        if (by === 'band') sliders(list, ['h', 's', 'l'].map((a) => `color.mixer.${band}.${a}`), { tab: 'color', labels: Object.fromEntries(['h', 's', 'l'].map((a) => [`color.mixer.${band}.${a}`, ATTR[a]])) });
-        else sliders(list, BANDS.map((b) => `color.mixer.${b}.${by}`), { tab: 'color', labels: Object.fromEntries(BANDS.map((b) => [`color.mixer.${b}.${by}`, b[0].toUpperCase() + b.slice(1)])) });
+        const d = deps.doc();
+        fd = faders({ label: `Color mixer, ${ATTR[by].toLowerCase()}`, list: BANDS.map((b) => ({ id: path(b), label: cap(b), color: `hsl(${BAND_HUE[b]} 82% 56%)`, control: /** @type {any} */ (deps.controlAt(path(b))), value: Number(d.get(path(b))), start: Number(d.startOf(path(b))) })),
+          onInput: (id, v, g) => deps.doc().input(id, v, g), onCommit: (id, v, g) => deps.doc().commit(id, v, g), onCompare: (id, on) => deps.doc().compare([id], on) });
+        fd.el.classList.add(`by-${by}`);
+        bank.replaceChildren(fd.el);
       };
       draw();
-      onRefresh(() => { if (!chips.isConnected || by !== 'band') return; for (const [i, b] of BANDS.entries()) chips.children[i]?.classList.toggle('edited', ['h', 's', 'l'].some((a) => deps.doc().edited(`color.mixer.${b}.${a}`))); });
+      onRefresh(() => { if (bank.isConnected) fd?.sync((id) => Number(deps.doc().get(id))); });
     },
     edited: () => BASIC.filter((p) => deps.doc().edited(p)).length,
-    reset: () => deps.doc().reset(BASIC, 'Color editor reset'),
+    reset: () => deps.doc().reset(BASIC, 'Color mixer reset'),
     beforeAfter: (on) => deps.doc().compare(BASIC, on),
   };
 }
@@ -103,40 +101,29 @@ export function advancedSection() {
       const viewKey = key('View the selected range on the photo', () => { viewing = !viewing; viewKey.setAttribute('aria-pressed', String(viewing)); void showRange(viewing ? ranges().find((r) => r.id === rangeSel) || null : null); }, { icon: 'eye', text: 'View range', pressed: false });
       const del = key('Delete the selected range', () => { deps.doc().commit('color.ranges', ranges().filter((r) => r.id !== rangeSel), '', 'Color range removed'); rangeSel = ranges()[0]?.id || ''; draw(); void showRange(null); }, { icon: 'trash' });
       el.append(h('div', { class: 't2-row' }, add, viewKey, del), chips, list);
-      let drawnKey = '', drawnSliders = /** @type {Record<string, any>} */ ({});
+      /** The chosen range's own controls: what it does to the colour, then how far it reaches. */
+      const own = Object.fromEntries(RANGE_CONTROLS.map(([k, label, min, max, def]) => [k, { id: `range.${k}`, control: { id: `range.${k}`, label, min, max, step: 1, def, fine: 0.1, format: (/** @type {number} */ v) => `${min < 0 && v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v))}` },
+        start: () => def, get: () => Number(ranges().find((x) => x.id === rangeSel)?.[k] ?? def), put: (/** @type {number} */ v, /** @type {string} */ g, /** @type {boolean} */ done) => put(k, v, `cr:${rangeSel}:${g}`, done) }]));
+      const strip = h('div', { class: 't2-in-strip', hidden: true }), empty = note('Pick a color in the photo to change it alone. Up to eight.');
+      list.append(strip, empty);
+      boardFor('ranges', () => [['h', 's', 'l'].map((k) => own[k]), ['width', 'lWidth', 'cWidth', 'smooth'].map((k) => own[k])])(strip);
+      let drawnKey = '';
       const draw = () => {
         const pid = deps.photo()?.id || '';
-        if (pid !== rangePhoto) { rangePhoto = pid; rangeSel = ''; if (viewing) { viewing = false; viewKey.setAttribute('aria-pressed', 'false'); void showRange(null); } }
+        if (pid !== rangePhoto) { rangePhoto = pid; rangeSel = ''; if (viewing) { viewing = false; void showRange(null); } }
         const rs = ranges();
         if (!rs.some((r) => r.id === rangeSel)) rangeSel = rs[0]?.id || '';
-        const r = rs.find((x) => x.id === rangeSel);
-        const keySig = `${pid}|${rangeSel}|${rs.map((x) => `${x.id}:${x.center.join(',')}`).join(';')}`;
-        if (keySig === drawnKey && r) {
-          for (const [k, , , , def] of RANGE_CONTROLS) drawnSliders[k]?.set?.(r[k] ?? def);
-          viewKey.setAttribute('aria-pressed', String(viewing));
-          return;
-        }
-        drawnKey = keySig; drawnSliders = {};
         viewKey.setAttribute('aria-pressed', String(viewing));
+        const keySig = `${pid}|${rangeSel}|${rs.map((x) => `${x.id}:${x.center.join(',')}`).join(';')}`;
+        if (keySig === drawnKey) return;
+        drawnKey = keySig;
         chips.replaceChildren(...rs.map((x, i) => {
           const c = h('button', { type: 'button', role: 'tab', class: `t2-band${x.id === rangeSel ? ' on' : ''}`, 'aria-selected': String(x.id === rangeSel), 'aria-label': `Range ${i + 1}` }, h('span', { class: 't2-band-sw' }));
           /** @type {HTMLElement} */ (c.firstChild).style.background = swatchOf(x.center);
-          c.addEventListener('click', () => { rangeSel = x.id; draw(); if (viewing) void showRange(x); });
+          c.addEventListener('click', () => { rangeSel = x.id; draw(); refreshAll(); if (viewing) void showRange(x); });
           return c;
         }));
-        del.disabled = !rangeSel;
-        list.replaceChildren();
-        if (!r) { list.append(note('Pick a color in the photo: its range is shifted on its own, as many as eight.')); return; }
-        for (const [k, label, min, max, def] of RANGE_CONTROLS) {
-          let gest = '';
-          const s = slider({
-            control: { id: `range.${k}`, label, min, max, step: 1, def, fine: 0.1 }, value: r[k] ?? def,
-            onInput: (v) => { gest ||= `cr:${rangeSel}:${k}:${Date.now()}`; put(k, v, gest, false); },
-            onCommit: (v) => { put(k, v, gest || `cr:${rangeSel}:${k}:${Date.now()}`, true); gest = ''; },
-          });
-          drawnSliders[k] = s;
-          list.append(s.el);
-        }
+        chips.hidden = strip.hidden = viewKey.hidden = del.hidden = !rs.length; empty.hidden = !!rs.length;
       };
       /** @param {string} k @param {number} v @param {string} g @param {boolean} commit */
       const put = (k, v, g, commit) => {
@@ -179,8 +166,9 @@ export function skinSection() {
         syncSw();
       }, { icon: 'eyedropper', text: 'Pick skin' });
       el.append(h('div', { class: 't2-row' }, pickKey, sw));
-      sliders(el, SKIN.slice(0, 3), { tab: 'color', sub: 'Shift', labels: { 'color.skin.hue': 'Hue', 'color.skin.sat': 'Saturation', 'color.skin.lum': 'Lightness' } });
-      sliders(el, SKIN.slice(3), { tab: 'color', sub: 'Uniformity', labels: { 'color.skin.uniformity.hue': 'Hue', 'color.skin.uniformity.sat': 'Saturation', 'color.skin.uniformity.lum': 'Lightness' } });
+      const strip = h('div', { class: 't2-in-strip' });
+      el.append(strip);
+      boardFor('skin', () => [SKIN.slice(0, 3), SKIN.slice(3)], { 'color.skin.hue': 'Hue', 'color.skin.sat': 'Saturation', 'color.skin.lum': 'Lightness', 'color.skin.uniformity.hue': 'Even hue', 'color.skin.uniformity.sat': 'Even satur.', 'color.skin.uniformity.lum': 'Even light' })(strip);
       syncSw();
       onRefresh(() => { if (el.isConnected) syncSw(); });
     },

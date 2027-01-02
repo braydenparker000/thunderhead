@@ -6,7 +6,10 @@
 import { h } from '../controls/h.js';
 import { toggle } from '../controls/basic.js';
 import * as deps from '../editor/deps.js';
-import { sliders, key, onRefresh } from './kit.js';
+import { icon } from '../controls/icons.js';
+import { faders } from '../controls/fader.js';
+import { toolEvents } from '../editor/sheet.js';
+import { key, onRefresh, BAND_HUE } from './kit.js';
 import { autoMix, BANDS } from './bw-auto.js';
 
 const ON = 'color.bw.on';
@@ -33,13 +36,17 @@ export function bwSection() {
     keys: () => [key('Auto: a black & white mix from the photo\'s colors', () => void auto(), { icon: 'magic-wand', text: 'Auto', cls: 't2-key-auto t2-key-head' })],
     hidden: () => !deps.renders(ON),
     render(el) {
-      const sw = toggle({ label: 'Black & white', hint: 'Toning: Color grading', on: bwOn(), onChange: (on) => deps.doc().commit(ON, on, '', `Black & white ${on ? 'on' : 'off'}`) });
-      const list = h('div', { class: 't2-bw-mix' });
+      const sw = toggle({ label: 'Black & white', on: bwOn(), onChange: (on) => deps.doc().commit(ON, on, '', `Black & white ${on ? 'on' : 'off'}`) });
+      const d = deps.doc(), fd = faders({ label: 'How light each color turns in the grey', list: MIX.map((p, i) => ({ id: p, label: BANDS[i][0].toUpperCase() + BANDS[i].slice(1), color: `hsl(${BAND_HUE[BANDS[i]]} 82% 56%)`, control: /** @type {any} */ (deps.controlAt(p)), value: Number(d.get(p)), start: Number(d.startOf(p)) })),
+        onInput: (id, v, g) => deps.doc().input(id, v, g), onCommit: (id, v, g) => deps.doc().commit(id, v, g), onCompare: (id, on) => deps.doc().compare([id], on) });
+      fd.el.classList.add('by-l');
+      const tone = h('button', { type: 'button', class: 't2-prow' }, icon('wheels', 24), h('span', { class: 't2-prow-l' }, 'Tone the grey'), icon('caret-right', 18));
+      tone.addEventListener('click', () => toolEvents.dispatchEvent(new CustomEvent('open', { detail: { tab: 'color', section: 'grading' } })));
+      const list = h('div', { class: 't2-bw-mix' }, fd.el, tone);
       el.append(sw.el, list);
-      sliders(list, MIX, { tab: 'color' });
-      const sync = () => { sw.set(bwOn()); list.hidden = !bwOn(); };
+      const sync = () => { sw.set(bwOn()); list.hidden = !bwOn(); fd.sync((id) => Number(deps.doc().get(id))); };
       sync();
-      onRefresh(() => { if (el.isConnected) sync(); });
+      onRefresh(() => { if (el.isConnected) { const was = list.hidden; sync(); if (was !== list.hidden) toolEvents.dispatchEvent(new CustomEvent('fit')); } });
     },
     edited: () => all.filter((p) => deps.doc().edited(p)).length,
     reset: () => deps.doc().reset(all, 'Black & white reset'),

@@ -1,13 +1,13 @@
 // @ts-check
 // The open photo drawn off screen (docs/design/EDITOR-ARCHITECTURE.md §9.1): a Library tile or a look's (`picture`),
 // another edit for compare (`render`, the fitted frame or a full-size region), the fitted pixels as they are now
-// (`pixels`), the lean of its lines (`level`). On the render graph each is the graph photo's own request; on the classic
+// (`pixels`), the lean of its lines (`level`) and the walls that should stand upright (`uprightLines`). On the render graph each is the graph photo's own request; on the classic
 // engine a frame drawn between the dial's frames (`alone`), then the photo's own look put back (session.js `unseen`).
 // Moved out of app/session.js (2026-12-02), which hands these on as its own.
 import { alone, cur, eng, graphNow, hooks, settle, shownEdit, unseen, whole } from '../session.js';
 import * as E from './edit.js';
 import { fittedOf, imageOf } from './graph-eng.js';
-import { tilt } from '/lab/engine/level.js';
+import { tilt, uprights } from '/lab/engine/level.js';
 
 /** A frame read from the GPU (`eng.snapshot`), `w` pixels wide (0: its own size), as a JPEG: the browser's own work, off the
  * engine (it is not held meanwhile). @param {ImageData} im @param {number} w */
@@ -75,5 +75,25 @@ export async function pixels() {
   await alone(async () => { if (cur === me && eng && me) { await unseen(null); im = await eng.snapshot(); } });
   return im;
 }
-/** How far the picture's lines lean, in degrees clockwise (engine/level.js), read from it as cropped and turned but not straightened. */
-export async function level() { const me = cur, own = /** @type {any} */ (E.edit()), st = own && { ...own, geometry: { ...own.geometry, angle: 0 } }; let im = /** @type {ImageData | null} */ (null); if (graphNow() && st) im = await fittedOf(graphNow(), st); else await alone(async () => { if (cur === me && eng && me) { await unseen(st); im = await eng.snapshot(); } }); return im && cur === me ? tilt(im) : 0; }   // read with no straightening, so pressing Auto again gives the same angle (AUDIT.md 4.1)
+/** The fitted photo with its own look but this frame, for what reads its lines. @param {(g: any) => any} framed the geometry wanted, from its own */
+async function inFrame(framed) {
+  const me = cur, own = /** @type {any} */ (E.edit()), st = own && { ...own, geometry: framed(own.geometry || {}) };
+  let im = /** @type {ImageData | null} */ (null);
+  if (graphNow() && st) im = await fittedOf(graphNow(), st);
+  else await alone(async () => { if (cur === me && eng && me) { await unseen(st); im = await eng.snapshot(); } });
+  return cur === me ? /** @type {ImageData | null} */ (im) : null;
+}
+/** How far the picture's lines lean, in degrees clockwise (engine/level.js), read from it as cropped and turned but not
+ * straightened, so pressing Auto again gives the same angle (AUDIT.md 4.1). */
+export async function level() { const im = await inFrame((g) => ({ ...g, angle: 0 })); return im ? tilt(im) : 0; }
+/** Two lines along what should stand upright (a building's walls; engine/level.js `uprights`), each two points in shares of
+ * the upright, uncropped picture: for the guided upright (ui/layers/cropmath.js `guided`). Null where the photo has none.
+ * @returns {Promise<number[][][] | null>} */
+export async function uprightLines() {
+  let q = 0;
+  const im = await inFrame((g) => { q = (((g.quarter || 0) % 4) + 4) % 4; return { ...g, angle: 0, vertical: 0, horizontal: 0, scale: 0, keystoneAspect: 0, flipH: false, flipV: false, rect: null, aspect: 'Original' }; });
+  const t = im && uprights(im);
+  if (!im || !t) return null;
+  const back = (/** @type {number} */ u, /** @type {number} */ v) => (q === 1 ? [v, 1 - u] : q === 2 ? [1 - u, 1 - v] : q === 3 ? [1 - v, u] : [u, v]);   // (the quarter turns taken off again)
+  return [0.15, 0.85].map((x) => [0.1, 0.9].map((v) => back(x + ((t.a + t.b * (x - 0.5)) * (v - 0.5) * im.height) / im.width, v)));
+}

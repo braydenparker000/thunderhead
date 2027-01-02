@@ -38,6 +38,12 @@
 .t2-status{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 24px);pointer-events:none;font-size:var(--ed-fs-label);font-weight:500;padding:5px 11px;border-radius:var(--ed-r-m);background:rgba(0,0,0,0.68);z-index:3}
 .t2-ed.comparing:not(:has(.vw)) .t2-photo::after{content:'Before';position:absolute;left:50%;bottom:10px;transform:translateX(-50%);padding:3px 10px;border-radius:var(--ed-r-m);background:rgba(0,0,0,0.65);font-size:var(--ed-fs-label);font-weight:500;z-index:3}
 .t2-pick-layer{position:absolute;inset:0;z-index:5;cursor:crosshair;box-shadow:inset 0 0 0 2px var(--ed-red)}
+/* drag on the photo: its key beside the scopes', and the tag over the finger */
+.t2-aim{position:absolute;left:56px;top:12px;z-index:4;width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:rgba(12,12,12,.72);box-shadow:0 0 0 1px rgba(255,255,255,.16);color:var(--ed-ink)}
+.t2-aim::before{content:'';position:absolute;inset:-6px}
+.t2-aim[aria-pressed="true"]{background:var(--ed-paper);color:var(--ed-paper-ink)}
+.t2-aim-layer{position:absolute;inset:0;z-index:3;cursor:ns-resize;touch-action:none}
+.t2-aim-tag{position:absolute;left:0;top:0;padding:6px 11px 7px;border-radius:5px;background:var(--ed-paper);color:var(--ed-paper-ink);font-size:20px;line-height:22px;white-space:pre;pointer-events:none}
 .t2-range-view{position:absolute;z-index:2;pointer-events:none;image-rendering:auto}
 
 /* one tap on the photo: the bar and the sheet go, and the photo takes their room (another tap brings them back) */
@@ -106,9 +112,9 @@
 .t2-sec-head:not(.edited) .t2-sec-key:not(.on){width:0}
 .t2-sec-key:active{background:rgba(255,255,255,0.08)}
 .t2-sec-key.on{color:var(--ed-red-ink)}
-.t2-sec-body{padding:0 0 12px}
+.t2-sec-body{padding:0 0 6px}
 /* one section alone over the sheet (a door of the strip): its name is the way back */
-.t2-sheet.solo .t2-subs{display:none}
+.t2-sheet.solo :is(.t2-subs,.t2-tabs){display:none}
 .t2-sheet.solo .t2-sec:not(.alone){display:none}
 .t2-sec.alone>.t2-sec-head{display:flex;height:44px;margin:0 8px 3px;padding:0 4px 0 0;border-radius:var(--ed-r-m);background:var(--ed-tile)}
 .t2-sec.alone .t2-sec-toggle{height:44px;padding-left:44px}
@@ -117,7 +123,7 @@
 .t2-sec.alone{animation:t2-sec-in var(--ed-d-spring) var(--ed-spring) backwards}
 @keyframes t2-sec-in{from{transform:translateY(24px);opacity:0}}
 .t2-sheet.solo .t2-sheet-body{padding:0 0 8px}
-.t2-sec.bare>.t2-sec-body{padding-bottom:8px}
+.t2-sec.bare>.t2-sec-body{padding-bottom:3px}
 
 /* ---- landscape and wide: the panel docked right (§4.5) ---- */
 .t2-ed[data-layout="docked"]{display:grid;grid-template-columns:minmax(0,1fr) var(--ed-panel-w);grid-template-rows:var(--ed-bar-h) minmax(0,1fr)}
