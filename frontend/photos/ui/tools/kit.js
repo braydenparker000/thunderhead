@@ -58,7 +58,7 @@ function marksOf(path) {
 
 /** A slider bound to a document path: it reads the value, its start and its marks; a drag sets the value (one draft
  * frame a display frame) and one op as it lifts; it follows changes made elsewhere (Undo, a reset, a paste).
- * @param {string} path @param {{ tab?: string, label?: string, readOnly?: boolean, control?: any, travel?: () => number }} [o] */
+ * @param {string} path @param {{ tab?: string, label?: string, readOnly?: boolean, control?: any, travel?: () => number, ruler?: boolean, fling?: boolean }} [o] */
 export function bindSlider(path, o = {}) {
   const c = o.control || deps.controlAt(path);
   if (!c) throw new RangeError(`no control at ${path}`);
@@ -69,7 +69,7 @@ export function bindSlider(path, o = {}) {
     onCommit: (v, how) => deps.doc().commit(path, v, how.gesture),
     onCompare: (on) => deps.doc().compare([path], on),
     onActivate: () => { if (o.tab) setActive(o.tab, path); },
-    swatch: swatchOfBand(path), travel: o.travel,
+    swatch: swatchOfBand(path), travel: o.travel, ruler: o.ruler, fling: o.fling,
   });
   s.el.dataset.path = path;
   const b = { path, s };
@@ -112,7 +112,7 @@ export function controlSection(o) {
   const all = () => [...o.paths, ...(o.also || [])].filter((p) => deps.renders(p));
   return {
     id: o.id, title: o.title, open: o.open, keys: o.keys,
-    hidden: () => (o.show ? !o.show() : !all().length),
+    hidden: () => (o.show ? !o.show() : !all().length), paths: all,
     render: (el) => { o.before?.(el); if (o.strip) { const box = h('div', { class: 't2-in-strip' }); el.append(box); o.strip(box); } else sliders(el, o.paths, { tab: o.tab, labels: o.labels }); o.after?.(el); },
     edited: () => all().filter((p) => deps.doc().edited(p)).length,
     reset: () => deps.doc().reset(all(), `${o.title} reset`),

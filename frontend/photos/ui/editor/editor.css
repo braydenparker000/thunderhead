@@ -1,142 +1,144 @@
-/* WP7 the editor screen: top bar, tools, the sheet, info and menu (EDITOR-ARCHITECTURE.md §4.1–4.5, §7.1).
-   Black everywhere, tiles on it, capitals for the tabs. Red says four things only: the tab that is up, what has been
-   changed, where a value stands, and the one primary key. */
+/* WP7 the editor screen: top bar, the photo, the tools, their menus and rooms (EDITOR-ARCHITECTURE.md §4.1–4.5, §7.1; the
+   finished look, 2027-01-02). Everything on black, one hair-thin line round what can be pressed, one corner; white is what is
+   chosen, red only the live value and the line under a word. */
 
-.t2-ed{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--ed-bg);color:var(--ed-ink);font-family:var(--ed-font);overflow:hidden;
+.t2-ed{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--ed-bg);color:var(--ed-ink);font-family:var(--ed-font);letter-spacing:var(--ed-track);overflow:hidden;
   -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
-:where(.t2-ed) :where(button){font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:where(.t2-ed) :where(button){font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 .t2-ed :focus-visible{outline:var(--ed-focus);outline-offset:2px}
 .t2-i{display:block;flex:none}
+/* the one solid key: white, drawn a little smaller than the finger's room */
+.t2-done,.t2-primary{position:relative;isolation:isolate;height:44px;padding:0 17px;color:var(--ed-paper-ink)!important;font-size:var(--ed-fs-small);font-weight:500;white-space:nowrap}
+.t2-primary{height:52px;font-size:var(--ed-fs-input)}
+.t2-done::before,.t2-primary::before{content:'';position:absolute;inset:5px 0;z-index:-1;border-radius:7px;background:var(--ed-primary)}
+.t2-primary::before{inset:3px 0;border-radius:var(--ed-r-s)}
+.t2-done:active::before,.t2-primary:active::before{background:#d6d5d1}
 
-/* ---- the top bar (52) ---- */
-.t2-bar{flex:none;height:var(--ed-bar-h);display:flex;align-items:center;gap:2px;padding:0 8px 0 2px;padding-top:env(safe-area-inset-top);z-index:var(--ed-z-bar);background:var(--ed-bg)}
-.t2-bar-k{width:44px;height:44px;display:grid;place-items:center;border-radius:var(--ed-r-full);color:var(--ed-ink)}
-.t2-bar-k:disabled{color:var(--ed-ink-dim);cursor:default}
-.t2-bar-k[aria-pressed="true"]{color:var(--ed-red-ink)}
-.t2-bar-k:active:not(:disabled){background:rgba(255,255,255,0.08)}
-.t2-bar-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;padding-left:2px}
-.t2-bar-name{font-size:var(--ed-fs-body);line-height:20px;font-weight:var(--ed-w-title);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.t2-bar-line{font-size:var(--ed-fs-label);line-height:17px;word-spacing:.12em;color:var(--ed-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ---- the top bar (50): steps aside while a tool has the screen ---- */
+.t2-bar{flex:none;height:calc(var(--ed-bar-h) + env(safe-area-inset-top));box-sizing:border-box;display:flex;align-items:center;padding:env(safe-area-inset-top) 4px 0;z-index:var(--ed-z-bar);background:var(--ed-bg);transition:margin-top var(--ed-d-sheet) var(--ed-settle),opacity var(--ed-d-fast) ease,visibility 0s}
+.t2-bar-k,.t2-bar .vw-cmp-key{width:44px;height:48px;flex:none;display:grid;place-items:center;color:var(--ed-ink);border-radius:var(--ed-r-s);transition:opacity var(--ed-d-fast) ease}
+.t2-bar-k:disabled{opacity:.32;cursor:default}
+.t2-bar-k[aria-pressed="true"],.t2-bar .vw-cmp-key[aria-pressed="true"]{color:var(--ed-red-mark)}
+.t2-bar-k:active:not(:disabled) .t2-i{transform:scale(.9)}
+.t2-bar-title{flex:1;min-width:0;padding-left:2px}
+.t2-bar-name{font-size:var(--ed-fs-body);line-height:17px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2-bar-line{display:flex;gap:9px;height:16px;font-size:12.5px;line-height:16px;color:var(--ed-ink-3);white-space:nowrap;overflow:hidden}
+.t2-bar-line i{font-style:normal}
 .t2-bar-acts{display:flex;align-items:center;flex:none}
 .t2-bar-slot{display:contents}
-/* undo and redo that have nothing to do are not there; the shot line runs into their room, and no key moves */
-.t2-bar.no-redo .t2-bar-title{margin-right:-40px}.t2-bar.no-undo .t2-bar-title{margin-right:-80px}
-.t2-bar-acts .t2-bar-k:disabled{visibility:hidden}
-/* Export: a red box with its sign; its word too where there is room */
-.t2-bar-export{position:relative;height:36px;min-width:40px;margin-left:4px;padding:0 8px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--ed-primary)!important;border-radius:var(--ed-r-s);color:var(--ed-on-red)!important;font-size:var(--ed-fs-caps)!important;font-weight:700!important;letter-spacing:var(--ed-track-caps);text-transform:uppercase}
-.t2-bar-export .gl-b{opacity:1}
-.t2-ed:not(.narrow) .t2-bar-export{padding:0 14px 0 10px}
-.t2-ed.narrow .t2-bar-export span{display:none}
-.t2-bar-export::before{content:'';position:absolute;inset:-4px -4px}
-.t2-bar-export:active{filter:brightness(1.12)}
-/* a phone: no histogram or compare keys (both are in ⋯) */
+/* a phone: no histogram or compare keys (the photo wears the first, ⋯ has both) */
 .t2-ed.narrow .t2-bar-hist,.t2-ed.narrow .t2-bar .vw-cmp-key{display:none}
-.t2-bar-acts .t2-bar-k,.t2-bar-acts .vw-cmp-key{margin:0 -2px}
+.t2-ed.roomy[data-layout="portrait"] .t2-bar{margin-top:calc(-1*var(--ed-bar-h));opacity:0;visibility:hidden;transition:margin-top var(--ed-d-sheet) var(--ed-settle),opacity var(--ed-d-fast) ease,visibility 0s var(--ed-d-fast)}
 
 /* ---- the photo ---- */
 .t2-photo{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;background:#000}
-.t2-photo-slot{position:absolute;inset:0;overflow:hidden;display:grid;place-items:center;padding:6px}
+.t2-photo-slot{position:absolute;inset:0;overflow:hidden;display:grid;place-items:center}
 .t2-photo-slot>canvas,.t2-photo-slot>img{max-width:100%;max-height:100%;object-fit:contain}
-.t2-hist{position:absolute;right:10px;top:10px;width:168px;height:64px;border-radius:var(--ed-r-s);background:rgba(0,0,0,0.72);box-shadow:var(--ed-window-shadow);z-index:3;pointer-events:none}
-.t2-status{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 24px);pointer-events:none;font-size:var(--ed-fs-label);font-weight:500;padding:5px 11px;border-radius:var(--ed-r-m);background:rgba(0,0,0,0.68);z-index:3}
-.t2-ed.comparing:not(:has(.vw)) .t2-photo::after{content:'Before';position:absolute;left:50%;bottom:10px;transform:translateX(-50%);padding:3px 10px;border-radius:var(--ed-r-m);background:rgba(0,0,0,0.65);font-size:var(--ed-fs-label);font-weight:500;z-index:3}
-.t2-pick-layer{position:absolute;inset:0;z-index:5;cursor:crosshair;box-shadow:inset 0 0 0 2px var(--ed-red)}
-/* drag on the photo: its key beside the scopes', and the tag over the finger */
-.t2-aim{position:absolute;left:56px;top:12px;z-index:7;width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:rgba(12,12,12,.72);box-shadow:0 0 0 1px rgba(255,255,255,.16);color:var(--ed-ink)}
-.t2-aim::before{content:'';position:absolute;inset:-6px}
-.t2-aim[aria-pressed="true"]{background:var(--ed-paper);color:var(--ed-paper-ink)}
+.t2-hist{position:absolute;right:10px;top:10px;width:168px;height:64px;border-radius:7px;background:rgba(8,8,9,.58);z-index:3;pointer-events:none}
+/* (a name on the photo: dark glass, small words) */
+.t2-status{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 24px);pointer-events:none;font-size:var(--ed-fs-label);line-height:26px;padding:0 9px;border-radius:6px;background:rgba(8,8,9,.66);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);z-index:3}
+.t2-ed.comparing:not(:has(.vw)) .t2-photo::after{content:'Before';position:absolute;left:50%;bottom:10px;transform:translateX(-50%);padding:0 9px;border-radius:6px;background:rgba(8,8,9,.66);font-size:var(--ed-fs-label);line-height:26px;z-index:3}
+.t2-pick-layer{position:absolute;inset:0;z-index:5;cursor:crosshair}
 .t2-aim-layer{position:absolute;inset:0;z-index:3;cursor:ns-resize;touch-action:none}
-.t2-aim-tag{position:absolute;left:0;top:0;padding:6px 11px 7px;border-radius:5px;background:var(--ed-paper);color:var(--ed-paper-ink);font-size:20px;line-height:22px;white-space:pre;pointer-events:none}
 .t2-range-view{position:absolute;z-index:2;pointer-events:none;image-rendering:auto}
 
-/* one tap on the photo: the bar and the sheet go, and the photo takes their room (another tap brings them back) */
+/* one tap on the photo: the bar and the tools go, and the photo takes their room (another tap brings them back) */
 .t2-ed.bare .t2-bar,.t2-ed.bare .t2-sheet{display:none}
 .t2-ed.bare[data-layout="docked"] .t2-photo{grid-column:1 / 3;grid-row:1 / 3}
 
-/* ---- the sheet: grabber, Edit's tabs, peek or sections, and the modes at its foot ---- */
-.t2-sheet{--t2-sheet-h:264px;flex:none;height:calc(var(--t2-sheet-h) + env(safe-area-inset-bottom));max-height:calc(100% - var(--ed-bar-h) - 40px);display:flex;flex-direction:column;position:relative;z-index:var(--ed-z-sheet);
-  background:var(--ed-plate);box-shadow:var(--ed-plate-shadow);border-radius:var(--ed-r-sheet) var(--ed-r-sheet) 0 0;
-  transition:height var(--ed-d-sheet) var(--ed-settle);padding-bottom:env(safe-area-inset-bottom)}
-.t2-sheet.dragging{transition:none}
-.t2-grab{flex:none;height:16px;display:grid;place-items:center;touch-action:none;cursor:ns-resize;position:relative}
-.t2-grab::before{content:'';position:absolute;left:25%;right:25%;top:-12px;bottom:0}   /* (30 px to the finger: 12 of them over the photo's black) */
-.t2-grab-bar{width:36px;height:4px;border-radius:2px;background:rgba(255,255,255,0.26)}
-
-/* the modes: five keys, last on a phone, first in a docked panel */
-.t2-tabs{order:9;flex:none;height:var(--ed-tabs-h);display:flex;align-items:center;padding:0 8px;gap:3px}
-/* (the one in hand is a white tag: the whole key, sign and word) */
-.t2-mode{flex:1 1 0;min-width:0;height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--ed-ink-3);position:relative;border-radius:var(--ed-r-m);transition:background var(--ed-d-fast) ease,color var(--ed-d-fast) ease}
-.t2-mode:active:not(.on){background:var(--ed-tile)}
-.t2-tab-i{position:relative;display:block}
-.t2-mode .t2-tab-l{font-size:var(--ed-fs-micro);line-height:1.1;font-weight:500;white-space:nowrap}
-.t2-mode.on{background:var(--ed-paper);color:var(--ed-paper-ink)}
-.t2-mode.on .gl-b{color:#d92a08}
-.t2-mode .t2-i{transition:transform var(--ed-d-quick) var(--ed-pop)}
-.t2-mode:active .t2-i{transform:scale(0.9)}
-/* (Auto is the lens's iris: it turns as it is pressed, and settles) */
-.t2-auto .t2-i{transition:transform 620ms var(--ed-ease-out)}
-.t2-auto:active .t2-i{transform:rotate(103deg);transition-duration:0ms}
-.t2-tab-dot{position:absolute;width:6px;height:6px;border-radius:50%;background:var(--ed-red);display:none}
-.t2-mode .t2-tab-dot{right:-7px;top:-2px}
-.t2-tab.edited .t2-tab-dot,.t2-mode.edited .t2-tab-dot{display:block}
-
-/* Edit's own tabs, and Auto */
-.t2-subs{flex:none;height:44px;display:flex;align-items:stretch;padding:0 8px;gap:3px}
-.t2-subs-list{position:relative;flex:1;min-width:0;display:flex;overflow-x:auto;scrollbar-width:none;border-radius:var(--ed-r-m);background:var(--ed-tile)}
-.t2-subs-list::-webkit-scrollbar{display:none}
-.t2-sub-tab{flex:1 0 auto;min-width:44px;padding:0 6px;position:relative;display:flex;align-items:center;justify-content:center;color:var(--ed-ink-3)}
-.t2-sub-tab .t2-tab-l{font-size:var(--ed-fs-caps);font-weight:700;letter-spacing:var(--ed-track-caps);text-transform:uppercase;white-space:nowrap}
-.t2-sub-tab.on{color:var(--ed-ink-on)}
-/* (one red line under the row, which slides to the tab) */
-.t2-sub-line{position:absolute;left:0;bottom:6px;width:100px;height:3px;background:var(--ed-red);transform-origin:0 50%;transition:transform var(--ed-d-spring) var(--ed-spring);pointer-events:none}
-.t2-sub-tab .t2-tab-dot{right:0;top:9px;width:4px;height:4px}
-.t2-sub-k{flex:none;width:44px;height:44px;display:grid;place-items:center;border-radius:var(--ed-r-m);background:var(--ed-tile);color:var(--ed-ink-on)}
-.t2-sub-k:active{background:var(--ed-tile-fill)}
-
-.t2-peek{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-start;padding:3px 0 0}.t2-peek>*{flex:none}
-.t2-sheet-body{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding:4px 0 20px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,0.18) transparent}
-.t2-ed[data-layout="docked"] .t2-sheet-body{padding-bottom:40px}
+/* ---- the tools: the one in hand, Edit's words, a room, and the modes at the foot ---- */
+.t2-sheet{--t2-sheet-h:240px;flex:none;height:calc(var(--t2-sheet-h) + env(safe-area-inset-bottom));display:flex;flex-direction:column;position:relative;z-index:var(--ed-z-sheet);overflow:hidden;
+  background:var(--ed-plate);transition:height var(--ed-d-sheet) var(--ed-settle);padding-bottom:env(safe-area-inset-bottom);box-sizing:border-box}
+.t2-sheet>*{flex:none}
+.t2-peek{padding:12px 16px 10px;animation:t2-in var(--ed-d-sheet) var(--ed-settle) backwards}
+.t2-sheet-body{flex:1 1 0;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding:10px 0 8px;scrollbar-width:none}
+.t2-sheet-body::-webkit-scrollbar{display:none}
+.t2-sheet.room .t2-sheet-body{animation:t2-in var(--ed-d-sheet) var(--ed-settle) backwards}
+@keyframes t2-in{from{transform:translateY(18px);opacity:0}}
 .t2-pane[hidden]{display:none}
-.t2-strip .t2-empty{margin:6px 0 10px}
 .t2-empty{margin:16px;color:var(--ed-ink-3);font-size:var(--ed-fs-small);line-height:var(--ed-lh-body)}
 
-/* a section: its name, and only once something in it is changed, its dot, count, eye and reset */
-.t2-sec-head{position:relative;display:flex;align-items:center;height:48px;padding:0 48px 0 16px}
-.t2-sec-toggle{flex:1;min-width:0;height:48px;display:flex;align-items:center;gap:8px;text-align:left;color:var(--ed-ink-on)}
-.t2-sec.bare>.t2-sec-head{display:none}
-.t2-sec-toggle>.t2-i{box-sizing:border-box;position:absolute;right:2px;top:1px;width:46px;height:46px;padding:14px;color:var(--ed-ink-3);transform:rotate(-90deg);transition:transform var(--ed-d-fast) var(--ed-ease-out)}
+/* the modes: a sign over its word, the one in hand on a white tag that springs up under it */
+.t2-tabs{order:9;height:var(--ed-tabs-h);display:flex;padding:0 10px;border-top:var(--ed-hl) solid var(--ed-line);box-sizing:border-box}
+.t2-mode{flex:1 1 0;min-width:0;position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--ed-ink-3)}
+.t2-mode::before{content:'';position:absolute;inset:5px 8px;z-index:-1;border-radius:var(--ed-r-s);background:var(--ed-paper);opacity:0;transform:scale(.86);transition:transform var(--ed-d-quick) var(--ed-pop),opacity 140ms ease}
+.t2-mode.on{color:var(--ed-paper-ink)}
+.t2-mode.on::before{opacity:1;transform:none}
+.t2-tab-i{position:relative;display:block}
+.t2-mode .t2-tab-l{font-size:var(--ed-fs-micro);line-height:1.1;font-weight:500;white-space:nowrap}
+.t2-mode:active:not(.on){color:var(--ed-ink)}
+.t2-tab-dot{position:absolute;border-radius:50%;background:var(--ed-red);display:none}
+.t2-mode .t2-tab-dot{width:4px;height:4px;right:-6px;top:0}
+.t2-tab.edited .t2-tab-dot,.t2-mode.edited .t2-tab-dot{display:block}
+.t2-sheet.room .t2-tabs,.t2-sheet.room .t2-subs{display:none}
+
+/* Edit's words in one fine box, and Auto */
+.t2-subs{display:flex;gap:8px;padding:0 16px 8px}
+.t2-auto{flex:none;width:46px;height:46px;box-sizing:border-box;display:grid;place-items:center;border:var(--ed-hl) solid var(--ed-line);border-radius:var(--ed-r-s);color:var(--ed-ink-3);transition:color 150ms,border-color 150ms}
+.t2-auto.on{color:var(--ed-ink);border-color:var(--ed-line-strong)}
+/* (the lens's iris: it turns as it is pressed, and settles) */
+.t2-auto .t2-i{transition:transform 620ms var(--ed-ease-out)}
+.t2-auto:active .t2-i{transform:rotate(-24deg);transition-duration:0ms}
+.t2-subs-list{position:relative;flex:1;min-width:0;height:46px;box-sizing:border-box;display:flex;padding:0 2px;border:var(--ed-hl) solid var(--ed-line);border-radius:var(--ed-r-s);touch-action:none}
+.t2-sub-tab{flex:1 1 auto;min-width:0;padding:0 7px;position:relative;display:flex;align-items:center;justify-content:center;color:var(--ed-ink-3);transition:color 180ms;touch-action:none}
+.t2-sub-tab .t2-tab-l{font-size:var(--ed-fs-caps);font-weight:500;letter-spacing:var(--ed-track-caps);text-transform:uppercase;white-space:nowrap}
+.t2-sub-tab.on{color:var(--ed-ink-on)}
+.t2-sub-line{position:absolute;left:0;bottom:-.75px;width:100px;height:1.5px;background:var(--ed-red);transform-origin:0 0;pointer-events:none}
+.t2-sub-tab .t2-i{position:absolute;top:3px;left:50%;margin-left:-5px;transform:rotate(180deg);opacity:0;transition:opacity 180ms}
+.t2-sub-tab.on .t2-i{opacity:1}
+.t2-sub-tab.on.edited .t2-i{color:var(--ed-red-mark)}
+.t2-sub-tab .t2-tab-dot{width:3px;height:3px;top:7px;left:50%;margin-left:-1.5px}
+.t2-sub-tab.on .t2-tab-dot{display:none}
+
+/* ---- what stands behind a word ---- */
+.t2-more-layer{position:absolute;inset:0;z-index:var(--ed-z-ghost)}
+.t2-more{position:absolute;box-sizing:border-box;padding:4px 0;overflow:hidden auto;scrollbar-width:none;border-radius:var(--ed-r-menu);background:rgba(17,17,18,.94);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);box-shadow:inset 0 0 0 var(--ed-hl) var(--ed-line-strong),0 18px 50px rgba(0,0,0,.7)}
+.t2-more-row{display:flex;align-items:center;gap:13px;width:100%;height:50px;padding:0 16px 0 14px;text-align:left;font-size:var(--ed-fs-body)}
+.t2-more-row+.t2-more-row{box-shadow:0 calc(-1*var(--ed-hl)) 0 rgba(255,255,255,.08)}
+.t2-more-row>i{width:40px;flex:none;display:grid;place-items:center}
+.t2-more-mini{display:block;width:40px;height:26px}
+.t2-more-row>span{flex:1;white-space:nowrap}
+.t2-more-row>b{min-width:0;font-size:var(--ed-fs-label);font-weight:500;color:var(--ed-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2-more-row:is(.hov,:active){background:rgba(255,255,255,.06)}
+.t2-more-row:focus-visible{outline-offset:-3px;border-radius:10px}
+
+/* ---- a room's foot: undo, reset, its name, done ---- */
+.t2-foot{order:10;height:56px;box-sizing:border-box;display:flex;align-items:center;padding:0 16px 0 6px;border-top:var(--ed-hl) solid var(--ed-line)}
+.t2-foot>div{flex:1 1 0;display:flex;align-items:center}
+.t2-foot>div:last-child{justify-content:flex-end}
+.t2-foot-k{width:44px;height:44px;display:grid;place-items:center}
+.t2-foot-t{height:44px;padding:0 12px;font-size:var(--ed-fs-small);color:var(--ed-ink-3)}
+:is(.t2-foot-k,.t2-foot-t):disabled{opacity:.32;cursor:default}
+.t2-foot-n{min-width:0;height:44px;font-size:18px;font-weight:var(--ed-w-title);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;touch-action:none}
+.t2-foot-n.on{color:var(--ed-ink-3)}
+
+/* a section in a list: its name, and once something in it is changed, its point, its eye and its reset */
+.t2-sec+.t2-sec{border-top:var(--ed-hl) solid var(--ed-line)}
+.t2-sec-head{position:relative;display:flex;align-items:center;height:46px;padding:0 44px 0 16px}
+.t2-sec-toggle{flex:1;min-width:0;height:46px;display:flex;align-items:center;gap:8px;text-align:left;color:var(--ed-ink-3)}
+.t2-sec.open>.t2-sec-head .t2-sec-toggle{color:var(--ed-ink)}
+.t2-sec.bare>.t2-sec-head,.t2-sheet.solo .t2-sec>.t2-sec-head,.t2-sheet.solo .t2-sec:not(.alone){display:none}
+.t2-sheet.solo .t2-sec+.t2-sec{border-top:0}
+.t2-sec-toggle>.t2-i{box-sizing:border-box;position:absolute;right:4px;top:1px;width:44px;height:44px;padding:13px;color:var(--ed-ink-3);transform:rotate(-90deg);transition:transform var(--ed-d-fast) var(--ed-ease-out)}
 .t2-sec.open .t2-sec-toggle>.t2-i{transform:none}
-.t2-sec-title{font-size:var(--ed-fs-caps);font-weight:700;letter-spacing:var(--ed-track-caps);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.t2-sec-dot{width:6px;height:6px;border-radius:50%;background:var(--ed-red);flex:none;display:none}
+.t2-sec-title{font-size:var(--ed-fs-small);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2-sec-dot{width:4px;height:4px;border-radius:50%;background:var(--ed-red);flex:none;display:none}
 .t2-sec-head.edited .t2-sec-dot{display:block}
 .t2-sec-count{font-size:var(--ed-fs-label);color:var(--ed-ink-3)}
-.t2-sec-key{width:44px;height:44px;display:grid;place-items:center;border-radius:var(--ed-r-full);color:var(--ed-ink-key);visibility:hidden}
+.t2-sec-key{width:44px;height:44px;display:grid;place-items:center;color:var(--ed-ink-3);visibility:hidden}
 .t2-sec-head.edited .t2-sec-key,.t2-sec-key.on{visibility:visible}
 .t2-sec-head:not(.edited) .t2-sec-key:not(.on){width:0}
-.t2-sec-key:active{background:rgba(255,255,255,0.08)}
-.t2-sec-key.on{color:var(--ed-red-ink)}
-.t2-sec-body{padding:0 0 6px}
-/* one section alone over the sheet (a door of the strip): its name is the way back */
-.t2-sheet.solo :is(.t2-subs,.t2-tabs){display:none}
-.t2-sheet.solo .t2-sec:not(.alone){display:none}
-.t2-sec.alone>.t2-sec-head{display:flex;height:44px;margin:0 8px 3px;padding:0 4px 0 0;border-radius:var(--ed-r-m);background:var(--ed-tile)}
-.t2-sec.alone .t2-sec-toggle{height:44px;padding-left:44px}
-.t2-sec.alone .t2-sec-toggle>.t2-i{left:0;right:auto;top:0;width:44px;height:44px;padding:12px;color:var(--ed-ink-on);transform:rotate(90deg)}
-.t2-sec.alone .t2-sec-title{font-size:var(--ed-fs-caps)}
-.t2-sec.alone{animation:t2-sec-in var(--ed-d-spring) var(--ed-spring) backwards}
-@keyframes t2-sec-in{from{transform:translateY(24px);opacity:0}}
-.t2-sheet.solo .t2-sheet-body{padding:0 0 8px}
-.t2-sec.bare>.t2-sec-body{padding-bottom:3px}
+.t2-sec-key:active,.t2-sec-key.on{color:var(--ed-ink)}
+.t2-sec-body{padding:0 0 8px}
 
 /* ---- landscape and wide: the panel docked right (§4.5) ---- */
-.t2-ed[data-layout="docked"]{display:grid;grid-template-columns:minmax(0,1fr) var(--ed-panel-w);grid-template-rows:var(--ed-bar-h) minmax(0,1fr)}
+.t2-ed[data-layout="docked"]{display:grid;grid-template-columns:minmax(0,1fr) var(--ed-panel-w);grid-template-rows:auto minmax(0,1fr)}
 .t2-ed[data-layout="docked"] .t2-bar{grid-column:1;grid-row:1}
 .t2-ed[data-layout="docked"] .t2-photo{grid-column:1;grid-row:2}
-.t2-ed[data-layout="docked"] .t2-sheet{grid-column:2;grid-row:1 / 3;height:auto;max-height:none;border-radius:0;box-shadow:inset 1px 0 0 var(--ed-line);padding-top:env(safe-area-inset-top)}
-.t2-ed[data-layout="docked"] .t2-tabs{order:0;border-top:0;border-bottom:1px solid var(--ed-line)}
-.t2-ed[data-layout="docked"] .t2-subs{border-bottom:1px solid var(--ed-line)}
-.t2-ed[data-layout="docked"] .t2-grab,.t2-ed[data-layout="docked"] .t2-peek{display:none}
-.t2-ed[data-layout="docked"] .t2-sheet-body{display:block!important}
+.t2-ed[data-layout="docked"] .t2-sheet{grid-column:2;grid-row:1 / 3;height:auto;border-left:var(--ed-hl) solid var(--ed-line);padding-top:env(safe-area-inset-top)}
+.t2-ed[data-layout="docked"] .t2-tabs{order:0;border-top:0;border-bottom:var(--ed-hl) solid var(--ed-line)}
+.t2-ed[data-layout="docked"] .t2-subs{padding-top:10px}
+.t2-ed[data-layout="docked"] .t2-sheet-body{padding-bottom:40px}
 
 /* ---- the dial input mode ---- */
 .t2-ed.dial-mode[data-layout="portrait"] .t2-peek{display:none}
@@ -144,59 +146,58 @@
 
 /* ---- sheets over the editor (the ⋯ menu and its pages) ---- */
 .t2-pop-layer{position:absolute;inset:0;z-index:var(--ed-z-ghost);display:flex;align-items:flex-end;justify-content:center}
-.t2-pop-dim{position:absolute;inset:0;background:var(--ed-scrim)}
-.t2-pop{position:relative;width:100%;max-width:520px;max-height:82%;display:flex;flex-direction:column;background:var(--ed-plate);border-radius:var(--ed-r-sheet) var(--ed-r-sheet) 0 0;box-shadow:var(--ed-plate-shadow);
+.t2-pop-dim{position:absolute;inset:0;background:var(--ed-scrim);animation:t2-fade 200ms ease both}
+.t2-pop{position:relative;width:100%;max-width:520px;max-height:calc(100% - 28px);box-sizing:border-box;display:flex;flex-direction:column;background:var(--ed-surface-1);border-radius:var(--ed-r-sheet) var(--ed-r-sheet) 0 0;box-shadow:inset 0 var(--ed-hl) 0 var(--ed-line-strong);
   padding-bottom:env(safe-area-inset-bottom);animation:t2-rise var(--ed-d-sheet) var(--ed-settle) both}
 .t2-ed[data-layout="docked"] .t2-pop-layer{justify-content:flex-end;align-items:stretch}
 .t2-ed[data-layout="docked"] .t2-pop{max-width:var(--ed-panel-w);max-height:none;border-radius:0}
-@keyframes t2-rise{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
-.t2-pop-head{flex:none;display:flex;align-items:center;justify-content:space-between;height:60px;padding:4px 8px 0 18px;box-sizing:border-box}
-.t2-pop-title{margin:0;min-width:0;font-size:var(--ed-fs-title);font-weight:var(--ed-w-title);letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.t2-pop-x{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:var(--ed-r-full);color:var(--ed-ink-2)}
-.t2-pop-x:active{background:var(--ed-surface-3)}
-.t2-pop-body{overflow-y:auto;padding:0 8px 16px;overscroll-behavior:contain}
-.t2-prow{width:100%;min-height:54px;display:flex;align-items:center;gap:14px;padding:6px 14px;background:var(--ed-tile);text-align:left;color:var(--ed-ink)}
-.t2-prow .t2-i{flex:none;color:var(--ed-ink-2)}
-.t2-pop-body>.t2-prow+.t2-prow{margin-top:3px}
-.t2-pop-body>.t2-prow:first-child,.t2-pop-body>:not(.t2-prow)+.t2-prow{border-radius:var(--ed-r-l) var(--ed-r-l) 0 0}
-.t2-pop-body>.t2-prow:not(:has(+.t2-prow)){border-bottom-left-radius:var(--ed-r-l);border-bottom-right-radius:var(--ed-r-l)}
-.t2-pop-body>:not(.t2-prow)+.t2-prow{margin-top:12px}
-.t2-prow:active{background:var(--ed-tile-fill)}
-.t2-prow.on .t2-prow-l{color:var(--ed-ink-on);font-weight:500}
+@keyframes t2-rise{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+@keyframes t2-fade{from{opacity:0}}
+.t2-pop-head{flex:none;display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 6px 0 18px;box-sizing:border-box}
+.t2-pop-title{margin:0;min-width:0;font-size:var(--ed-fs-title);font-weight:var(--ed-w-title);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2-pop-x{width:44px;height:44px;flex:none;display:grid;place-items:center;color:var(--ed-ink-3)}
+.t2-pop-x:active{color:var(--ed-ink)}
+.t2-pop-body{overflow-y:auto;padding:0 18px 14px;overscroll-behavior:contain;scrollbar-width:none}
+.t2-pop-body::-webkit-scrollbar{display:none}
+.t2-prow{width:100%;min-height:50px;display:flex;align-items:center;gap:14px;padding:5px 0;text-align:left;color:var(--ed-ink);border-top:var(--ed-hl) solid var(--ed-line)}
+:is(.t2-pop-body,.t2-plist)>.t2-prow:first-child{border-top:0}
+.t2-prow .t2-i{flex:none;color:var(--ed-ink-3)}
+.t2-prow:active .t2-prow-l{color:var(--ed-ink-3)}
 .t2-prow.danger :is(.t2-prow-l,.t2-i){color:var(--ed-red-ink)}
 .t2-prow-l{flex:1;display:flex;align-items:baseline;justify-content:space-between;gap:16px;font-size:var(--ed-fs-body);min-width:0}
-.t2-prow-l small{flex:0 1 auto;min-width:0;font-size:var(--ed-fs-small);font-weight:400;color:var(--ed-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.t2-prow-wrap{display:flex;align-items:center;gap:0;background:var(--ed-tile)}
-.t2-prow-wrap>.t2-prow{flex:1;min-width:0;width:auto}
-.t2-prow-act{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:var(--ed-r-full);color:var(--ed-ink-3)}
-.t2-prow-act:active{background:var(--ed-surface-3);color:var(--ed-ink)}
+.t2-prow-l small{flex:0 1 auto;min-width:0;font-size:var(--ed-fs-small);color:var(--ed-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2-prow.on .t2-prow-l::after{content:'';align-self:center;width:5px;height:5px;border-radius:50%;background:var(--ed-red);flex:none}
+.t2-prow-wrap{display:flex;align-items:center;gap:0;border-top:var(--ed-hl) solid var(--ed-line)}
+.t2-prow-wrap:first-child{border-top:0}
+.t2-prow-wrap>.t2-prow{flex:1;min-width:0;width:auto;border-top:0}
+.t2-prow-act{width:44px;height:44px;flex:none;display:grid;place-items:center;color:var(--ed-ink-3)}
+.t2-prow-act:active{color:var(--ed-ink)}
 .t2-prow-act.danger{color:var(--ed-red-ink)}
-.t2-prow-act:disabled{opacity:0.3;cursor:default}
-.t2-plist{display:flex;flex-direction:column;gap:3px;border-radius:var(--ed-r-l);overflow:hidden}
-.t2-checks{display:flex;flex-direction:column;gap:3px;margin:4px 0 8px;border-radius:var(--ed-r-l);overflow:hidden}
-.t2-checkrow{display:flex;align-items:center;gap:14px;min-height:50px;padding:0 14px;background:var(--ed-tile);font-size:var(--ed-fs-body)}
-.t2-facts{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:4px 12px 12px;font-size:var(--ed-fs-small)}
+.t2-prow-act:disabled{opacity:.3;cursor:default}
+.t2-plist,.t2-checks{display:flex;flex-direction:column}
+.t2-checks{margin:4px 0 8px}
+.t2-checkrow{display:flex;align-items:center;gap:14px;min-height:50px;border-top:var(--ed-hl) solid var(--ed-line);font-size:var(--ed-fs-body)}
+.t2-checkrow:first-child{border-top:0}
+.t2-facts{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:4px 0 12px;font-size:var(--ed-fs-small)}
 .t2-facts dt{color:var(--ed-ink-3)}.t2-facts dd{margin:0;text-align:right}
-.t2-info-hist{display:block;width:100%;height:120px;margin:0 0 3px}
-/* (the aids' chips start after the key that drags on the photo) */
-.t2-photo:has(.t2-aim:not([hidden])) .vw-view-key{margin-right:42px}
-.t2-keys{display:grid;grid-template-columns:auto 1fr;gap:10px 16px;margin:6px 12px;font-size:var(--ed-fs-small)}
+.t2-info-hist{display:block;width:100%;height:120px;margin:0 0 8px}
+.t2-keys{display:grid;grid-template-columns:auto 1fr;gap:10px 16px;margin:6px 0;font-size:var(--ed-fs-small)}
 .t2-keys dd{margin:0;color:var(--ed-ink-3)}
-.t2-keys kbd{font:inherit;font-weight:500;padding:2px 6px;border-radius:var(--ed-r-pic);background:var(--ed-surface-3)}
+.t2-keys kbd{font:inherit;font-weight:500;padding:2px 6px;border-radius:var(--ed-r-pic);box-shadow:inset 0 0 0 var(--ed-hl) var(--ed-line-strong)}
 
-/* find a tool: a field over its answers, each a tile */
+/* find a tool: a field over its answers */
 .t2-find-pop{height:82%}
 .t2-find-pop .t2-pop-body{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
-.t2-find-top{display:flex;flex:none;padding:0 0 3px}
-.t2-find-top .t2-search{height:52px}
-.t2-find-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:16px}
-.t2-find-row{width:100%;height:50px;margin-bottom:3px;padding:0 14px;display:flex;align-items:center;gap:14px;background:var(--ed-tile);text-align:left;color:var(--ed-ink)}
-.t2-find-row:first-child,.t2-cap+.t2-find-row{border-radius:var(--ed-r-l) var(--ed-r-l) 0 0}.t2-find-row:not(:has(+.t2-find-row)){border-bottom-left-radius:var(--ed-r-l);border-bottom-right-radius:var(--ed-r-l)}
-.t2-find-row:active{background:var(--ed-tile-fill)}
+.t2-find-top{display:flex;flex:none;padding:0 0 6px}
+.t2-find-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:16px;scrollbar-width:none}
+.t2-find-row{width:100%;height:50px;display:flex;align-items:center;gap:14px;text-align:left;color:var(--ed-ink);border-top:var(--ed-hl) solid var(--ed-line)}
+.t2-find-row:first-child,.t2-cap+.t2-find-row{border-top:0}
+.t2-find-row:active{color:var(--ed-ink-3)}
+.t2-find-row>:is(.t2-i,.gl,svg){color:var(--ed-ink-3)}
 .t2-find-n{flex:1;min-width:0;font-size:var(--ed-fs-body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.t2-find-w{flex:none;color:var(--ed-ink-3);font-size:var(--ed-fs-small)}
-.t2-find-row.edited .t2-find-w{color:var(--ed-red-ink)}
-.t2-cap{margin:16px 8px 8px;font-size:var(--ed-fs-caps);font-weight:700;letter-spacing:var(--ed-track-caps);text-transform:uppercase;color:var(--ed-ink-3)}
+.t2-find-w{flex:none;color:var(--ed-ink-3);font-size:var(--ed-fs-label)}
+.t2-find-row.edited .t2-find-w{color:var(--ed-ink)}
+.t2-cap{margin:16px 0 4px;font-size:var(--ed-fs-label);font-weight:500;color:var(--ed-ink-3)}
 
-@media (prefers-reduced-motion:reduce){.t2-sheet,.t2-sec-toggle>.t2-i,.t2-sub-line{transition:none}.t2-sec.alone{animation:none}.t2-pop{animation:t2-fade 150ms ease both}@keyframes t2-fade{from{opacity:0}to{opacity:1}}}
+@media (prefers-reduced-motion:reduce){.t2-sheet,.t2-bar,.t2-sec-toggle>.t2-i,.t2-mode::before,.t2-auto .t2-i{transition:none!important}.t2-peek,.t2-sheet.room .t2-sheet-body{animation:none}.t2-pop{animation:t2-fade 150ms ease both}}
 .t2-ed [hidden]{display:none!important}

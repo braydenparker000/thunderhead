@@ -11,8 +11,8 @@ import { h } from '../controls/h.js';
 import { segmented, toggle } from '../controls/basic.js';
 import { registerTool } from '../editor/sheet.js';
 import * as deps from '../editor/deps.js';
-import { active, controlSection, key, note, wip, onRefresh } from './kit.js';
-import { boardFor } from './board.js';
+import { controlSection, key, note, wip, onRefresh } from './kit.js';
+import { boardFor, door } from './board.js';
 
 const SHARPEN_MAIN = ['detail.sharpen.amount'];
 const NOISE_MAIN = ['detail.noise.starfish'];   // (Noise: how much of the grain Anvil took stays out, the one noise control that reaches the picture)
@@ -61,14 +61,10 @@ function switchRow(el, path, label) {
 const wipOn = () => typeof location !== 'undefined' && new URLSearchParams(location.search).get('wip') === '1';
 
 /** Detail's strip: the four amounts, and under them what sharpening and the sensor's own faults are set by. */
-const detailBoard = boardFor('detail', () => [
-  ['detail.sharpen.amount', 'detail.noise.starfish', 'detail.noise.xd', ...ENHANCE],
-  ['detail.sharpen.radius', 'detail.sharpen.detail', 'detail.sharpen.masking',
-    { id: 'hot', title: 'Hot pixels', path: 'detail.noise.hot' },
-    { id: 'zoom', title: '100 %', icon: 'zoom', run: () => document.dispatchEvent(new CustomEvent('tools:zoom', { detail: 'toggle' })) }],
-], { ...NAMES, 'detail.noise.starfish': 'Noise' });
-/** Effects' strip: the four effects, and under them the settings of the one in hand. */
-const effectsRows = () => { const at = active('effects'), own = [VIGNETTE, GRAIN, HALATION, BLOOM].find((l) => l.includes(at)) || VIGNETTE; return [[VIGNETTE[0], GRAIN[0], HALATION[0], BLOOM[0]], own.slice(1)]; };
+const detailBoard = boardFor('detail', () => [['detail.sharpen.amount', 'detail.sharpen.radius', 'detail.sharpen.masking', 'detail.noise.starfish', 'detail.noise.xd', ...ENHANCE]],
+  { ...NAMES, 'detail.noise.starfish': 'Noise', 'detail.sharpen.masking': 'Edges only' });
+/** What an effect is set to, for its line in the tab's menu. @param {string} p */
+const amount = (p) => (deps.doc().edited(p) ? String(deps.controlAt(p)?.format?.(Number(deps.doc().get(p))) ?? '') : '');
 
 registerTool('detail', {
   title: 'Detail', icon: 'magnifying-glass-plus',
@@ -85,6 +81,11 @@ registerTool('detail', {
         choiceRow(el, 'detail.noise.hot', 'Hot pixels', [['off', 'Off'], ['auto', 'Auto'], ['strong', 'Strong']]);
       } }),
   ],
+  doors: () => [
+    { id: 'hot', title: 'Hot pixels', sign: 'hot', says: () => { const v = String(deps.doc().get('detail.noise.hot') || ''); return v[0]?.toUpperCase() + v.slice(1); }, hidden: () => !deps.renders('detail.noise.hot'),
+      run: () => { const c = /** @type {any} */ (deps.controlAt('detail.noise.hot')), v = deps.doc().get('detail.noise.hot'), next = c.options[(c.options.indexOf(v) + 1) % c.options.length]; deps.doc().commit('detail.noise.hot', next, '', `Hot pixels ${next}`); } },
+    { id: 'closer', title: 'See it at 100 %', icon: 'magnifying-glass-plus', run: () => document.dispatchEvent(new CustomEvent('tools:zoom', { detail: 'toggle' })) },
+  ],
   peek: (el) => { const stop = closeUp(el), un = detailBoard(el); return () => { stop(); if (typeof un === 'function') un(); }; },
 });
 
@@ -96,9 +97,13 @@ registerTool('effects', {
     controlSection({ id: 'halation', title: 'Halation', tab: 'effects', paths: HALATION, open: false }),
     controlSection({ id: 'bloom', title: 'Bloom', tab: 'effects', paths: BLOOM, open: false }),
   ],
-  peek: boardFor('effects', effectsRows, { 'effects.vignette.amount': 'Vignette', 'effects.grain.amount': 'Grain', 'effects.halation.amount': 'Halation', 'effects.bloom.amount': 'Bloom' }),
+  peek: boardFor('effects', () => [[GRAIN[0], GRAIN[1], VIGNETTE[0], VIGNETTE[1], HALATION[0], BLOOM[0]]], { 'effects.vignette.amount': 'Vignette', 'effects.vignette.midpoint': 'Midpoint', 'effects.grain.amount': 'Grain', 'effects.grain.size': 'Grain size', 'effects.halation.amount': 'Halation', 'effects.bloom.amount': 'Bloom' }),
+  doors: () => [door('grain', 'Grain', { sign: 'grain', says: () => amount(GRAIN[0]) }), door('vignette', 'Vignette', { sign: 'vignette', says: () => amount(VIGNETTE[0]) }),
+    door('halation', 'Halation', { sign: 'halation', says: () => amount(HALATION[0]) }), door('bloom', 'Bloom', { sign: 'bloom', says: () => amount(BLOOM[0]) })],
 });
 
+/** A switch of the lens's own corrections, in the tab's menu. @param {string} path @param {string} title @param {string} ic @returns {import('../editor/sheet.js').Door} */
+const lensSwitch = (path, title, ic) => ({ id: path, title, icon: ic, on: () => !!deps.doc().get(path), hidden: () => jpeg() || !deps.renders(path), run: () => { const on = !deps.doc().get(path); deps.doc().commit(path, on, '', `${title} ${on ? 'on' : 'off'}`); } });
 /** A JPEG's lens was corrected in the camera: its switches have nothing to switch. */
 const jpeg = () => deps.photo()?.kind === 'jpeg';
 
@@ -111,8 +116,6 @@ registerTool('optics', {
       labels: { get 'optics.defringe.amount'() { return deps.renders('optics.defringe.greenAmount') ? 'Purple amount' : 'Amount'; } },
       before: (el) => { const w = wip(DEFRINGE.slice(1)); if (w && deps.renders(DEFRINGE[1])) el.append(w); } }),
   ],
-  peek: boardFor('optics', () => [
-    [{ id: 'profile', title: 'Profile', path: 'optics.profile', hidden: jpeg }, { id: 'ca', title: 'Fringes', path: 'optics.ca', hidden: jpeg }, ...LENS],
-    [DEFRINGE[0], DEFRINGE[3], DEFRINGE[1], DEFRINGE[2], DEFRINGE[4], DEFRINGE[5]],
-  ], { 'optics.vignetting': 'Vignetting', 'optics.defringe.amount': 'Purple', 'optics.defringe.greenAmount': 'Green' }),
+  peek: boardFor('optics', () => [[...LENS, DEFRINGE[0], DEFRINGE[3]]], { 'optics.vignetting': 'Dark corners', 'optics.defringe.amount': 'Purple fringe', 'optics.defringe.greenAmount': 'Green fringe' }),
+  doors: () => [lensSwitch('optics.profile', 'Lens profile', 'aperture'), lensSwitch('optics.ca', 'Color edges', 'swap'), door('defringe', 'Defringe', { sign: 'defringe', says: () => (DEFRINGE.some((p) => deps.doc().edited(p)) ? 'On' : '') })],
 });

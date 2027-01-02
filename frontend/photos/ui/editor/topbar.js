@@ -1,8 +1,9 @@
 // @ts-check
 // The editor's top bar (docs/design/EDITOR-ARCHITECTURE.md §4.1, §4.4): back · the photo's name and shot line · undo ·
-// redo · before/after · histogram · ⋯ · Export (the primary, red). Undo and redo say what they took back or put on
-// (the line over the photo); a long press on either opens the History list. Before/after: a tap shows the photo as it
-// was opened until tapped again, holding shows it while held. Under 400 px wide the histogram key moves into ⋯.
+// redo (there once there is something to put on again) · before/after · histogram · ⋯ · Export, all one thin line. Undo
+// and redo say what they took back or put on (the line over the photo); a long press on either opens the history.
+// Before/after: a tap shows the photo as it was opened until tapped again, holding shows it while held. Under 400 px
+// wide the histogram key is not here (the photo wears its own small one, and ⋯ has it).
 // Slots (`slots.start`, `slots.end`) take other packages' keys (WP10's compare, WP8's done), before ⋯.
 import { h } from '../controls/h.js';
 import { icon } from '../controls/icons.js';
@@ -11,12 +12,12 @@ import { icon } from '../controls/icons.js';
 
 /** @param {BarActions} a */
 export function topbar(a) {
-  const k = (/** @type {string} */ label, /** @type {string} */ ic, /** @type {string} */ cls = '') => h('button', { type: 'button', class: `t2-bar-k${cls ? ` ${cls}` : ''}`, 'aria-label': label }, icon(ic, 24));
+  const k = (/** @type {string} */ label, /** @type {string} */ ic, /** @type {string} */ cls = '') => h('button', { type: 'button', class: `t2-bar-k${cls ? ` ${cls}` : ''}`, 'aria-label': label }, icon(ic, 23));
   const back = k('Back to Photos', 'caret-left', 't2-bar-back');
   const name = h('div', { class: 't2-bar-name' }), line = h('div', { class: 't2-bar-line' });
   const undo = k('Undo the last change (hold for the history)', 'undo'), redo = k('Redo (hold for the history)', 'redo');
-  const ba = k('Before and after: tap to compare, hold to peek', 'circle-half'), hist = k('Histogram', 'chart-bar', 't2-bar-hist'), more = k('More', 'dots-three');
-  const exp = h('button', { type: 'button', class: 't2-bar-export', 'aria-label': 'Export' }, icon('export', 22), h('span', {}, 'Export'));
+  const ba = k('Before and after: tap to compare, hold to peek', 'compare', 't2-bar-ba'), hist = k('Histogram', 'chart-bar', 't2-bar-hist'), more = k('More', 'dots-three');
+  const exp = k('Export', 'export', 't2-bar-export');
   const start = h('div', { class: 't2-bar-slot' }), end = h('div', { class: 't2-bar-slot' });
   ba.setAttribute('aria-pressed', 'false'); hist.setAttribute('aria-pressed', 'false');
   const el = h('header', { class: 't2-bar' }, back, h('div', { class: 't2-bar-title' }, name, line), h('div', { class: 't2-bar-acts' }, start, undo, redo, ba, hist, end, more, exp));
@@ -44,9 +45,9 @@ export function topbar(a) {
   return {
     el, slots: { start, end },
     /** @param {string} title @param {string} sub */
-    title(title, sub) { if (name.textContent !== title) name.textContent = title; if (line.textContent !== sub) line.textContent = sub; },
+    title(title, sub) { if (name.textContent !== title) name.textContent = title; if (line.dataset.t !== sub) { line.dataset.t = sub; line.replaceChildren(...sub.split(/ · | (?=f\/|1\/|\d+(?:\.\d+)? ?s\b|ISO)/).map((x) => h('i', {}, x))); } },
     /** @param {boolean} u @param {boolean} r */
-    can(u, r) { undo.disabled = !u; redo.disabled = !r; el.classList.toggle('no-redo', !r); el.classList.toggle('no-undo', !r && !u); },   // (with nothing to take back, the shot line has their room)
+    can(u, r) { undo.disabled = !u; redo.hidden = !r; },
     /** Before/after from elsewhere (the \ key). */
     toggleCompare() { pinned = !pinned; ba.setAttribute('aria-pressed', String(pinned)); a.compare(pinned); },
     /** The histogram key's state from elsewhere (H, or ⋯ on a narrow screen). @param {boolean} on */

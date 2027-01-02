@@ -3,8 +3,9 @@
    2027-01-01 (the owner: the app should feel professionally designed): the plate went flat and darker, keys lost their
    bevels and labels their engraving, every ink passes 4.5:1 on every surface here, the words grew a size, and one accent
    is left, red (the blue primary key and links went).
-   2027-01-02 (the owner's own mix, picked in a try-out): our own narrow lettering (scripts/photos-type/cut.py), everything
-   on black, tiles in place of pills, one strip of tiles for a tool's controls, a warmer red. */
+   2027-01-02 (the owner's own mix, then the finished look they said yes to): our own cut lettering
+   (scripts/photos-type/cut.py), everything on black, one thin line round what can be pressed, one corner, light large
+   numbers, and crimson for nothing but the live value. */
 :root{
   /* type: Photos' own letters (declared in ui/shell/shell.css); Satoshi for a sign they have not (a name in another
      script). Every screen, the name sheet and the undo line read var(--ed-font). */
@@ -12,35 +13,36 @@
   /* the plate */
   --ed-plate:#000;
   --ed-plate-shadow:none;
-  /* a tile, and how far its control has moved across it */
-  --ed-tile:#1c1c1c;
-  --ed-tile-fill:#3b3b3b;
+  /* a tile (its edge is --ed-line), and how far its control has moved across it */
+  --ed-tile:transparent;
+  --ed-tile-fill:rgba(255,255,255,0.1);
   --ed-bg:#000;
   /* inks */
-  --ed-ink:#f2f2f2;            /* text over the photo and in headers */
-  --ed-ink-2:#b8b8b8;          /* secondary text in headers */
-  --ed-ink-on:#f2f2f2;         /* active markings, numbers */
-  --ed-ink-off:#a6a6a6;        /* what is not chosen (7.6:1 on the plate) */
-  --ed-ink-value:#969696;      /* counts and values beside a name (6.3:1) */
-  --ed-ink-key:#e6e6e6;        /* a key's label */
-  --ed-ink-muted:#a6a6a6;      /* captions */
-  /* red: a lens's index mark (the owner, 2027-01-02: "red but a different shade"). */
-  --ed-red:#ff4322;
-  --ed-red-mark:#ff4322;        /* a small mark of red in a drawing (6.1:1 on black) */
-  --ed-red-text:#ff7355;       /* red words on a dark surface (7.9:1 on black, 6.4:1 on a tile) */
+  --ed-ink:#f4f3f0;            /* text over the photo and in headers */
+  --ed-ink-2:#a4a39f;          /* secondary text in headers */
+  --ed-ink-on:#f4f3f0;         /* active markings, numbers */
+  --ed-ink-off:#a4a39f;   /* what is not chosen (8.3:1 on black) */
+  --ed-ink-value:#a4a39f;   /* counts and values beside a name */
+  --ed-ink-key:#f4f3f0;        /* a key's label */
+  --ed-ink-muted:#a4a39f;      /* captions */
+  /* red: the live value, its needle and the line under what is chosen; nothing else (the owner, 2027-01-02: "red but a
+     different shade") */
+  --ed-red:#f0193c;
+  --ed-red-mark:#f0193c;   /* a small mark of red in a drawing (4.9:1 on black) */
+  --ed-red-text:#ff5c74;   /* red words (7:1 on black, 6.4:1 on a sheet): only for what cannot be undone, and what went wrong */
   --ed-red-glow:0 0 0 transparent;
-  --ed-overlay:rgba(255,67,34,0.5);
-  /* the one thing to do on a screen: Export, Import, Done */
-  --ed-primary:#ff4322;
-  --ed-link:#ff7355;
-  --ed-link-hover:#ff9a84;
+  --ed-overlay:rgba(240,25,60,0.5);
+  /* the one thing to do on a screen: Export, Import, Done: a white key */
+  --ed-primary:#f4f3f0;
+  --ed-link:#f4f3f0;
+  --ed-link-hover:#fff;
   /* materials */
-  --ed-key-fill:#1c1c1c;
-  --ed-key-on:#3b3b3b;          /* a key that is on, or under the finger */
+  --ed-key-fill:transparent;
+  --ed-key-on:rgba(255,255,255,0.08);          /* a key that is on, or under the finger */
   --ed-key-shadow:0 0 0 transparent;
-  --ed-key-radius:10px;
+  --ed-key-radius:8px;
   --ed-window-fill:#0b0b0b;
-  --ed-window-shadow:inset 0 0 0 1px rgba(255,255,255,0.08);
+  --ed-window-shadow:inset 0 0 0 var(--ed-hl) var(--ed-line);
   --ed-focus:2px solid #b8b8b8;   /* (neutral: red is for what is live and for the one key) */
   /* motion */
   --ed-ease-plate:cubic-bezier(0.2,0.85,0.2,1);
@@ -57,37 +59,39 @@
      after it. Nothing on the old boards reads these, so the default layout is unchanged. ---- */
   /* surfaces, darkest first: the page, a raised page (Settings, Export), a group on it, a pressed row, a line */
   --ed-surface-0:#000;
-  --ed-surface-1:#0e0e0e;
-  --ed-surface-2:#1c1c1c;
-  --ed-surface-3:#2a2a2a;
-  --ed-line:rgba(255,255,255,0.08);
-  --ed-line-strong:rgba(255,255,255,0.16);
-  --ed-scrim:rgba(0,0,0,0.5);
+  --ed-surface-1:#0c0c0d;
+  --ed-surface-2:#141415;
+  --ed-surface-3:#1f1f21;
+  --ed-line:rgba(255,255,255,0.14);
+  --ed-line-strong:rgba(255,255,255,0.28);
+  --ed-scrim:rgba(0,0,0,0.6);
   /* second and third inks for words on those surfaces (on --ed-surface-3: 6.5, 5.3, 5.4:1) */
-  --ed-ink-3:#a6a6a6;
-  --ed-ink-4:#969696;
-  --ed-red-ink:#ff7355;
-  --ed-on-red:#000;            /* (black on the red: 6.1:1) */
+  --ed-ink-3:#a4a39f;
+  --ed-ink-4:#8f8e8a;
+  --ed-red-ink:#ff5c74;
+  --ed-on-red:#fff;   /* (large marks only; words go on --ed-red-text) */
   /* paper: what is chosen stands on white, with black words; a mark that is not set yet; the edge of a box to tick */
-  --ed-paper:#f2f2f2;
-  --ed-paper-ink:#111;
+  --ed-paper:#f4f3f0;
+  --ed-paper-ink:#0a0a0a;
   --ed-paper-ink-2:#555;
-  --ed-ink-dim:#5e5e5e;
-  --ed-edge:#808080;
-  /* type: a ramp in px, in our own letters: they are narrow, so each step stands a size over what a wider face would
-     need. Two weights: 700 titles and capitals, 500 everything else. */
-  --ed-w-title:700; --ed-w-value:500; --ed-w-label:500; --ed-w-body:500;
-  --ed-fs-micro:13.5px;        /* a tile's name, a badge */
-  --ed-fs-label:15px;          /* the line under a row */
-  --ed-fs-small:17px;          /* a control's name and value, keys */
-  --ed-fs-body:18px;           /* rows, buttons */
-  --ed-fs-input:18px;          /* fields */
-  --ed-fs-title:20px;          /* a sheet's title */
-  --ed-fs-heading:30px;        /* a page's title */
-  --ed-fs-caps:15px;           /* capitals in a box: the tabs, the filters, Export */
+  --ed-ink-dim:#6c6b67;
+  --ed-edge:rgba(255,255,255,0.42);
+  /* type: a ramp in px, in our own letters. The larger a word, the lighter it is: 200 the one number in hand, 300 titles,
+     500 everything else, 700 only on a photo. */
+  --ed-w-num:200; --ed-w-title:300; --ed-w-value:500; --ed-w-label:500; --ed-w-body:500; --ed-track:0.015em;
+  --ed-fs-num:33px;            /* the value in hand */
+  --ed-fs-big:36px;            /* a page's largest number */
+  --ed-fs-micro:12px;   /* a control's name under its sign, a badge */
+  --ed-fs-label:13px;   /* a value beside a name */
+  --ed-fs-small:14px;   /* a row in the editor */
+  --ed-fs-body:15px;   /* rows on a page, menus */
+  --ed-fs-input:16px;   /* fields, the one main key */
+  --ed-fs-title:21px;   /* a sheet's title */
+  --ed-fs-heading:28px;   /* a page's title */
+  --ed-fs-caps:13px;   /* capitals in a box: the tabs, the filters */
   --ed-lh-tight:1.15;
   --ed-lh-body:1.3;
-  --ed-track-caps:0.07em;
+  --ed-track-caps:0.075em;
   /* space: the 4/8 scale (DESIGN-SYSTEM §3) */
   --ed-s-1:4px;
   --ed-s-2:8px;
@@ -96,21 +100,23 @@
   --ed-s-5:20px;
   --ed-s-6:24px;
   --ed-s-7:32px;
-  /* shape: a picture 4, whatever is pressed 10, a strip of tiles 12, a sheet 18; only a switch and an icon's key are round */
+  /* shape: a picture 4, whatever is pressed 8, a table 10, a menu 12, a sheet 14; one line round all of them, a hair wide */
+  --ed-hl:1px;
+  --ed-r-menu:12px;
   --ed-r-pic:4px;
-  --ed-r-s:10px;
-  --ed-r-m:10px;
-  --ed-r-row:10px;
-  --ed-r-l:12px;
-  --ed-r-sheet:18px;
+  --ed-r-s:8px;
+  --ed-r-m:8px;
+  --ed-r-row:8px;
+  --ed-r-l:10px;
+  --ed-r-sheet:14px;
   --ed-r-full:999px;
   /* elevation (DESIGN-SYSTEM §5, night) */
   --ed-e1:inset 0 1px 0 rgba(255,255,255,0.07);
   --ed-e2:inset 0 1px 0 rgba(255,255,255,0.07),0 10px 28px -16px #000;
   --ed-e3:0 24px 50px -22px #000;
   /* the bands of the new frame (EDITOR-ARCHITECTURE.md §4.1, §4.5) */
-  --ed-bar-h:54px;
-  --ed-tabs-h:66px;
+  --ed-bar-h:50px;
+  --ed-tabs-h:60px;
   --ed-peek:176px;
   --ed-half:40vh;
   --ed-full:88vh;
@@ -133,4 +139,5 @@
   --ed-z-sheet:40;
   --ed-z-ghost:60;
 }
+@media (min-resolution:2dppx){:root{--ed-hl:0.75px}}
 @media (prefers-reduced-motion:reduce){:root{--ed-d-fast:0ms;--ed-d-quick:0ms;--ed-d-sheet:150ms;--ed-d-page:150ms;--ed-d-spring:0ms;--ed-settle:linear;--ed-pop:linear;--ed-spring:linear}}

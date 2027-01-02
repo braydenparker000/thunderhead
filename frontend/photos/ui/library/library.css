@@ -314,7 +314,7 @@
 .lib-kws{display:flex;flex-wrap:wrap;gap:3px;align-items:center}
 .lib-kw-in{flex:1 1 140px;width:auto}
 .lib-edit-sum{margin:0 10px;font-size:var(--ed-fs-body);line-height:1.35;color:var(--ed-ink-2)}
-.lib-missing{display:flex;flex-direction:column;gap:8px;margin:4px 0 8px;padding:12px;border-radius:var(--ed-r-m);background:rgba(255,67,34,0.1);box-shadow:inset 0 0 0 1px rgba(255,67,34,0.4);color:var(--lib-red-text);font-size:var(--ed-fs-body)}
+.lib-missing{display:flex;flex-direction:column;gap:8px;margin:4px 0 8px;padding:12px;border-radius:var(--ed-r-m);background:rgba(240,25,60,0.1);box-shadow:inset 0 0 0 1px rgba(240,25,60,0.4);color:var(--lib-red-text);font-size:var(--ed-fs-body)}
 .lib-missing p{margin:0;line-height:1.45;color:var(--ed-ink)}
 
 /* storage */

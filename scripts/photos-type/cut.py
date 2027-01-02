@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-# Photos' own lettering (the owner, 2027-01-02: narrow letters as on a camera, "a little narrower"): every letter a few
-# straight strokes with quarter turns at the corners, stroked with one round cutter, so letters, figures and the icons
-# (ui/controls/glyphs.js) are of one hand. Two weights, each a few kB, committed: the letters are ours.
-#   python3 -I scripts/photos-type/cut.py frontend/photos/ui/fonts     needs fonttools, brotli, skia-pathops and cu2qu
+# Photos' own lettering (the owner, 2027-01-02: cut letters as engraved on a camera): every letter a few straight strokes,
+# its corners taken off at 45 degrees, stroked with one square cutter. Four weights, each a few kB, committed: the letters
+# are ours. 200 for one large number, 300 for titles, 500 for everything else, 700 for a mark on a photo.
+#   python3 -I scripts/photos-type/cut.py frontend/photos/ui/fonts     needs fonttools, brotli and skia-pathops
 import math, sys
 import pathops
 from pathops import Path, LineCap, LineJoin
@@ -14,7 +14,7 @@ CAP, XH, ASC, DSC = 700, 520, 740, -190
 def build(name, style, s, K, out, wght):
     b, c, x, m, d, a = s/2, CAP-s/2, XH-s/2, CAP/2, DSC+s/2, ASC-s/2
     hm = (x+b)/2
-    R = 99   # the corner's turn
+    R = 92   # the corner's cut
     rd = style != 'cut'; small = 26 if style == 'round' else 0
     def corner(path, p, q, n, r):
         """points where the corner at q starts and ends"""
@@ -66,7 +66,7 @@ def build(name, style, s, K, out, wght):
     g('T', 290, o((0,c),(1,c)), o((.5,b),(.5,c)))
     g('U', 290, o((0,c),(0,b),(1,b),(1,c)))
     g('V', 320, o((0,c),(.44,b,small),(.56,b,small),(1,c)))
-    g('W', 560, o((0,c),(.24,b,small),(.5,c-170,small),(.76,b,small),(1,c)))
+    g('W', 480, o((0,c),(.25,b,small),(.5,c-170,small),(.75,b,small),(1,c)))
     g('X', 310, o((0,b),(1,c)), o((0,c),(1,b)))
     g('Y', 310, o((0,c),(.5,m-20,0),(1,c)), o((.5,b),(.5,m-20)))
     g('Z', 280, o((0,c),(1,c,0),(0,b,0),(1,b)))
@@ -107,7 +107,7 @@ def build(name, style, s, K, out, wght):
     g('t', 150, o((.2,c),(.2,b),(1,b)), o((-.18,x),(.95,x)), lsb=34)
     g('u', w, o((0,x),(0,b),(1,b)), o((1,x),(1,b)))
     g('v', 260, o((0,x),(.43,b,small),(.57,b,small),(1,x)))
-    g('w', 450, o((0,x),(.25,b,small),(.5,x-95,small),(.75,b,small),(1,x)))
+    g('w', 400, o((0,x),(.25,b,small),(.5,x-95,small),(.75,b,small),(1,x)))
     g('x', 250, o((0,b),(1,x)), o((0,x),(1,b)))
     g('y', w, o((0,x),(0,b),(1,b)), o((1,x),(1,d),(.06,d)))
     g('z', w-14, o((0,x),(1,x,0),(0,b,0),(1,b)))
@@ -137,7 +137,7 @@ def build(name, style, s, K, out, wght):
     g('é', w, o((0,hm-6),(1,hm-6,0),(1,x),(0,x),(0,b),(.94,b)), o((.4,a-70),(.75,a+20))); g('è', w, o((0,hm-6),(1,hm-6,0),(1,x),(0,x),(0,b),(.94,b)), o((.6,a-70),(.25,a+20)))
     g('ö', w, q((0,b),(0,x),(1,x),(1,b)), dots=((.1,a-20),(.9,a-20))); g('ü', w, o((0,x),(0,b),(1,b)), o((1,x),(1,b)), dots=((.1,a-20),(.9,a-20))); g('ä', w, o((.06,x),(1,x),(1,b)), o((1,hm+22),(0,hm+22,R*.8),(0,b,R*.8),(1,b)), dots=((.1,a-20),(.9,a-20)))
     g('ñ', w, o((0,x),(0,b)), o((0,x),(1,x),(1,b)), o((.1,a-40),(.3,a,20),(.7,a-50,20),(.9,a-10))); g('Δ', 320, q((0,b,0),(.5,c,0),(1,b,0))); g('≈', 230, o((0,hm+60),(.25,hm+110,20),(.75,hm+50,20),(1,hm+100)), o((0,hm-60),(.25,hm-10,20),(.75,hm-70,20),(1,hm-20)))
-    names = {' ': 'space'}; order = ['.notdef', 'space']; glyphs = {}; metrics = {'.notdef': (400, 0), 'space': (int(215*K+s*.3), 0)}; cmap = {32: 'space', 160: 'space'}
+    names = {' ': 'space'}; order = ['.notdef', 'space']; glyphs = {}; metrics = {'.notdef': (400, 0), 'space': (int(190*K+s*.3), 0)}; cmap = {32: 'space', 160: 'space'}
     e = TTGlyphPen(None); glyphs['.notdef'] = e.glyph(); glyphs['space'] = TTGlyphPen(None).glyph()
     for ch, (wd, strokes, dots, adv, lsb) in G.items():
         nm = 'u%04X' % ord(ch); L = (s/2+38) if lsb is None else lsb+s/2; aw = adv or wd+L+s/2+38
@@ -164,5 +164,5 @@ def build(name, style, s, K, out, wght):
     fb.font.flavor = 'woff2'; fb.save(out)
 if __name__ == '__main__':
     to = sys.argv[1] if len(sys.argv) > 1 else 'frontend/photos/ui/fonts'
-    build('Photos', 'round', 72, .80, f'{to}/photos-500.woff2', 500)
-    build('Photos', 'round', 98, .824, f'{to}/photos-700.woff2', 700)
+    for w, line, k in ((200, 34, .97), (300, 52, .98), (500, 71, .99), (700, 94, 1.0)):
+        build('Photos', 'cut', line, k, f'{to}/photos-{w}.woff2', w)

@@ -1,10 +1,10 @@
 // @ts-check
 // The strip (docs/design/EDITOR-ARCHITECTURE.md §4.1; the owner's own pick in a working try-out, 2027-01-02: "I love the strip for the
-// originality"): a tab's controls side by side as tiles, in one row or two. The tile in hand opens wide: its name over its
-// number, the tile itself the track (controls/slider.js); the others give way, each with its sign, and its name or, once
-// moved, its value. A finger that comes down on any tile has it at once and moves it in the same stroke. Beside the
-// controls stand the tab's larger tools (the curve, the mixer, the wheels) as doors: a tap opens that tool alone over the
-// sheet (editor/sheet.js `openSection`). So every tool of a tab is in reach from the sheet's lowest height.
+// originality"; drawn to its finish and agreed the same day): a tab's controls side by side in one instrument. The one in
+// hand stands wide open, its value large over a fine ruler (controls/slider.js); the others give way, each with its sign,
+// and its name or, once moved, its value, and a red hair under it for how far. A finger that comes down on any of them has
+// it at once and moves it in the same stroke; let go quickly, it runs on. What else a tab has (the curve, the mixer, the
+// wheels) stands behind the tab's word (editor/more.js), not here.
 import { h } from '../controls/h.js';
 import { icon } from '../controls/icons.js';
 import { sign, signOf } from '../controls/signs.js';
@@ -30,7 +30,7 @@ export function own(id, label, o) {
 }
 
 /** What a narrow tile calls a control whose own name is long. */
-const SHORT = /** @type {Record<string, string>} */ ({ Highlights: 'Highs', Saturation: 'Satur.', Brightness: 'Bright', 'Chrome blue': 'Blue', 'Color Chrome': 'Chrome', Sharpening: 'Sharpen', Roundness: 'Round', 'Purple hue from': 'From', 'Purple hue to': 'To', 'Green hue from': 'From', 'Green hue to': 'To', 'Black point': 'Black', 'White point': 'White', 'Shadow tint': 'Shadows', Lightness: 'Light', Luminance: 'Light', 'Lightness range': 'Lights', 'Saturation range': 'Satur.', Smoothness: 'Smooth', Uniformity: 'Even', 'Brush size': 'Size', 'Part strength': 'Strength' });
+const SHORT = /** @type {Record<string, string>} */ ({ Contrast: 'Contr.', Highlights: 'Highs', Shadows: 'Shad.', Exposure: 'Expo.', Vibrance: 'Vibr.', Saturation: 'Satur.', Brightness: 'Bright', Distortion: 'Distort', 'Dark corners': 'Corners', 'Purple fringe': 'Purple', 'Green fringe': 'Green', 'Grain size': 'Size', Midpoint: 'Mid', Vignette: 'Vign.', Halation: 'Halat.', 'Edges only': 'Edges', 'Fine detail': 'Fine', 'Chrome blue': 'Blue', 'Color Chrome': 'Chrome', Sharpening: 'Sharpen', Roundness: 'Round', 'Purple hue from': 'From', 'Purple hue to': 'To', 'Green hue from': 'From', 'Green hue to': 'To', 'Black point': 'Black', 'White point': 'White', 'Shadow tint': 'Shadows', Lightness: 'Light', Luminance: 'Light', 'Lightness range': 'Lights', 'Saturation range': 'Satur.', Smoothness: 'Smooth', Uniformity: 'Even', 'Brush size': 'Size', 'Part strength': 'Strength' });
 
 /** The board of a tab, for its tool's `peek`. `rows()` says what stands in each row now (a row may follow the tile in hand:
  * a vignette's own four controls). `labels`: a fuller name where the control's own is ambiguous out of its section.
@@ -51,10 +51,10 @@ export function boardFor(tab, rows, labels = {}, listen = onRefresh) {
       const own = typeof it === 'string' ? null : it, p = own ? own.id : /** @type {string} */ (it);
       const c = /** @type {any} */ (own ? own.control : deps.controlAt(p)), name = labels[p] || c.label, m = mapping(c, c.unit === 'K' ? 'log' : 'linear'), zero = c.min < 0 && c.max > 0 ? m.pos(0) : 0;
       const now = () => { if (own) { const v = own.get(); return { v, moved: Math.abs(v - own.start()) > 1e-6 }; } const d = deps.doc(); return { v: Number(d.get(p)), moved: d.edited(p) }; };
-      const travel = () => board.clientWidth - 24;
-      const made = () => (own ? slider({ control: c, label: name, value: own.get(), start: own.start(), sign: own.sign, travel, onInput: (v, how) => own.put(v, how.gesture, false), onCommit: (v, how) => own.put(v, how.gesture, true) })
-        : bindSlider(p, { tab, label: labels[p], travel }));
-      const mark = sign(own?.sign || signOf(p), 24), short = SHORT[name] || name, says = h('span', { class: 't2-tl-l' }, short), fill = h('i', { class: 't2-tl-fill' });
+      const travel = () => Math.max(260, board.clientWidth * 0.92);
+      const made = () => (own ? slider({ control: c, label: name, value: own.get(), start: own.start(), sign: own.sign, travel, ruler: true, fling: true, onInput: (v, how) => own.put(v, how.gesture, false), onCommit: (v, how) => own.put(v, how.gesture, true) })
+        : bindSlider(p, { tab, label: labels[p], travel, ruler: true, fling: true }));
+      const mark = sign(own?.sign || signOf(p), 22), short = SHORT[name] || name, says = h('span', { class: 't2-tl-l' }, short), fill = h('i', { class: 't2-tl-fill' });
       const face = h('button', { type: 'button', class: 't2-tl-face', 'aria-label': name }, fill, mark.el, says);
       const box = h('div', { class: 't2-tl', dataset: { path: p } }, face);
       let s = /** @type {import('../controls/slider.js').Slider | null} */ (null);
@@ -63,7 +63,8 @@ export function boardFor(tab, rows, labels = {}, listen = onRefresh) {
       const set = () => {
         const { v, moved } = now(), at = Math.max(0, Math.min(1, m.pos(v))), t = moved ? c.format(v) : short;
         mark.set(zero ? (at - zero) / (at < zero ? zero : 1 - zero) : 2 * at - 1);
-        fill.style.transform = `translateX(${(Math.min(zero, at) * 100).toFixed(2)}%) scaleX(${moved ? Math.abs(at - zero).toFixed(4) : 0})`;
+        const rest = Math.max(0, Math.min(1, m.pos(own ? own.start() : Number(deps.doc().startOf(p)))));
+        fill.style.transform = `translateX(${(Math.min(rest, at) * 100).toFixed(2)}%) scaleX(${moved ? Math.abs(at - rest).toFixed(4) : 0})`;
         if (says.textContent !== t) says.textContent = t;
         box.classList.toggle('edited', moved);
         face.setAttribute('aria-label', moved ? `${name}, ${c.format(v)}` : name);
@@ -72,7 +73,9 @@ export function boardFor(tab, rows, labels = {}, listen = onRefresh) {
       return {
         el: box, set, grab: (e) => s?.grab(e),
         on: (yes) => {
+          const opened = yes && !box.classList.contains('on');
           if (yes && !s) { s = made(); box.append(s.el); }
+          if (opened) s?.nod();
           box.classList.toggle('on', yes); face.tabIndex = yes ? -1 : 0;
           if (s) { s.el.inert = !yes; if (!yes) s.active(false); s.el.classList.toggle('active', yes); }   // (its strip's own mark: a strip out of sight, drawn again with the photo, does not take the row in hand elsewhere)
         },
@@ -82,7 +85,7 @@ export function boardFor(tab, rows, labels = {}, listen = onRefresh) {
     /** @param {Key} k @returns {Tile} */
     const key = (k) => {
       const c = k.path ? /** @type {any} */ (deps.controlAt(k.path)) : null, says = h('span', { class: 't2-tl-l' }, k.title);
-      const face = h('button', { type: 'button', class: 't2-tl-face', 'aria-label': k.title }, k.icon ? icon(k.icon, 24) : sign(signOf(k.path || ''), 24).el, says);
+      const face = h('button', { type: 'button', class: 't2-tl-face', 'aria-label': k.title }, k.icon ? icon(k.icon, 22) : sign(signOf(k.path || ''), 22).el, says);
       const box = h('div', { class: `t2-tl ${k.path || k.on ? 'choice' : 'door'}`, dataset: { key: k.id } }, face);
       if (k.tool) box.classList.add('tool');
       face.addEventListener('click', () => {
@@ -127,17 +130,29 @@ export function boardFor(tab, rows, labels = {}, listen = onRefresh) {
         return row;
       }));
       board.dataset.rows = String(now.length);
+      fit();
     };
+    /** How wide a closed tile and the open one are in each row: the closed ones share what the open one leaves. */
+    const fit = () => {
+      const W = board.clientWidth;
+      if (!W) return;
+      for (const r of /** @type {HTMLElement[]} */ ([...board.children])) {
+        const n = r.children.length, has = r.classList.contains('has'), sml = !has ? W / n : n > 4 ? Math.max(36, Math.min(42, (W - 148) / (n - 1))) : n > 3 ? 54 : 72;
+        r.style.setProperty('--sml', `${sml.toFixed(2)}px`); r.style.setProperty('--big', `${(has ? W - 2 - sml * (n - 1) : W / n).toFixed(2)}px`);
+      }
+    };
+    const wide = new ResizeObserver(fit); wide.observe(board);
     const fill = () => { for (const t of tiles.values()) t.set(); };
     const mark = () => {
       const at = active(tab);
       for (const [id, t] of tiles) t.on(id === at);
       for (const r of board.children) r.classList.toggle('has', !!r.querySelector('.t2-tl.on'));
+      fit();
     };
     lay(true); mark(); fill();
     const hear = (/** @type {Event} */ e) => { if (/** @type {CustomEvent} */ (e).detail.tab !== tab) return; lay(); mark(); fill(); };
     activeEvents.addEventListener('active', hear);
-    const end = () => { activeEvents.removeEventListener('active', hear); off(); for (const t of tiles.values()) t.destroy(); tiles.clear(); };
+    const end = () => { activeEvents.removeEventListener('active', hear); off(); wide.disconnect(); for (const t of tiles.values()) t.destroy(); tiles.clear(); };
     let stood = false;   // (one in a section goes when its tab is drawn afresh)
     const off = listen(() => { if (!board.isConnected) { if (stood) end(); return; } stood = true; lay(); mark(); fill(); });
     return end;
@@ -145,6 +160,7 @@ export function boardFor(tab, rows, labels = {}, listen = onRefresh) {
 }
 /** A section of a tab by its id. @param {string} tab @param {string} id */
 const toolSection = (tab, id) => toolOf(tab)?.sections.find((s) => s.id === id);
-/** A door to a section of the same tab. @param {string} open @param {string} title @param {string} ic @returns {Key} */
-export const door = (open, title, ic) => ({ id: `door:${open}`, title, icon: ic, open, hidden: () => !!toolSectionHidden(open) });
-const toolSectionHidden = (/** @type {string} */ id) => { for (const t of ['light', 'color', 'detail', 'effects', 'optics']) { const s = toolSection(t, id); if (s) return s.hidden?.(); } return true; };
+/** A door to a section of the same tab, for its menu. @param {string} open @param {string} title @param {{ icon?: string, sign?: string, mini?: string, says?: () => string }} [o] @returns {import('../editor/sheet.js').Door} */
+export const door = (open, title, o = {}) => ({ id: open, title, open, ...o, says: o.says || (() => { for (const t of TABS) { const s = toolSection(t, open); if (s) return s.edited() ? 'On' : ''; } return ''; }), hidden: () => toolSectionHidden(open) });
+const toolSectionHidden = (/** @type {string} */ id) => { for (const t of TABS) { const s = toolSection(t, id); if (s) return !!s.hidden?.(); } return true; };
+const TABS = ['light', 'color', 'detail', 'effects', 'optics'];

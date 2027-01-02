@@ -65,5 +65,18 @@ registerTool('color', {
     controlSection({ id: 'calibration', title: 'Calibration', tab: 'color', paths: CALIBRATION, open: false,
       strip: boardFor('calibration', () => [CALIBRATION.slice(0, 3), CALIBRATION.slice(3)], { 'color.calibration.redHue': 'Red hue', 'color.calibration.redSat': 'Red sat.', 'color.calibration.greenHue': 'Green hue', 'color.calibration.greenSat': 'Green sat.', 'color.calibration.blueHue': 'Blue hue', 'color.calibration.blueSat': 'Blue sat.' }) }),
   ],
-  peek: boardFor('color', () => [[...WB, ...PRESENCE], [door('wb', 'White', 'eyedropper'), door('mixer', 'Mixer', 'mixer'), door('grading', 'Grading', 'wheels'), door('bw', 'B&W', 'bw'), door('ranges', 'Ranges', 'ranges'), door('skin', 'Skin', 'skin'), door('calibration', 'Primary', 'calibration')]]),
+  peek: boardFor('color', () => [[...WB, ...PRESENCE]], { 'wb.temp': 'Warmth' }),
+  doors: () => {
+    const d = deps.doc(), many = (/** @type {string[]} */ l, /** @type {string} */ one, /** @type {string} */ more) => (l.length > 1 ? `${l.length} ${more}` : l.length ? one || l[0] : '');
+    const bands = (/** @type {(b: string) => string[]} */ paths) => deps.MIX_COLOURS.filter((b) => paths(b.toLowerCase()).some((p) => d.edited(p)));
+    return [
+      door('wb', 'White balance', { mini: 'wb', says: () => (WB.some((p) => d.edited(p)) || d.edited('wb.mode') ? `${Math.round(Number(d.get('wb.temp'))).toLocaleString('en-US')} K` : '') }),
+      door('mixer', 'Color mixer', { mini: 'mixer', says: () => many(bands((b) => ['h', 's', 'l'].map((a) => `color.mixer.${b}.${a}`)), '', 'colors') }),
+      door('grading', 'Color grading', { mini: 'grading', says: () => many(['Shadows', 'Midtones', 'Highlights', 'Global'].filter((z) => ['h', 's', 'l'].some((a) => d.edited(`color.grading.${z.toLowerCase()}.${a}`))), '', 'tones') }),
+      door('bw', 'Black & white', { icon: 'bw', says: () => (bwOn() ? 'On' : '') }),
+      door('ranges', 'Picked colors', { icon: 'ranges', says: () => many(/** @type {any[]} */ (d.get('color.ranges') || []).map(() => '1 color'), '', 'colors') }),
+      door('skin', 'Skin', { icon: 'skin' }),
+      door('calibration', 'Primaries', { icon: 'calibration' }),
+    ];
+  },
 });

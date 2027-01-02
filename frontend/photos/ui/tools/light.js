@@ -10,7 +10,7 @@ import { registerTool } from '../editor/sheet.js';
 import * as deps from '../editor/deps.js';
 import { controlSection, wip, sliders, onRefresh } from './kit.js';
 import { boardFor, door } from './board.js';
-import { curvesSection } from './curves.js';
+import { CHANNELS, curvesSection } from './curves.js';
 
 const EXPOSURE = ['light.exposure', 'light.brightness', 'light.contrast', 'light.highlights', 'light.shadows', 'light.whites', 'light.blacks'];
 const TONEMAP = ['light.agxPreserve'];
@@ -43,7 +43,7 @@ function levelsHistogram(el) {
     if (bins) { g.fillStyle = '#5a5a5a'; g.beginPath(); g.moveTo(0, 144); for (let i = 0; i < 256; i++) g.lineTo(i * 2, 144 - bins[i] * 134); g.lineTo(512, 144); g.fill(); }
     const d = deps.doc(), b = Number(d.get('levels.black')), w = Number(d.get('levels.white')), gm = Number(d.get('levels.gamma'));
     const mid = b + (w - b) * Math.pow(0.5, 1 / gm);
-    g.fillStyle = '#ff4322'; g.fillRect(0, 144, 512, 2);
+    g.fillStyle = '#f0193c'; g.fillRect(0, 144, 512, 2);
     for (const x of [b, mid, w]) { const X = Math.max(8, Math.min(504, x * 2)); g.fillRect(x * 2 - 1, 10, 1.5, 134); g.beginPath(); g.moveTo(X, 142); g.lineTo(X - 8, 156); g.lineTo(X + 8, 156); g.fill(); }
   };
   const paint = async () => {
@@ -72,5 +72,9 @@ registerTool('light', {
       strip: boardFor('levels', () => [LEVELS], { 'levels.outBlack': 'Out black', 'levels.outWhite': 'Out white' }),
       before: (el) => { const w = wip(LEVELS); if (w) el.append(w); levelsHistogram(el); } }),
   ],
-  peek: boardFor('light', () => [EXPOSURE.filter((p) => p !== 'light.brightness'), ['light.brightness', ...PRESENCE, door('curves', 'Curve', 'curve'), door('levels', 'Levels', 'levels')]]),
+  peek: boardFor('light', () => [EXPOSURE.filter((p) => p !== 'light.brightness')]),
+  doors: () => [
+    door('curves', 'Curve', { mini: 'curve', says: () => CHANNELS.filter((c) => deps.doc().edited(`curves.${c}`)).map((c) => ({ rgb: 'RGB', luma: 'Luma', r: 'Red', g: 'Green', b: 'Blue' })[c]).join(', ') }),
+    door('levels', 'Levels', { mini: 'levels', says: () => (LEVELS.some((p) => deps.doc().edited(p)) ? ['levels.black', 'levels.gamma', 'levels.white'].map((p) => String(deps.controlAt(p)?.format?.(Number(deps.doc().get(p))) ?? '')).join('  ') : '') }),
+  ],
 });

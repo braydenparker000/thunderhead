@@ -1,6 +1,6 @@
 // @ts-check
 // The pen Photos' icons are drawn with (docs/design/EDITOR.md "Photos' own drawings"): straight lines and quarter turns on
-// a 24 px square, one line weight, as its lettering is cut (scripts/photos-type/cut.py). No DOM: paths only.
+// a 24 px square, one thin line, as its lettering is cut (scripts/photos-type/cut.py). No DOM: paths only.
 /** @typedef {[number, number] | [number, number, number]} Pt a point, and how round its corner is */
 export const n = (/** @type {number} */ x) => String(Math.round(x * 100) / 100);
 /** A point on a circle; 0 is up, clockwise, in degrees. @param {number} x @param {number} y @param {number} r @param {number} t @returns {[number, number]} */
@@ -50,7 +50,7 @@ export function ink(s, shapes) {
     if (p.getAttribute('data-k') === key) return;
     p.setAttribute('data-k', key);
     p.setAttribute('class', kind === up ? '' : 'gl-b');
-    if (up === 'S') { p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', String(w || 1.6)); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round'); }
+    if (up === 'S') { p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', String(w || 1.2)); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round'); }
     else { p.setAttribute('fill', 'currentColor'); p.removeAttribute('stroke'); if (up === 'E') p.setAttribute('fill-rule', 'evenodd'); }
   });
 }

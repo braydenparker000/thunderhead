@@ -1,7 +1,9 @@
 /* WP6 shell, navigation, settings entry and motion (EDITOR-ARCHITECTURE.md §3, §4.1, §4.5, §7.1): the shell's own rules,
    imported by editor.css after ui/tokens.css and ui/base.css. Every rule here is scoped to the frame's own classes (.ed-*). */
 
-/* Photos' own letters (the owner, 2027-01-02), cut by scripts/photos-type/cut.py: two weights, 6 kB each. */
+/* Photos' own letters (the owner, 2027-01-02), cut by scripts/photos-type/cut.py: four weights, 4 kB each. */
+@font-face{font-family:Photos;font-style:normal;font-weight:100 200;font-display:swap;src:url(/photos/ui/fonts/photos-200.woff2) format('woff2')}
+@font-face{font-family:Photos;font-style:normal;font-weight:300;font-display:swap;src:url(/photos/ui/fonts/photos-300.woff2) format('woff2')}
 @font-face{font-family:Photos;font-style:normal;font-weight:400 500;font-display:swap;src:url(/photos/ui/fonts/photos-500.woff2) format('woff2')}
 @font-face{font-family:Photos;font-style:normal;font-weight:600 900;font-display:swap;src:url(/photos/ui/fonts/photos-700.woff2) format('woff2')}
 /* Satoshi, for the signs those letters have not (Photos' face from 2026-12-01 to 2027-01-02), fetched at build beside the shell's Switzer (scripts/fonts.mjs) (§4.13): the shell's own file, kept offline with it; absolute, as it does not move with the
