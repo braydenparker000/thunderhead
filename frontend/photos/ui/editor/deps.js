@@ -253,6 +253,18 @@ export function openSettings() {
 }
 /** The histogram as the curve board draws it (app/scope.js), for the curve editor's background. */
 export const scope = () => { try { return scopeMod?.scope(!S?.drafting?.()) || null; } catch { return null; } };
+/** What reads the photo's histogram for a room that shows it: asked when the photo was drawn anew since, and asked again a few times
+ * while there is none yet (a room opened over a photo still being drawn stood without one). @param {() => boolean} on @param {(hg: any) => void} use */
+export function histogramFor(on, use) {
+  let stamp = -1, late = 0, asked = 0, tries = 0;
+  const read = async () => {
+    clearTimeout(late);
+    const s = engine.stamp(); if (!on() || s === stamp) return;
+    const me = ++asked, hg = await engine.histogram(); if (me !== asked || !on()) return;
+    if (hg) { stamp = s; tries = 0; use(hg); } else if (++tries < 20) late = window.setTimeout(read, 300);
+  };
+  return () => { tries = 0; void read(); };
+}
 /** Whether a finger works a control now (frames are drafts). */
 export const drafting = () => !!S?.drafting?.();
 /** The photos on this phone (the info sheet's file facts). */

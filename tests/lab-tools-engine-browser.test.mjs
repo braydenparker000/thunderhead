@@ -119,6 +119,21 @@ test('curves: channels and points move the picture; the editor keeps its points;
   await context.close();
 });
 
+test('the curve and the levels opened while the photo is still being drawn get their histogram once there is one', opts, async () => {
+  const { context, page } = await tools();
+  // none for the first two times it is asked, as over a photo on its way
+  await page.evaluate(async () => { const { engine } = await import('/photos/ui/editor/deps.js'), real = engine.histogram; /** @type {any} */ (window).late = 0; engine.histogram = async () => (/** @type {any} */ (window).late-- > 0 ? null : real()); });
+  for (const [id, title] of [['curves', 'Curve'], ['levels', 'Levels']]) {
+    await page.evaluate(() => { /** @type {any} */ (window).late = 2; });
+    await room(page, 'light', id);
+    const inked = () => page.evaluate((id) => { let n = 0; for (const c of /** @type {NodeListOf<HTMLCanvasElement>} */ (document.querySelectorAll(`.t2-sec[data-section="${id}"] canvas`))) { if (!c.width || !c.getClientRects().length) continue; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i] > 20) n++; } return n; }, id);
+    const was = await inked();
+    await waitUntil(async () => (await inked()) > was + 500, { message: `${title}: its histogram came` });
+    await page.locator('.t2-done:visible').click(); await page.locator('.t2-done').waitFor({ state: 'hidden' });
+  }
+  await context.close();
+});
+
 test('a grading wheel, copy with the group picker, paste, and the History list', opts, async () => {
   const { context, page } = await tools();
   const hash = () => page.evaluate(`(${HASH})()`);

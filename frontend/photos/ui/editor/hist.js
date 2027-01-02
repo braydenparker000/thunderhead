@@ -38,14 +38,16 @@ export function cornerHistogram(o) {
   };
   /** From the shape before to the one now. */
   const go = spring(1, () => { if (shown) draw(); }, { k: 170, end: 0.004 });
-  let shown = false, stamp = -1, late = 0, asked = 0;
+  let shown = false, stamp = -1, late = 0, asked = 0, tries = 0;
   /** Reads the photo's histogram once it stands still: a finger that rests on a slider sees it too. */
   const read = () => {
     clearTimeout(late);
     if (!shown || stamp === deps.engine.stamp()) return;
     late = window.setTimeout(async () => {
       const s = deps.engine.stamp(), me = ++asked, hg = await deps.engine.histogram();
-      if (me !== asked || !hg) return;
+      if (me !== asked) return;
+      if (!hg) { if (++tries < 20) late = window.setTimeout(read, 300); return; }   // (the photo is still being drawn)
+      tries = 0;
       const before = mix(go.x); was = before; now = scopeOf(hg); stamp = s;
       face.setAttribute('aria-label', `Histogram: black ${now?.lo.toFixed(1)}% lost, white ${now?.hi.toFixed(1)}% lost`);
       if (before && !env.reduced()) { go.set(0); go.to(1); } else { go.set(1); }

@@ -26,7 +26,7 @@ export function levelsSection() {
     render(el) {
       const c = h('canvas', { 'aria-hidden': 'true' }), box = h('div', { class: 't2-lv', role: 'group', 'aria-label': 'Input levels' }, c);
       const c2 = h('canvas', { 'aria-hidden': 'true' }), ramp = h('div', { class: 't2-lv-out', role: 'group', 'aria-label': 'Output levels' }, c2);
-      let scope = /** @type {import('../controls/scope.js').Scope | null} */ (null), stamp = -1;
+      let scope = /** @type {import('../controls/scope.js').Scope | null} */ (null);
       const tri = (/** @type {CanvasRenderingContext2D} */ x, /** @type {number} */ X, /** @type {number} */ Y, /** @type {string} */ fill) => { x.beginPath(); x.moveTo(X, Y); x.lineTo(X + 5.5, Y + 9); x.lineTo(X - 5.5, Y + 9); x.closePath(); x.fillStyle = fill; x.fill(); x.strokeStyle = INK; x.lineWidth = 1.1; x.lineJoin = 'round'; x.stroke(); };
       const paint = () => {
         const W = box.clientWidth, H = box.clientHeight; if (W < 40 || H < 40) return;
@@ -91,9 +91,9 @@ export function levelsSection() {
       el.append(box, h('div', { class: 't2-lv-n' }, cell(0, 'Black'), cell(1, 'Midtone'), cell(2, 'White')), ramp, h('div', { class: 't2-lv-o' }, h('span', {}, 'Output'), h('span', {}, nums[3].el, ' to ', nums[4].el)));
       const sync = () => { nums.forEach((n, i) => n.set(val(LEVELS[i]))); syncIn(); syncOut(); paint(); };
       const visible = () => box.isConnected && !box.closest('[hidden]') && box.getClientRects().length > 0;
-      const read = async () => { if (stamp === deps.engine.stamp()) return; stamp = deps.engine.stamp(); const hg = await deps.engine.histogram(); if (hg) { scope = scopeOf(hg); paint(); } };
-      new ResizeObserver(() => { sync(); if (visible()) void read(); }).observe(box);
-      onRefresh(() => { if (!visible()) return; sync(); if (!deps.drafting()) void read(); });
+      const read = deps.histogramFor(visible, (hg) => { scope = scopeOf(hg); paint(); });
+      new ResizeObserver(() => { sync(); read(); }).observe(box);
+      onRefresh(() => { if (!visible()) return; sync(); if (!deps.drafting()) read(); });
     },
     edited: () => all().filter((p) => deps.doc().edited(p)).length,
     reset: () => deps.doc().reset(all(), 'Levels reset'),

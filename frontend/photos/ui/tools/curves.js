@@ -64,13 +64,12 @@ export function curvesSection() {
       el.append(h('div', { class: 't2-acts' }, ...tiles.map(([, b]) => b), pick), ed.el, h('div', { class: 't2-cv-row' }, chans.el, ed.io));
       wear();
       const visible = () => el.isConnected && !el.closest('[hidden]') && el.getClientRects().length > 0;
-      const hist = async () => { if (visible()) ed.histogram(await deps.engine.histogram()); };
-      requestAnimationFrame(() => void hist());
-      let stamp = deps.engine.stamp();
+      const hist = deps.histogramFor(visible, (hg) => ed.histogram(hg));
+      requestAnimationFrame(hist);
       onRefresh(() => {
         if (!el.isConnected) return;
         ed.set(deps.doc().get(path()), channel); wear();
-        if (visible() && !deps.drafting() && deps.engine.stamp() !== stamp) { stamp = deps.engine.stamp(); void hist(); }
+        if (!deps.drafting()) hist();
       });
     },
     edited: () => PATHS.filter((p) => deps.doc().edited(p)).length,
