@@ -1,14 +1,15 @@
 // @ts-check
 // The curve editor (docs/design/EDITOR-ARCHITECTURE.md §4.2 Light › Curves): a square of the tone curve over the photo's
-// histogram, its points shown and the selected one ringed. A tap on an empty place adds a point on the curve there; a
-// point is dragged by the finger's TRAVEL (it does not jump under the finger, so the finger does not hide where it
-// goes), slower after holding it still (fine, ÷4); two taps on a point, or dragging it far out of the square, remove it
-// (the end points stay); the selected point's input and output are typed or stepped below (0..255). Keyboard: Tab to the
-// square, ← → pick a point, ↑ ↓ move it, Delete removes it. The curve is drawn through the same monotone cubic the
+// histogram, its points shown and the selected one full, with fine lines to its in and its out. A tap on an empty place adds
+// a point on the curve there; a point is dragged by the finger's TRAVEL (it does not jump under the finger, so the finger
+// does not hide where it goes), finely while the finger is slow as on every control (slider.js `gainFor`); two taps on a
+// point, or dragging it far out of the square, remove it (the end points stay); the selected point's in and out are typed
+// (`io`, 0..255; a tool puts it where it has room). Keyboard: Tab to the square, ← → pick a point, ↑ ↓ move it, Delete removes it. The curve is drawn through the same monotone cubic the
 // engine uses (engine/grade.js `tangents`, copied here so the control has no engine import; tests hold them equal).
-import { h } from './h.js';
-import { stepper } from './basic.js';
-import { icon } from './icons.js';
+import { h, env } from './h.js';
+import { number } from './number.js';
+import { gainFor } from './slider.js';
+import { scopeOf, drawScope, hill, sheet, SCOPE_INK } from './scope.js';
 
 /** @typedef {[number, number][]} Pts */
 /** Fritsch–Carlson monotone tangents, as engine/grade.js. @param {Pts} pts @returns {number[]} */
@@ -61,105 +62,115 @@ export const removePoint = (pts, i) => (i <= 0 || i >= pts.length - 1 ? pts : /*
 /** Whether a curve is the identity. @param {Pts | null | undefined} pts */
 export const isLinear = (pts) => !pts || pts.every((p) => Math.abs(p[0] - p[1]) < 1e-4);
 
-const INK = /** @type {Record<string, string>} */ ({ rgb: '#f2f2f2', luma: '#f2e2b6', r: '#ff6b6b', g: '#5fd38d', b: '#6aa2ff' });
-const SV = 'http://www.w3.org/2000/svg';
+export const CURVE_INK = /** @type {Record<string, string>} */ ({ rgb: '#f4f3f0', luma: '#f2e2b6', r: '#ff5c4e', g: '#58d680', b: '#5c96ff' });
+const SV = 'http://www.w3.org/2000/svg', PAD = 9;
 const s = (/** @type {string} */ tag, /** @type {Record<string, string>} */ a = {}) => { const e = document.createElementNS(SV, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); return e; };
 
 /** A curve editor. `onInput` while a point moves (each display frame at most), `onCommit` once a gesture ends.
- * @param {{ points: Pts | null, channel: string, label?: string, onInput: (p: Pts) => void, onCommit: (p: Pts) => void, wide?: number }} o `wide`: its width over its height */
+ * @param {{ points: Pts | null, channel: string, label?: string, onInput: (p: Pts) => void, onCommit: (p: Pts) => void }} o its box takes the size its tool gives it (CSS) */
 export function curveEditor(o) {
-  const W = Math.round(256 * (o.wide || 1)), g4 = (/** @type {number} */ k) => (W * k) / 4;
+  let W = 334, H = 230;   // the curve's own square, CSS pixels (measured once it stands)
   let pts = /** @type {Pts} */ ((o.points && o.points.length >= 2 ? o.points : LINEAR).map((p) => [p[0], p[1]]));
-  let sel = Math.min(1, pts.length - 1), ch = o.channel;
-  const hist = s('path', { class: 't2-cv-hist' }), grid = s('path', { class: 't2-cv-grid', d: `M${g4(1)} 0V256M${g4(2)} 0V256M${g4(3)} 0V256M0 64H${W}M0 128H${W}M0 192H${W}` });
-  const diag = s('path', { class: 't2-cv-diag', d: `M0 256L${W} 0` }), line = s('path', { class: 't2-cv-line' }), dots = s('g');
-  const svg = s('svg', { viewBox: `-6 -6 ${W + 12} 268`, class: 't2-cv-svg', 'aria-hidden': 'true' });
-  svg.append(hist, grid, diag, line, dots);
-  const box = h('div', { class: 't2-cv-box', role: 'application', tabindex: '0', 'aria-label': `${o.label || 'Tone curve'}: tap to add a point, drag to move it, two taps remove it` }, svg);
-  box.style.aspectRatio = `${W + 12} / 268`;
-  const inS = stepper({ label: 'In', value: 0, min: 0, max: 255, step: 1, onChange: (v) => { pts = movePoint(pts, sel, v / 255, pts[sel][1]); draw(); o.onCommit(pts); } });
-  const outS = stepper({ label: 'Out', value: 0, min: 0, max: 255, step: 1, onChange: (v) => { pts = movePoint(pts, sel, pts[sel][0], v / 255); draw(); o.onCommit(pts); } });
-  const del = h('button', { type: 'button', class: 't2-key', 'aria-label': 'Delete the selected point' }, icon('trash', 20));
-  del.addEventListener('click', () => { if (sel > 0 && sel < pts.length - 1) { pts = removePoint(pts, sel); sel = Math.max(0, sel - 1); draw(); o.onCommit(pts); } });
-  const el = h('div', { class: 't2-cv' }, box, h('div', { class: 't2-cv-io' }, inS.el, outS.el, del));
+  let sel = Math.min(1, pts.length - 1), ch = o.channel, scope = /** @type {import('./scope.js').Scope | null} */ (null), ghosts = /** @type {{ channel: string, points: Pts }[]} */ ([]);
+  const back = h('canvas', { class: 't2-cv-back', 'aria-hidden': 'true' });
+  const grid = s('path', { class: 't2-cv-grid' }), diag = s('path', { class: 't2-cv-diag' }), others = s('g'), cross = s('path', { class: 't2-cv-cross' }), line = s('path', { class: 't2-cv-line' }), dots = s('g');
+  const svg = s('svg', { class: 't2-cv-svg', 'aria-hidden': 'true' });
+  svg.append(grid, diag, others, cross, line, dots);
+  const box = h('div', { class: 't2-cv-box', role: 'application', tabindex: '0', 'aria-label': `${o.label || 'Tone curve'}: tap to add a point, drag to move it, two taps remove it` }, back, svg);
+  const inS = number({ label: 'In', value: 0, min: 0, max: 255, step: 1, onChange: (v) => { pts = movePoint(pts, sel, v / 255, pts[sel][1]); draw(); o.onCommit(pts); } });
+  const outS = number({ label: 'Out', value: 0, min: 0, max: 255, step: 1, onChange: (v) => { pts = movePoint(pts, sel, pts[sel][0], v / 255); draw(); o.onCommit(pts); } });
+  const io = h('div', { class: 't2-cv-io' }, h('label', {}, 'In', inS.el), h('label', {}, 'Out', outS.el));
+  const X = (/** @type {number} */ u) => (PAD + u * W).toFixed(1), Y = (/** @type {number} */ v) => (PAD + H - v * H).toFixed(1);
+  const pathOf = (/** @type {Pts} */ p) => { const m = tangents(p); let d = ''; for (let i = 0; i <= 72; i++) { const x = i / 72; d += `${i ? 'L' : 'M'}${X(x)} ${Y(c01(through(p, x, m)))}`; } return d; };
 
   function draw() {
-    const m = tangents(pts), X = (/** @type {number} */ u) => (u * W).toFixed(1), Y = (/** @type {number} */ v) => (256 - v * 256).toFixed(1);
-    let d = `M${X(0)} ${Y(through(pts, 0, m))}`;
-    for (let i = 1; i <= 64; i++) { const x = i / 64; d += `L${X(x)} ${Y(Math.max(0, Math.min(1, through(pts, x, m))))}`; }
-    line.setAttribute('d', d); line.style.stroke = INK[ch] || INK.rgb;
-    dots.replaceChildren(...pts.map(([u, v], i) => s('circle', { cx: X(u), cy: Y(v), r: i === sel ? '7' : '5', class: `t2-cv-pt${i === sel ? ' on' : ''}` })));
-    inS.set(Math.round(pts[sel][0] * 255)); outS.set(Math.round(pts[sel][1] * 255));
-    del.disabled = sel <= 0 || sel >= pts.length - 1;
-    box.setAttribute('aria-valuetext', `Point ${sel + 1} of ${pts.length}: in ${Math.round(pts[sel][0] * 255)}, out ${Math.round(pts[sel][1] * 255)}`);
+    const ink = CURVE_INK[ch] || CURVE_INK.rgb, [u, v] = pts[sel];
+    line.setAttribute('d', pathOf(pts)); line.style.stroke = ink;
+    cross.setAttribute('d', `M${X(u)} ${Y(0)}V${Y(v)}H${X(0)}`);
+    dots.replaceChildren(...pts.flatMap(([pu, pv], i) => { const on = i === sel, c = s('circle', { cx: X(pu), cy: Y(pv), r: on ? '5.5' : '4', class: `t2-cv-pt${on ? ' on' : ''}` }); c.style.stroke = ink; if (on) c.style.fill = ink; const ring = s('circle', { cx: X(pu), cy: Y(pv), r: '10', class: 't2-cv-ring' }); ring.style.stroke = ink; return on ? [ring, c] : [c]; }));
+    inS.set(Math.round(u * 255)); outS.set(Math.round(v * 255));
+    box.setAttribute('aria-valuetext', `Point ${sel + 1} of ${pts.length}: in ${Math.round(u * 255)}, out ${Math.round(v * 255)}`);
   }
+  /** What stands still under a drag: the lines, the other channels' curves and the histogram. */
+  function ground() {
+    let d = ''; for (let k = 0; k <= 4; k++) d += `M${X(k / 4)} ${Y(0)}V${Y(1)}M${X(0)} ${Y(k / 4)}H${X(1)}`;
+    grid.setAttribute('d', d); diag.setAttribute('d', `M${X(0)} ${Y(0)}L${X(1)} ${Y(1)}`);
+    others.replaceChildren(...ghosts.filter((g) => g.channel !== ch).map((g) => { const p = s('path', { class: 't2-cv-ghost', d: pathOf(g.points) }); p.style.stroke = CURVE_INK[g.channel] || CURVE_INK.rgb; return p; }));
+    const x = sheet(back, W + 2 * PAD, H + 2 * PAD);
+    if (!scope) return;
+    if (ch === 'rgb' || ch === 'luma') drawScope(x, scope, PAD, PAD + H, W, H * 0.82, { fill: 0.13, line: 0, light: false });
+    else { const k = /** @type {'r' | 'g' | 'b'} */ (ch); hill(x, scope[k], PAD, PAD + H, W, H * 0.82); x.fillStyle = `rgba(${SCOPE_INK[k]},.2)`; x.fill(); }
+  }
+  const fit = () => { const w = box.clientWidth - 2 * PAD, hh = box.clientHeight - 2 * PAD; if (w < 20 || hh < 20 || (w === W && hh === H && svg.hasAttribute('viewBox'))) return; W = w; H = hh; svg.setAttribute('viewBox', `0 0 ${W + 2 * PAD} ${H + 2 * PAD}`); ground(); draw(); };
+  new ResizeObserver(fit).observe(box);
 
-  /** @type {null | { id: number, x: number, y: number, w: number, left: number, top: number, i: number, p0: [number, number], fine: boolean, moved: boolean, t: number, timer: number, raf: number }} */
+  /** @type {null | { id: number, x: number, y: number, lx: number, ly: number, lt: number, v: number, i: number, px: number, py: number, moved: boolean, added: boolean, raf: number }} */
   let d = null, lastTap = { i: -1, t: -1e9 };
   box.addEventListener('pointerdown', (e) => {
-    if (d) return;
-    const r = svg.getBoundingClientRect(), k = r.width / (W + 12), u = ((e.clientX - r.left) / k - 6) / W, v = 1 - ((e.clientY - r.top) / k - 6) / 256;
-    let best = -1, bd = 20;
-    pts.forEach(([pu, pv], i) => { const dd = Math.hypot((pu - u) * W, (pv - v) * 256); if (dd < bd) { bd = dd; best = i; } });
+    if (d || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const r = box.getBoundingClientRect(), x = e.clientX - r.left - PAD, y = e.clientY - r.top - PAD;
+    let best = -1, bd = 26, added = false;
+    pts.forEach(([pu, pv], i) => { const dd = Math.hypot(pu * W - x, H - pv * H - y); if (dd < bd) { bd = dd; best = i; } });
     if (best < 0) {
-      const [next, i] = addPoint(pts, c01(u));
+      const [next, i] = addPoint(pts, c01(x / W));
       if (i < 0) return;
-      pts = next; best = i; o.onInput(pts);
+      pts = next; best = i; added = true; o.onInput(pts);
     }
-    sel = best; draw();
-    d = { id: e.pointerId, x: e.clientX, y: e.clientY, w: r.width * (W / (W + 12)), left: r.left, top: r.top, i: best, p0: [pts[best][0], pts[best][1]], fine: false, moved: false, t: e.timeStamp, timer: 0, raf: 0 };
-    d.timer = window.setTimeout(() => { if (d && !d.moved) { d.fine = true; box.classList.add('fine'); } }, 350);
+    sel = best; draw(); env.tick('detent');
+    d = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, lt: e.timeStamp, v: 0, i: best, px: pts[best][0], py: pts[best][1], moved: false, added, raf: 0 };
     try { box.setPointerCapture(e.pointerId); } catch { /* still dragged */ }
   });
   box.addEventListener('pointermove', (e) => {
     if (!d || e.pointerId !== d.id) return;
-    const dx = e.clientX - d.x, dy = e.clientY - d.y;
-    if (!d.moved && Math.hypot(dx, dy) < 4) return;
-    d.moved = true; clearTimeout(d.timer);
-    const f = d.fine ? 0.25 : 1, x = d.p0[0] + (dx / d.w) * f, y = d.p0[1] - ((dy * W) / 256 / d.w) * f;
-    const out = y < -0.25 || y > 1.25;   // dragged far out: shown as going
+    if (!d.moved) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return; d.moved = true; d.lx = e.clientX; d.ly = e.clientY; d.lt = e.timeStamp; return; }
+    const dx = e.clientX - d.lx, dy = e.clientY - d.ly, dt = Math.max(1, e.timeStamp - d.lt); d.lx = e.clientX; d.ly = e.clientY; d.lt = e.timeStamp;
+    d.v += (Math.hypot(dx, dy) / dt - d.v) * 0.4;
+    const f = gainFor(d.v) * env.sensitivity();
+    d.px += (dx / W) * f; d.py -= (dy / H) * f;
+    const out = d.py < -0.22 || d.py > 1.22;   // dragged far out: shown as going
     box.classList.toggle('removing', out && d.i > 0 && d.i < pts.length - 1);
-    pts = movePoint(pts, d.i, x, y);
+    if (!out) { d.py = Math.max(-0.2, Math.min(1.2, d.py)); d.px = Math.max(-0.05, Math.min(1.05, d.px)); }
+    const was = pts[d.i][1]; pts = movePoint(pts, d.i, d.px, d.py);
+    if (was !== pts[d.i][1] && (pts[d.i][1] === 0 || pts[d.i][1] === 1)) env.tick('end');
     if (!d.raf) d.raf = requestAnimationFrame(() => { if (d) d.raf = 0; draw(); o.onInput(pts); });
   });
+  const drop = (/** @type {number} */ i) => { pts = removePoint(pts, i); sel = Math.max(0, Math.min(pts.length - 1, i - 1)); lastTap = { i: -1, t: -1e9 }; draw(); env.tick('detent'); o.onCommit(pts); };
   const end = (/** @type {PointerEvent} */ e) => {
     if (!d || e.pointerId !== d.id) return;
-    const g = d; d = null; clearTimeout(g.timer); cancelAnimationFrame(g.raf); box.classList.remove('fine');
-    if (box.classList.contains('removing')) { box.classList.remove('removing'); pts = removePoint(pts, g.i); sel = Math.max(0, Math.min(sel, pts.length - 1) - (g.i === sel ? 1 : 0)); draw(); o.onCommit(pts); return; }
+    const g = d; d = null; cancelAnimationFrame(g.raf);
+    if (box.classList.contains('removing')) { box.classList.remove('removing'); drop(g.i); return; }
     if (!g.moved) {
-      if (lastTap.i === g.i && e.timeStamp - lastTap.t < 320 && g.i > 0 && g.i < pts.length - 1) { pts = removePoint(pts, g.i); sel = g.i - 1; lastTap = { i: -1, t: -1e9 }; draw(); o.onCommit(pts); return; }
+      if (lastTap.i === g.i && e.timeStamp - lastTap.t < 340 && g.i > 0 && g.i < pts.length - 1) { drop(g.i); return; }
       lastTap = { i: g.i, t: e.timeStamp };
+      if (!g.added) return;   // (a tap that only picks a point changes nothing)
     }
     draw(); o.onCommit(pts);
   };
   box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+  box.addEventListener('contextmenu', (e) => e.preventDefault());
   box.addEventListener('keydown', (e) => {
     const k = e.key, st = (e.shiftKey ? 10 : 1) / 255;
     if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); sel = Math.max(0, Math.min(pts.length - 1, sel + (k === 'ArrowRight' ? 1 : -1))); draw(); return; }
     if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); pts = movePoint(pts, sel, pts[sel][0], pts[sel][1] + (k === 'ArrowUp' ? st : -st)); draw(); o.onCommit(pts); return; }
-    if ((k === 'Delete' || k === 'Backspace') && sel > 0 && sel < pts.length - 1) { e.preventDefault(); pts = removePoint(pts, sel); sel -= 1; draw(); o.onCommit(pts); }
+    if ((k === 'Delete' || k === 'Backspace') && sel > 0 && sel < pts.length - 1) { e.preventDefault(); drop(sel); }
   });
-  draw();
+  ground(); draw();
   return {
-    el,
+    el: box, io,
     /** The points from outside (a channel, Undo, a preset): never under the finger. @param {Pts | null} p @param {string} [channel] */
     set(p, channel = ch) {
       if (d) return;
-      const next = /** @type {Pts} */ ((p && p.length >= 2 ? p : LINEAR).map((q) => [q[0], q[1]]));
-      if (channel !== ch) { ch = channel; sel = Math.min(1, next.length - 1); }
-      if (JSON.stringify(next) === JSON.stringify(pts) && channel === ch) { draw(); return; }
-      pts = next; sel = Math.min(sel, pts.length - 1); draw();
+      const next = /** @type {Pts} */ ((p && p.length >= 2 ? p : LINEAR).map((q) => [q[0], q[1]])), other = channel !== ch;
+      if (other) { ch = channel; sel = Math.min(1, next.length - 1); }
+      if (!other && JSON.stringify(next) === JSON.stringify(pts)) return;
+      pts = next; sel = Math.min(sel, pts.length - 1); if (other) ground(); draw();
     },
     /** Adds a point at input x (the eyedropper: the tone picked in the photo). @param {number} x */
     addAt(x) { const [next, i] = addPoint(pts, c01(x)); if (i < 0) { sel = pts.reduce((b, p, k) => (Math.abs(p[0] - x) < Math.abs(pts[b][0] - x) ? k : b), 0); draw(); return; } pts = next; sel = i; draw(); o.onCommit(pts); },
-    /** The histogram behind it: 256 bins of luma (or of the channel). @param {ArrayLike<number> | null} bins */
-    histogram(bins) {
-      if (!bins) { hist.setAttribute('d', ''); return; }
-      let top = 1; for (let i = 2; i < 254; i++) top = Math.max(top, bins[i]);
-      let p = 'M0 256';
-      for (let i = 0; i < 256; i += 2) p += `L${((i / 256) * W).toFixed(1)} ${(256 - Math.min(1, bins[i] / top) * 230).toFixed(1)}`;
-      hist.setAttribute('d', `${p}L${W} 256Z`);
-    },
+    /** The photo's histogram behind it. @param {any} hg */
+    histogram(hg) { scope = scopeOf(hg); ground(); },
+    /** The other channels' curves, drawn faintly under this one. @param {{ channel: string, points: Pts }[]} list */
+    ghosts(list) { const k = JSON.stringify(list); if (k === JSON.stringify(ghosts)) return; ghosts = list; ground(); },
     points: () => pts,
   };
 }

@@ -28,14 +28,14 @@ export { BAND_HUE };
 const hsl = (/** @type {number} */ hh, s = 70, l = 50) => `hsl(${((hh % 360) + 360) % 360} ${s}% ${l}%)`;
 /** Track art where colour explains the control (§4.3). @param {string} path @returns {string | undefined} */
 export function artOf(path) {
-  if (path === 'wb.temp' || path.endsWith('.temp')) return 'linear-gradient(90deg,#2d5fd0,#7ea6ea 30%,#d9dde4 44%,#ecd9a8 56%,#f0b23c 78%,#e7831c)';
-  if (path === 'wb.tint' || path.endsWith('.tint')) return 'linear-gradient(90deg,#3c9c48,#9cc9a0 35%,#d5d5d5 50%,#d8a3d4 65%,#b748b0)';
+  if (path === 'wb.temp' || path.endsWith('.temp')) return 'linear-gradient(90deg,#3f7dff,#a9c6ff 34%,#fff 50%,#ffd59a 66%,#ff8f1f)';
+  if (path === 'wb.tint' || path.endsWith('.tint')) return 'linear-gradient(90deg,#4fd26a,#bfeec6 34%,#fff 50%,#f3bdf0 66%,#e24fd6)';
   const m = /^color\.mixer\.(\w+)\.([hsl])$/.exec(path);
   if (m) {
     const b = BAND_HUE[m[1]] ?? 0;
-    if (m[2] === 'h') return `linear-gradient(90deg,${hsl(b - 40)},${hsl(b)},${hsl(b + 40)})`;
-    if (m[2] === 's') return `linear-gradient(90deg,${hsl(b, 0, 52)},${hsl(b, 85, 50)})`;
-    return `linear-gradient(90deg,${hsl(b, 60, 14)},${hsl(b, 70, 48)},${hsl(b, 70, 82)})`;
+    if (m[2] === 'h') return `linear-gradient(90deg,${hsl(b - 40, 85, 58)},${hsl(b, 85, 58)},${hsl(b + 40, 85, 58)})`;
+    if (m[2] === 's') return `linear-gradient(90deg,#77767a,${hsl(b, 85, 58)})`;
+    return `linear-gradient(90deg,#1b1b1b,${hsl(b, 85, 58)},#fff)`;
   }
   const bw = /^color\.bw\.mix\.(\w+)$/.exec(path);   // a B&W mix row: its colour going from dark grey to light grey
   if (bw) { const b = BAND_HUE[bw[1]] ?? 0; return `linear-gradient(90deg,#1c1c1c,${hsl(b, 55, 46)},#e6e6e6)`; }
@@ -58,7 +58,7 @@ function marksOf(path) {
 
 /** A slider bound to a document path: it reads the value, its start and its marks; a drag sets the value (one draft
  * frame a display frame) and one op as it lifts; it follows changes made elsewhere (Undo, a reset, a paste).
- * @param {string} path @param {{ tab?: string, label?: string, readOnly?: boolean, control?: any, travel?: () => number, ruler?: boolean, fling?: boolean }} [o] */
+ * @param {string} path @param {{ tab?: string, label?: string, readOnly?: boolean, control?: any, travel?: () => number, ruler?: boolean, fling?: boolean, sign?: string }} [o] `sign`: its drawing, when not its path's own */
 export function bindSlider(path, o = {}) {
   const c = o.control || deps.controlAt(path);
   if (!c) throw new RangeError(`no control at ${path}`);
@@ -69,7 +69,7 @@ export function bindSlider(path, o = {}) {
     onCommit: (v, how) => deps.doc().commit(path, v, how.gesture),
     onCompare: (on) => deps.doc().compare([path], on),
     onActivate: () => { if (o.tab) setActive(o.tab, path); },
-    swatch: swatchOfBand(path), travel: o.travel, ruler: o.ruler, fling: o.fling,
+    swatch: o.sign ? undefined : swatchOfBand(path), travel: o.travel, ruler: o.ruler, fling: o.fling, sign: o.sign,
   });
   s.el.dataset.path = path;
   const b = { path, s };
@@ -97,11 +97,14 @@ export const onRefresh = (fn) => { hooks.add(fn); return () => hooks.delete(fn);
 export const scheduleRefresh = () => { if (!queued) queued = requestAnimationFrame(refreshAll); };
 
 /** Sliders of `paths` (those the engine draws) in `el`, under a sub-heading when given. @param {HTMLElement} el @param {string[]} paths
- * @param {{ tab?: string, sub?: string, labels?: Record<string, string> }} [o] */
+ * @param {{ tab?: string, sub?: string, labels?: Record<string, string>, one?: boolean }} [o] `one`: one to a row */
 export function sliders(el, paths, o = {}) {
   const list = paths.filter((p) => deps.renders(p) && deps.controlAt(p));
   if (o.sub && list.length) el.append(h('h3', { class: 't2-sub' }, o.sub));
-  for (const p of list) el.append(bindSlider(p, { tab: o.tab, label: o.labels?.[p] }).el);
+  // (two to a row where there is room for their names; a finger's travel stays a whole line's, so half a line is as fine as a whole one)
+  const box = h('div', { class: `t2-lines${o.one ? '' : ' two'}` });
+  for (const p of list) box.append(bindSlider(p, { tab: o.tab, label: o.labels?.[p], travel: o.one ? undefined : () => Math.max(300, box.clientWidth * 0.9) }).el);
+  if (list.length) el.append(box);
   return list;
 }
 

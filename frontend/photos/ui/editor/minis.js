@@ -31,7 +31,7 @@ export async function drawMini(c, kind) {
       frame(); hill('rgba(255,255,255,.3)');
       const b = num('levels.black') / 255, w = Number(d.get('levels.white') ?? 255) / 255, g = Number(d.get('levels.gamma') ?? 1) || 1;
       x.strokeStyle = INK;
-      for (const at of [b, b + (w - b) * Math.pow(0.5, 1 / g), w]) { x.beginPath(); x.moveTo(3 + at * (W - 6), 4); x.lineTo(3 + at * (W - 6), H - 3); x.stroke(); }
+      for (const at of [b, b + (w - b) * Math.pow(0.5, g), w]) { x.beginPath(); x.moveTo(3 + at * (W - 6), 4); x.lineTo(3 + at * (W - 6), H - 3); x.stroke(); }
     } else if (kind === 'wb') {
       const g = x.createLinearGradient(1, 0, W - 1, 0); g.addColorStop(0, '#4f8dff'); g.addColorStop(0.5, '#eee'); g.addColorStop(1, '#ff9a33');
       x.fillStyle = g; x.fillRect(1, H / 2 - 1, W - 2, 2);
