@@ -42,7 +42,7 @@ export function rise(o) {
     if (!d.mode) { if (Math.abs(e.clientY - d.y) < 3) return; clearTimeout(d.t); d.mode = 'drag'; el.classList.add('dragging'); d.ly = e.clientY; d.lt = e.timeStamp; return; }
     const px = d.ly - e.clientY, dt = e.timeStamp - d.lt; d.ly = e.clientY; d.lt = e.timeStamp;
     const stop = start > c.min && start < c.max ? m.pos(start) : null;
-    glide(d.gl, px, dt, { w: d.h, sens: env.sensitivity(), stop });
+    glide(d.gl, px, dt, { w: d.h, sens: env.sensitivity(), stop, follow: true });
     d.v = stop != null && d.gl.p === stop ? start : onStep(m.val(d.gl.p), c.step, c.min);
     if (!d.raf) d.raf = requestAnimationFrame(() => { if (!d) return; d.raf = 0; if (d.v !== value) put(d.v, d.g, false); });
   });

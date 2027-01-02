@@ -63,7 +63,7 @@ export function mount() {
   const box = h('div', { class: 'ly-crop-box' }, slot), frameEl = h('div', { class: 'ly-crop-frame' }, h('span', { class: 'ly-crop-say' })), svg = s('svg', { class: 'ly-crop-svg', 'aria-hidden': 'true' });
   for (const c of ['ly-crop-grid', 'ly-crop-corner', 'ly-crop-tool']) svg.append(s('path', { class: c }));
   root = h('div', { class: 'ly-crop', role: 'application', 'aria-label': 'Crop: drag the frame’s corners or sides, or move it with a finger inside' }, box, frameEl, svg);
-  stand = '';
+  stand = ''; sort = '';
   remove = deps.viewer.overlay('crop', root);
   deps.viewer.release();
   document.dispatchEvent(new CustomEvent('dc:keep', { detail: slot }));   // the photo comes here, uncropped (session.js `fill`)
@@ -80,6 +80,7 @@ export function mount() {
 export function unmount() { off(); remove(); F.forEach((q) => q.stop()); root = null; drag = null; cpts.clear(); cpinch = null; cz = 1; ctx = 0; cty = 0; tools.line = ''; tools.lines = []; deps.viewer.reclaim(); }
 
 const F = [0, 1, 2, 3].map(() => spring(0, () => paint(), { k: 230, c: 27, end: 0.1 }));
+let sort = '';   // the shape and the turn as last laid: another one, seen close, shows its whole frame again
 let stand = '';   // where the picture stood when the frame was last laid: moved, the frame goes with it at once
 /** Draws the frame where it stands now: its lines, its corners. */
 function paint() {
@@ -101,6 +102,9 @@ export function draw() {
   if (!root) return;
   const c = geo(), [uw, uh] = deps.engine.uncropped(), [bw, bh] = boxOf(c, uw, uh), W = root.clientWidth, H = root.clientHeight, pad = 20;
   if (!(W > 0 && H > 0)) return;
+  const now0 = `${c.aspect}|${c.portrait}|${c.quarter}`, other = !!sort && sort !== now0;
+  sort = now0;
+  if (other && cz > 1 && !drag) { zoomTo(1, 0, 0); return; }
   clampCropView(W, H);
   const k0 = Math.min((W - 2 * pad) / bw, (H - 2 * pad) / bh), k = k0 * cz;
   const bx = (W - bw * k) / 2 + ctx, by = (H - bh * k) / 2 + cty, f = laid(c, uw, uh);

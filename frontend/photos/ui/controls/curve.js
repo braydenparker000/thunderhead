@@ -2,13 +2,13 @@
 // The curve editor (docs/design/EDITOR-ARCHITECTURE.md §4.2 Light › Curves): a square of the tone curve over the photo's
 // histogram, its points shown and the selected one full, with fine lines to its in and its out. A tap on an empty place adds
 // a point on the curve there; a point is dragged by the finger's TRAVEL (it does not jump under the finger, so the finger
-// does not hide where it goes), finely while the finger is slow as on every control (slider.js `gainFor`); two taps on a
+// does not hide where it goes), finely while the finger is slow as on every control (slider.js `followFor`); two taps on a
 // point, or dragging it far out of the square, remove it (the end points stay); the selected point's in and out are typed
 // (`io`, 0..255; a tool puts it where it has room). Keyboard: Tab to the square, ← → pick a point, ↑ ↓ move it, Delete removes it. The curve is drawn through the same monotone cubic the
 // engine uses (engine/grade.js `tangents`, copied here so the control has no engine import; tests hold them equal).
 import { h, env } from './h.js';
 import { number } from './number.js';
-import { gainFor } from './slider.js';
+import { followFor } from './slider.js';
 import { scopeOf, drawScope, hill, sheet, SCOPE_INK } from './scope.js';
 
 /** @typedef {[number, number][]} Pts */
@@ -51,16 +51,16 @@ export function addPoint(pts, x, y = through(pts, x)) {
   const next = /** @type {Pts} */ ([...pts, [c01(x), c01(y)]]).sort((a, b) => a[0] - b[0]);
   return [next, next.findIndex((p) => p[0] === c01(x))];
 }
-/** A point moved to (x, y): an end point keeps its x; an inner one stays between its neighbours. @param {Pts} pts @param {number} i @param {number} x @param {number} y @returns {Pts} */
+/** A point moved to (x, y), between its neighbours (an end: as far as the edge, what lies beyond it stays at its height). @param {Pts} pts @param {number} i @param {number} x @param {number} y @returns {Pts} */
 export function movePoint(pts, i, x, y) {
   const last = pts.length - 1, lo = i === 0 ? 0 : pts[i - 1][0] + GAP, hi = i === last ? 1 : pts[i + 1][0] - GAP;
-  const nx = i === 0 || i === last ? pts[i][0] : Math.max(lo, Math.min(hi, x));
+  const nx = Math.max(lo, Math.min(hi, x));
   return /** @type {Pts} */ (pts.map((p, k) => (k === i ? [+nx.toFixed(4), +c01(y).toFixed(4)] : p)));
 }
 /** Without point i (never an end). @param {Pts} pts @param {number} i @returns {Pts} */
 export const removePoint = (pts, i) => (i <= 0 || i >= pts.length - 1 ? pts : /** @type {Pts} */ (pts.filter((_, k) => k !== i)));
 /** Whether a curve is the identity. @param {Pts | null | undefined} pts */
-export const isLinear = (pts) => !pts || pts.every((p) => Math.abs(p[0] - p[1]) < 1e-4);
+export const isLinear = (pts) => !pts || (pts[0][0] === 0 && pts[pts.length - 1][0] === 1 && pts.every((p) => Math.abs(p[0] - p[1]) < 1e-4));
 
 export const CURVE_INK = /** @type {Record<string, string>} */ ({ rgb: '#f4f3f0', luma: '#f2e2b6', r: '#ff5c4e', g: '#58d680', b: '#5c96ff' });
 const SV = 'http://www.w3.org/2000/svg', PAD = 9;
@@ -125,7 +125,7 @@ export function curveEditor(o) {
     if (!d.moved) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return; d.moved = true; d.lx = e.clientX; d.ly = e.clientY; d.lt = e.timeStamp; return; }
     const dx = e.clientX - d.lx, dy = e.clientY - d.ly, dt = Math.max(1, e.timeStamp - d.lt); d.lx = e.clientX; d.ly = e.clientY; d.lt = e.timeStamp;
     d.v += (Math.hypot(dx, dy) / dt - d.v) * 0.4;
-    const f = gainFor(d.v) * env.sensitivity();
+    const f = followFor(d.v) * env.sensitivity();
     d.px += (dx / W) * f; d.py -= (dy / H) * f;
     const out = d.py < -0.22 || d.py > 1.22;   // dragged far out: shown as going
     box.classList.toggle('removing', out && d.i > 0 && d.i < pts.length - 1);
@@ -157,12 +157,13 @@ export function curveEditor(o) {
   ground(); draw();
   return {
     el: box, io,
-    /** The points from outside (a channel, Undo, a preset): never under the finger. @param {Pts | null} p @param {string} [channel] */
-    set(p, channel = ch) {
+    /** The points from outside (a channel, Undo, a preset): never under the finger. A point put on a straight curve stays while it is
+     * still straight (`fresh`: it goes). @param {Pts | null} p @param {string} [channel] @param {boolean} [fresh] */
+    set(p, channel = ch, fresh = false) {
       if (d) return;
       const next = /** @type {Pts} */ ((p && p.length >= 2 ? p : LINEAR).map((q) => [q[0], q[1]])), other = channel !== ch;
       if (other) { ch = channel; sel = Math.min(1, next.length - 1); }
-      if (!other && JSON.stringify(next) === JSON.stringify(pts)) return;
+      if (!other && (JSON.stringify(next) === JSON.stringify(pts) || (!fresh && next.length === 2 && isLinear(next) && isLinear(pts)))) return;
       pts = next; sel = Math.min(sel, pts.length - 1); if (other) ground(); draw();
     },
     /** Adds a point at input x (the eyedropper: the tone picked in the photo). @param {number} x */

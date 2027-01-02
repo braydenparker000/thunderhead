@@ -51,7 +51,7 @@ export function curvesSection() {
       // the curve's ready shapes, each drawn as what it is, and the key for moving it from the photo
       const tiles = Object.entries(PRESETS).map(([k, p]) => {
         const b = h('button', { type: 'button', class: 't2-act', 'aria-pressed': 'false', 'aria-label': k === 'Linear' ? `Reset the curve: ${k}` : k }, shapeOf(p), h('span', {}, SHORT[k] || k));
-        b.addEventListener('click', () => { deps.doc().commit(path(), isLinear(p) ? null : p, '', isLinear(p) ? `${say()} reset` : `Curve · ${k}`); ed.set(p, channel); });
+        b.addEventListener('click', () => { deps.doc().commit(path(), isLinear(p) ? null : p, '', isLinear(p) ? `${say()} reset` : `Curve · ${k}`); ed.set(p, channel, true); });
         return /** @type {[string, HTMLButtonElement]} */ ([k, b]);
       });
       const pick = aimKey({ cls: 't2-act', label: 'Move the curve from the photo', word: 'Photo' });

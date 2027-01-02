@@ -95,6 +95,9 @@ async function lookNet() {
 globalThis.addEventListener?.('th-model', () => void lookNet());
 
 let openHeld = false;
+/** The gesture under way and what its control was before it: a drag that ends where it began leaves no step behind. */
+let began = { g: '', p: '', v: /** @type {any} */ (null) };
+const alike = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 /** doc/open.js seen through the tools' face. The white's numbers under "As shot" are the shot's (the session knows
  * them); where a value starts is the document's (`startOf`: its camera start, its ISO noise, a JPEG's own); before/after
  * draws an edit for a moment through the session (`preview`), nothing saved. @returns {DocLike} */
@@ -102,8 +105,12 @@ function docOfOpen() {
   const fb = /** @type {DocLike} */ (fallback);
   const shot = (/** @type {string} */ p) => (p === 'wb.temp' ? S.shotWb()[0] : p === 'wb.tint' ? S.shotWb()[1] : undefined);
   const get = (/** @type {string} */ p) => (O.get('wb.mode') === 'shot' && shot(p) !== undefined ? shot(p) : O.get(p));
-  /** @param {string} p @param {any} v @param {string} g @param {string} [label] */
-  const put = (p, v, g, label) => { O.set(p, v, { gesture: g || undefined, label }); };
+  /** @param {string} p @param {any} v @param {string} g @param {string} [label] @param {boolean} [done] */
+  const put = (p, v, g, label, done) => {
+    if (g && (began.g !== g || began.p !== p)) began = { g, p, v: get(p) };
+    if (typeof v === 'number' || !alike(v, O.get(p))) O.set(p, v, { gesture: g || undefined, label });
+    if (done && g) { if (alike(get(p), began.v)) O.drop(g); began = { g: '', p: '', v: null }; }
+  };
   const startOf = (/** @type {string} */ p) => shot(p) ?? O.startOf(p);
   return {
     ...fb,
@@ -111,7 +118,7 @@ function docOfOpen() {
     get, startOf, shotOf: shot,
     renders: (p) => offered(p) && !UNDRAWN.has(p) && !(SENSOR_ONLY.has(p) && !!S?.current()?.plain),   // (a layer's Noise draws from 2026-12-02: finish.js, at 100 % and in the export)
     edited: (p) => { const a = get(p), b = startOf(p); return typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) > 1e-6 : JSON.stringify(a ?? null) !== JSON.stringify(b ?? null) && !(p.startsWith('curves') && !a); },
-    input: (p, v, g) => put(p, v, g), commit: (p, v, g, label) => put(p, v, g, label),
+    input: (p, v, g) => put(p, v, g), commit: (p, v, g, label) => put(p, v, g, label, true),
     batch: (pairs, label, g) => O.batch(pairs, label, 'ui', g ? { gesture: g } : {}), drop: (g) => O.drop(g),
     reset: (paths, label) => {
       const pairs = /** @type {[string, any][]} */ (paths.filter((p) => p !== 'wb.temp' && p !== 'wb.tint').map((p) => [p, O.startOf(p)]));

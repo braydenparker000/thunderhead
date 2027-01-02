@@ -6,7 +6,7 @@
 // the ring's point goes to the finger. The keyboard moves it (← → hue, ↑ ↓ strength). `onInput` at most once a display
 // frame while it moves, `onCommit` once as it lets go.
 import { h, env } from './h.js';
-import { gainFor } from './slider.js';
+import { followFor } from './slider.js';
 import { sheet } from './scope.js';
 import { spring } from './spring.js';
 
@@ -74,7 +74,7 @@ export function wheel(o) {
     if (d.ring) { const [x, y] = from(e); spin(x, y); show(); return; }
     const dx = e.clientX - d.lx, dy = e.clientY - d.ly, dt = Math.max(1, e.timeStamp - d.lt); d.lx = e.clientX; d.ly = e.clientY; d.lt = e.timeStamp;
     d.v += (Math.hypot(dx, dy) / dt - d.v) * 0.4;
-    const f = gainFor(d.v) * env.sensitivity(), r = radius();
+    const f = followFor(d.v) * env.sensitivity(), r = radius();
     d.px += dx * f; d.py -= dy * f;
     const far = Math.hypot(d.px, d.py); if (far > r) { d.px *= r / far; d.py *= r / far; }
     put(tintAt(d.px, d.py, r)); show();

@@ -27,8 +27,8 @@ export function colourAt(im, u, v) {
 
 /** Arms the picker: resolves with the colour (sRGB 0..1) and place (u, v) the finger lifted from, or null when put away. The finger
  * can slide: a ring shows the colour under it. Two fingers zoom the photo meanwhile.
- * @param {string} ask what the line over the photo says @returns {Promise<null | { rgb: number[], u: number, v: number }>} */
-export function pickFromPhoto(ask) {
+ * @param {string} ask what the line over the photo says @param {{ place?: boolean }} [o] `place`: only where it was let go is wanted, so nothing waits for the picture's pixels @returns {Promise<null | { rgb: number[], u: number, v: number }>} */
+export function pickFromPhoto(ask, { place = false } = {}) {
   cancel();
   const vw = viewer(), host = area;
   if (!host || !vw?.overlay) return Promise.resolve(null);
@@ -63,6 +63,7 @@ export function pickFromPhoto(ask) {
       const q = g; g = null;
       if (!q.in) { ring.hidden = true; return; }
       env.tick('done');
+      if (place) { done({ rgb: [0, 0, 0], u: q.u, v: q.v }); return; }
       const px = im || (await pixels);
       if ((photo()?.id || '') !== pid) { done(null); return; }
       done(px ? { rgb: colourAt(px, q.u, q.v), u: q.u, v: q.v } : null);

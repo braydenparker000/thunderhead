@@ -94,6 +94,12 @@ export function record(h, op, after) {
     const checkpoints = h.checkpoints[h.at] ? { ...h.checkpoints, [h.at]: after } : h.checkpoints;
     return { history: { ...h, ops, checkpoints }, merged: true };
   }
+  // (a drag's first move made a subtree that was null (`setOp`: curves, levels): the moves after it are inside that one op)
+  if (op.k === 'set' && last?.k === 'set' && together(last) && last.was === null && op.p.startsWith(`${last.p}.`)) {
+    const ops = h.ops.slice(); ops[h.at - 1] = { ...last, label: op.label, v: getAt(after, last.p), t: op.t };
+    const checkpoints = h.checkpoints[h.at] ? { ...h.checkpoints, [h.at]: after } : h.checkpoints;
+    return { history: { ...h, ops, checkpoints }, merged: true };
+  }
   const ops = [...h.ops.slice(0, h.at), op], at = ops.length;
   /** @type {Record<number, Edit>} */
   const checkpoints = {};

@@ -114,9 +114,12 @@ export function wbSection() {
       drop.addEventListener('click', async () => {
         if (picking()) { stopPicking(); return; }
         deps.engine.pickWhite(true); drop.setAttribute('aria-pressed', 'true');
-        const got = await pickFromPhoto('Tap something white or grey');
+        for (;;) {   // (too bright a place: it asks again)
+          const got = await pickFromPhoto('Tap something white or grey', { place: true });
+          if (got) deps.engine.whiteAt(got.u, got.v); else deps.engine.pickWhite(false);
+          if (!deps.engine.armed()) break;
+        }
         drop.setAttribute('aria-pressed', 'false');
-        if (got) deps.engine.whiteAt(got.u, got.v); else deps.engine.pickWhite(false);
       });
       const lights = h('div', { class: 't2-acts', role: 'group', 'aria-label': 'White balance' }, ...tiles.map((t) => t.b), drop);
       const g = shiftGrid(), key = h('button', { type: 'button', class: 't2-wb-key', 'aria-label': 'Shift grid' }, icon('grid-key', 24), h('span', {}, 'Shift'));

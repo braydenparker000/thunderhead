@@ -70,7 +70,7 @@ export function levelsSection() {
           if (!d || e.pointerId !== d.id) return;
           if (!d.moved) { if (Math.abs(e.clientX - d.x) < 4) return; d.moved = true; d.lx = e.clientX; d.lt = e.timeStamp; return; }
           const px = e.clientX - d.lx, dt = e.timeStamp - d.lt; d.lx = e.clientX; d.lt = e.timeStamp;
-          glide(d.gl, px, dt, { w: host.clientWidth - 2 * PAD, sens: env.sensitivity(), stop: null });
+          glide(d.gl, px, dt, { w: host.clientWidth - 2 * PAD, sens: env.sensitivity(), stop: null, follow: true });
           d.v = place(d.k, d.gl.p);
           if (!d.raf) d.raf = requestAnimationFrame(() => { if (!d) return; d.raf = 0; put(paths[d.k], d.v, d.g, false); });
         });

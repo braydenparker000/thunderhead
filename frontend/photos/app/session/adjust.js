@@ -122,7 +122,7 @@ export const armed = () => picking;
 export function pickWhite(on = !picking) {
   if (!eng || !cur || on === picking) return;
   picking = on; canvas.style.cursor = on ? 'crosshair' : '';
-  say(on ? 'Tap something white or grey' : '');
+  if (!on) say('');   // (what to tap is said over the photo: ui/editor/pick.js)
 }
 /** A tap on the photo, as shares of its width and height: with the eyedropper armed, what is under it turns neutral.
  * @param {number} u @param {number} v */

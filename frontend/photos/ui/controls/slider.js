@@ -60,12 +60,17 @@ export function gainFor(speed) {
   const k = Math.max(0, Math.min(1, (speed - 0.05) / 0.75));
   return 0.3 + 0.7 * k * k * (3 - 2 * k);
 }
+/** The same for a mark that is under the finger itself (a curve's point, a wheel's): it stays with the finger, and only a slow one is halved. @param {number} speed */
+export function followFor(speed) {
+  const k = Math.max(0, Math.min(1, (speed - 0.02) / 0.2));
+  return 0.5 + 0.5 * k * k * (3 - 2 * k);
+}
 /** @typedef {{ p: number, speed: number, hold: number, dir: number }} Glide */
 /** One step of a drag (pure, so it is tested without a page): `px` across in `dt` ms on a track `w` px wide moves the
  * place `g.p` (0..1) by px / w × the gain for the finger's speed × `sens` × `away`. With `stop` (the start's place) a
  * step that would cross it ends on it exactly and the next STOP_PX of travel the same way are swallowed; travel back
  * leaves at once. @param {Glide} g @param {number} px @param {number} dt
- * @param {{ w: number, sens?: number, away?: number, stop?: number | null }} o @returns {Glide} */
+ * @param {{ w: number, sens?: number, away?: number, stop?: number | null, follow?: boolean }} o @returns {Glide} */
 export function glide(g, px, dt, o) {
   g.speed = g.speed * 0.6 + (Math.abs(px) / Math.max(1, dt)) * 0.4;
   if (!px) return g;
@@ -75,7 +80,7 @@ export function glide(g, px, dt, o) {
     if (dir === g.dir) { const used = Math.min(g.hold, left); g.hold -= used; left -= used; } else g.hold = 0;
     if (!left) return g;
   }
-  const next = g.p + ((dir * left) / o.w) * gainFor(g.speed) * (o.sens ?? 1) * (o.away ?? 1);
+  const next = g.p + ((dir * left) / o.w) * (o.follow ? followFor : gainFor)(g.speed) * (o.sens ?? 1) * (o.away ?? 1);
   if (o.stop != null && g.p !== o.stop && (g.p - o.stop) * (next - o.stop) <= 0) { g.p = o.stop; g.hold = STOP_PX; g.dir = dir; return g; }
   g.p = clamp01(next);
   return g;
