@@ -15,7 +15,7 @@
 
 /** The kinds, as the add menu lists them, their names, and today's engine kind for each. */
 export const KINDS = /** @type {const} */ (['brush', 'linear', 'radial', 'luma', 'color', 'all', 'subject', 'sky']);
-export const NAMES = /** @type {Record<string, string>} */ ({ brush: 'Brush', linear: 'Linear gradient', radial: 'Radial gradient', luma: 'Luminance range', color: 'Color range', all: 'Fill', subject: 'Subject', sky: 'Sky' });
+export const NAMES = /** @type {Record<string, string>} */ ({ brush: 'Brush', linear: 'Linear gradient', radial: 'Radial gradient', luma: 'Brightness range', color: 'Color range', all: 'Whole photo', subject: 'Subject', sky: 'Sky' });
 const TO = /** @type {Record<string, string>} */ ({ brush: 'Brush', linear: 'Linear', radial: 'Radial', luma: 'Luminance', color: 'Color', all: 'Linear' });
 const FROM = /** @type {Record<string, MaskItem['kind']>} */ ({ Brush: 'brush', Linear: 'linear', Radial: 'radial', Luminance: 'luma', Color: 'color' });
 /** A Fill is a linear gradient laid so far off the picture that its weight is 1 everywhere (t ≈ −1000 ≪ 0): the

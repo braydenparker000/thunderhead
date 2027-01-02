@@ -29,8 +29,28 @@ export function own(id, label, o) {
     control: { id, label, min, max: o.max ?? 100, step, def, fine: step / 10, unit: o.unit || '', format: o.format || ((/** @type {number} */ v) => `${min < 0 && Math.round(v) > 0 ? '+' : v < -0.5 ? '−' : ''}${Math.abs(Math.round(v))}${o.unit || ''}`) } };
 }
 
+/** Controls of the caller's own as a list of lines, two to a row where there is room for their names (the list follows what `list()` holds now).
+ * @param {() => Own[]} list @param {(fn: () => void) => () => void} listen @param {{ one?: boolean }} [o] @returns {(el: HTMLElement) => void} */
+export const lines = (list, listen, o = {}) => (el) => {
+  const box = h('div', { class: `t2-lines${o.one ? '' : ' two'}` }), made = /** @type {Map<string, import('../controls/slider.js').Slider>} */ (new Map());
+  let sig = '', stood = false;
+  el.append(box);
+  const draw = () => {
+    const now = list(), key = now.map((c) => c.id).join();
+    if (key !== sig) {
+      sig = key;
+      for (const s of made.values()) s.destroy(); made.clear();
+      for (const c of now) made.set(c.id, slider({ control: c.control, value: c.get(), start: c.start(), sign: c.sign, travel: o.one ? undefined : () => Math.max(300, box.clientWidth * 0.9), onInput: (v, how) => c.put(v, how.gesture, false), onCommit: (v, how) => c.put(v, how.gesture, true) }));
+      box.replaceChildren(...[...made.values()].map((s) => s.el)); box.hidden = !now.length;
+    }
+    for (const c of now) { const s = made.get(c.id); if (s && !s.dragging()) { s.setStart(c.start()); s.set(c.get()); } }
+  };
+  draw();
+  const off = listen(() => { if (!box.isConnected) { if (stood) { off(); for (const s of made.values()) s.destroy(); made.clear(); } return; } stood = true; draw(); });
+};
+
 /** What a narrow tile calls a control whose own name is long. */
-const SHORT = /** @type {Record<string, string>} */ ({ Contrast: 'Contr.', Highlights: 'Highs', Shadows: 'Shad.', Exposure: 'Expo.', Vibrance: 'Vibr.', Saturation: 'Satur.', Brightness: 'Bright', Distortion: 'Distort', 'Dark corners': 'Corners', 'Purple fringe': 'Purple', 'Green fringe': 'Green', 'Grain size': 'Size', Midpoint: 'Mid', Vignette: 'Vign.', Halation: 'Halat.', 'Edges only': 'Edges', 'Fine detail': 'Fine', 'Chrome blue': 'Blue', 'Color Chrome': 'Chrome', Sharpening: 'Sharpen', Roundness: 'Round', 'Purple hue from': 'From', 'Purple hue to': 'To', 'Green hue from': 'From', 'Green hue to': 'To', 'Black point': 'Black', 'White point': 'White', 'Shadow tint': 'Shadows', Lightness: 'Light', Luminance: 'Light', 'Lightness range': 'Lights', 'Saturation range': 'Satur.', Smoothness: 'Smooth', Uniformity: 'Even', 'Brush size': 'Size', 'Part strength': 'Strength' });
+const SHORT = /** @type {Record<string, string>} */ ({ Contrast: 'Contr.', Highlights: 'Highs', Shadows: 'Shad.', Exposure: 'Expo.', Vibrance: 'Vibr.', Saturation: 'Satur.', Hardness: 'Hard.', Brightness: 'Bright', Distortion: 'Distort', 'Dark corners': 'Corners', 'Purple fringe': 'Purple', 'Green fringe': 'Green', 'Grain size': 'Size', Midpoint: 'Mid', Vignette: 'Vign.', Halation: 'Halat.', 'Edges only': 'Edges', 'Fine detail': 'Fine', 'Chrome blue': 'Blue', 'Color Chrome': 'Chrome', Sharpening: 'Sharpen', Roundness: 'Round', 'Purple hue from': 'From', 'Purple hue to': 'To', 'Green hue from': 'From', 'Green hue to': 'To', 'Black point': 'Black', 'White point': 'White', 'Shadow tint': 'Shadows', Lightness: 'Light', Luminance: 'Light', 'Lightness range': 'Lights', 'Saturation range': 'Satur.', Smoothness: 'Smooth', Uniformity: 'Even', 'Brush size': 'Size', 'Part strength': 'Strength' });
 
 /** The board of a tab, for its tool's `peek`. `rows()` says what stands in each row now (a row may follow the tile in hand:
  * a vignette's own four controls). `labels`: a fuller name where the control's own is ambiguous out of its section.

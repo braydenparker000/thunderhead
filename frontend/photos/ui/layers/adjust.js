@@ -6,7 +6,7 @@
 import * as deps from './deps.js';
 import * as store from './store.js';
 import { setView, view } from './view.js';
-import { boardFor, own } from '../tools/board.js';
+import { lines, own } from '../tools/board.js';
 
 /** @typedef {import('./deps.js').Section} Section */
 /** @typedef {{ id: string, key: string, label: string, min: number, max: number, step: number, def: number, fine?: number, unit?: string, format?: (v: number) => string }} Def */
@@ -38,14 +38,14 @@ const valueOf = (d) => { const l = store.chosen(); return l ? store.getAdjust(l.
 const SIGN = /** @type {Record<string, string>} */ ({ temp: 'temp', tint: 'tint', hue: 'hue', saturation: 'saturation', vibrance: 'vibrance', 'grade.h': 'hue', 'grade.s': 'saturation', sharpness: 'sharpen', noise: 'noise' });
 let hand = '';
 const made = /** @type {Map<string, import('../tools/board.js').Own>} */ (new Map());
-/** Controls of the chosen mask as tiles of a strip (tools/board.js), those the engine draws. @param {string[]} keys */
+/** Controls of the chosen mask (tools/board.js), those the engine draws: for its strip, or a room's lines. @param {string[]} keys */
 export const tiles = (keys) => keys.filter((k) => deps.caps().adjust.includes(k)).map((k) => {
   const d = layerDef(k), was = made.get(k);
   if (was && was.control.label === d.label && was.control.format === d.format) return was;
   const t = own(`layer.${k}`, d.label, { ...d, sign: SIGN[k] || k, get: () => valueOf(d), put: (v, g, done) => {
     if (!done && hand !== g) { hand = g; setView({ adjusting: true }); }
     set(d, v, `adj:${k}:${g}`);
-    if (done) { hand = ''; if (view.adjusting) setView({ adjusting: false }); }
+    if (done) hand = '';   // (the mask stays off the photo then, so the change is what is seen: its eye, a touch on it or another mask brings it back)
   } });
   made.set(k, t);
   return t;
@@ -58,7 +58,7 @@ export function sections() {
     const sec = {
       id, title, open: id === 'light', hidden: () => !store.chosen(),
       render(el) {
-        void ready.then(() => { if (el.isConnected || !el.children.length) boardFor(`layer-${id}`, () => (s === 1 ? [tiles(['temp', 'tint', 'hue', 'saturation', 'vibrance']), tiles(['grade.h', 'grade.s'])] : [tiles(SECTIONS[s][2])]), {}, store.listen)(el); });
+        void ready.then(() => { if (el.isConnected || !el.children.length) lines(() => tiles(SECTIONS[s][2]), store.listen)(el); });
       },
       edited: () => defs(s).filter((d) => Math.abs(valueOf(d)) > 1e-9).length,
       reset() {

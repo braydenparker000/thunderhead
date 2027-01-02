@@ -11,7 +11,7 @@ const MB = (/** @type {number} */ b) => `${(b / 1e6).toFixed(1)} MB`;
 /** An element. @param {string} tag @param {Record<string, string>} at @param {(Node | string | null)[]} kids */
 const h = (tag, at = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(at)) e.setAttribute(k, v); e.append(...kids.filter((k) => k !== null)); return e; };
 const INK2 = 'var(--ed-ink-2,#c4c4c4)', KEY = 'var(--ed-surface-3,#262626)', LINE = '1px solid var(--ed-line,#232323)';
-const BTN = 'min-height:44px;padding:0 20px;border-radius:999px;border:0;font:inherit;font-weight:500;';
+const BTN = 'min-height:44px;padding:0 18px;border-radius:var(--ed-key-radius,8px);border:0;font:inherit;font-size:15px;font-weight:500;';
 const LINK = 'color:inherit;text-decoration:underline;text-decoration-color:#666;text-underline-offset:3px';
 /** What each quality gives, for the owner (what it costs a phone: nets.js). */
 export const ABOUT = {
@@ -45,8 +45,8 @@ export async function prepare(o = {}) {
     const list = h('ul', { style: 'margin:16px 0 0;padding:0;list-style:none' },
       ...missing.map((n) => h('li', { style: `padding:10px 0;border-top:${LINE}` }, purpose(n), h('div', { style: `margin-top:2px;font-size:14px;color:${INK2}` }, ...fine(n, n.bytes)))));
     const box = h('div', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Download AI masks', 'data-seg-sheet': '', style: 'position:fixed;inset:0;z-index:1000;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,0.5)' },
-      h('div', { style: 'width:min(100%,480px);max-height:92%;overflow:auto;box-sizing:border-box;padding:22px 20px calc(16px + env(safe-area-inset-bottom));background:var(--ed-plate,#161616);color:var(--ed-ink,#f2f2f2);border-radius:24px 24px 0 0;font:16px/1.4 var(--ed-font,system-ui)' },
-        h('h2', { style: 'margin:0;font-size:18px;font-weight:700;letter-spacing:-0.01em' }, o.nets ? `Download ${o.nets.map((n) => n.short).join(' and ')}?` : t === 'high' ? 'Download high-quality AI masks?' : 'Download AI masks?'),
+      h('div', { style: 'width:min(100%,480px);max-height:92%;overflow:auto;box-sizing:border-box;padding:22px 20px calc(16px + env(safe-area-inset-bottom));background:var(--ed-plate,#161616);color:var(--ed-ink,#f2f2f2);border-radius:var(--ed-r-sheet,14px) var(--ed-r-sheet,14px) 0 0;font:16px/1.4 var(--ed-font,system-ui)' },
+        h('h2', { style: 'margin:0;font-size:21px;font-weight:300;line-height:1.2' }, o.nets ? `Download ${o.nets.map((n) => n.short).join(' and ')}?` : t === 'high' ? 'Download high-quality AI masks?' : 'Download AI masks?'),
         h('p', { style: `margin:6px 0 0;color:${INK2}` }, `${o.nets ? '' : `${ABOUT[t]} `}It all runs on this phone, signal or not.`),
         list, bar, said,
         h('div', { style: 'display:flex;gap:8px;justify-content:flex-end;margin-top:12px' }, no, go)));

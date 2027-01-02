@@ -131,11 +131,18 @@ export function set(path, value, o = {}) {
   apply(wb ? { k: 'set', p: 'wb', v: { ...e.wb, mode: 'custom', [path.slice(3)]: v }, was: e.wb } : setOp(e, path, v), { label: o.label || labelFor(path, v), gesture: o.gesture });
   return true;
 }
+/** What was done to a mask, in words: what has no control of its own. @param {string[]} p the path inside the layer @param {any} v */
+function partly(p, v) {
+  const k = p[p.length - 1], n = typeof v === 'number' ? ` ${Math.round(v)}` : '';
+  if (k === 'invert') return v ? 'Inverted' : 'Not inverted';
+  if (k === 'on') return v ? 'Shown' : 'Hidden';
+  if (k === 'strokes') return v?.length ? (v[v.length - 1].erase ? 'Erased' : 'Painted') : 'Strokes cleared';
+  return `${{ a: 'Moved', name: 'Renamed', opacity: 'Opacity', feather: p[0] === 'mask' && p.length === 2 ? 'Soften' : 'Feather', density: 'Density', range: 'Range', amount: 'Part strength', pick: 'Picked', op: 'Parts' }[k] || 'Changed'}${n}`;
+}
 /** The History list's words for a change: the control's label and value ('Exposure +0.80'). @param {string} path @param {any} v */
 export function labelFor(path, v) {
-  const d = controlAt(path);
-  if (!d) return path;
-  const inLayer = path.startsWith('layers.') ? s && getAt(variant().edit, path.split('.').slice(0, 2).join('.'))?.name : '';
+  const d = controlAt(path), inLayer = path.startsWith('layers.') ? s && getAt(variant().edit, path.split('.').slice(0, 2).join('.'))?.name : '';
+  if (!d) return inLayer ? `${inLayer} · ${partly(path.split('.').slice(2), v)}` : path;
   return `${inLayer ? `${inLayer} · ` : ''}${d.label} ${d.format(v)}`;
 }
 /** Several changes as one op (one Undo): `change` is a list of [path, value] or a function of the Edit. A `replace`.

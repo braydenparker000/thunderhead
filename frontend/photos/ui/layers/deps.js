@@ -13,6 +13,7 @@ const load = (/** @type {string} */ p) => import(p);
 /** @type {any} */ const mk = await load(at('app/masks.js'));
 /** @type {any} */ const heal = await load(at('app/heal.js'));
 /** @type {any} */ const zoom = await load(at('app/zoom.js'));
+/** @type {any} */ const tiles = await load(at('app/tiles.js'));
 import { TODAY } from './model.js';
 import { space } from './coords.js';
 
@@ -85,6 +86,20 @@ export const engine = {
 };
 /** The coordinate space as the engine now lays the picture out (its crop, unless the Crop tab shows it whole). */
 const here = () => { const [w, h] = engine.uncropped(); return space(photo.geo(), w, h); };
+
+// ---- a mask's own small picture: this photo in greys, what it takes in red ----
+const seen = /** @type {WeakMap<object, number>} */ (new WeakMap());
+let seenN = 0;
+/** A mask's picture: '' until it is made (`onPicture` says when). @param {import('./model.js').Layer} l @param {number} [w] */
+export function maskPicture(l, w = 176) {
+  const e = D?.open.current()?.edit;
+  if (!e || !engine.open()) return '';
+  if (!seen.has(l.mask)) seen.set(l.mask, ++seenN);   // (an edit's parts are never changed in place: another mask is another object)
+  const g = e.geometry || {}, key = `mask:${l.id}:${seen.get(l.mask)}:${JSON.stringify([g.quarter, g.flipH, g.flipV, g.angle, g.vertical, g.horizontal, g.scale, g.keystoneAspect, g.rect])}`;
+  return tiles.tile(key, () => setPath({ ...e, retouch: [], layers: [{ ...l, on: true, opacity: 100, adjust: {} }] }, 'color.bw.on', true), w, /** @type {any} */ ({ aids: { mask: { layer: 0, view: 'red' } } }));
+}
+/** Hears a small picture as it is made. @param {(key: string, url: string) => void} fn */
+export function onPicture(fn) { const hear = (/** @type {any} */ e) => fn(e.detail.key, e.detail.url); tiles.tileEvents.addEventListener('tile', hear); return () => tiles.tileEvents.removeEventListener('tile', hear); }
 
 // ---- what the engine can draw (WP3 raises it; tests may too) ----
 let capsNow = { ...TODAY };

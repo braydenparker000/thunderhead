@@ -157,6 +157,12 @@
 .t2-act:is([aria-pressed=true],[aria-checked=true])::after{transform:none}
 .t2-act:active{color:var(--ed-ink)}
 .t2-act:disabled{opacity:.32}
+.t2-act[aria-busy=true]{color:var(--ed-ink)}
+.t2-act[aria-busy=true] svg{animation:t2-busy 900ms ease-in-out infinite alternate}
+@keyframes t2-busy{to{opacity:.25}}
+.t2-acts.boxed{margin:6px 16px 8px;border:var(--ed-hl) solid var(--ed-line);border-radius:var(--ed-r-s)}
+.t2-acts.boxed .t2-act+.t2-act{border-left:var(--ed-hl) solid var(--ed-line)}
+.t2-acts.boxed .t2-act::after{left:22%;right:22%;bottom:-.75px}
 
 /* ---- the curve ---- */
 .t2-cv-box{position:relative;margin:0 7px;height:clamp(180px,calc(100dvh - 66.7vw - 258px),280px);touch-action:none;outline:none;cursor:crosshair}

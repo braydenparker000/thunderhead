@@ -10,7 +10,7 @@
 // out to where it lifts; it is added as it lifts, one step of the history. Enter places it where `startOf` puts it.
 import * as deps from './deps.js';
 import * as store from './store.js';
-import { maskShown, view } from './view.js';
+import { maskShown, setView, view } from './view.js';
 import { overlay, handle, line, ring, hit } from './overlay.js';
 import { h } from './dom.js';
 import { pinOf, drawn } from './model.js';
@@ -73,7 +73,7 @@ function draw(o) {
     }
   }
   if (m.kind === 'brush') {
-    const strokes = [...(m.strokes || []), ...(g?.kind === 'brush' && g.stroke ? [g.stroke] : [])];
+    const strokes = g?.kind === 'brush' && g.stroke ? [g.stroke] : [];   // (the one in hand: what is painted shows as the mask itself)
     const seenIds = new Set();
     for (let i = strokes.length - 1; i >= 0; i--) {
       const st = strokes[i];
@@ -112,6 +112,7 @@ function down(e, o) {
   const on = hit(o, e);
   if (on.startsWith('layer:')) { store.choose(on.slice(6)); return; }   // another layer's pin
   const l = store.chosen(), m = store.chosenItem(); if (!l || !m) return;
+  if (view.adjusting && (on || m.kind === 'brush')) setView({ adjusting: false });   // (a hand on the mask: it is seen again)
   o.el.setPointerCapture?.(e.pointerId);
   const p = o.where(e), [ox, oy] = o.origin();
   g = { id: e.pointerId, l: l.id, m: m.id, kind: m.kind, x: e.clientX, y: e.clientY, p, a0: m.a ? m.a.slice() : null, f0: (m.feather ?? 50) / 100, on: hit(o, e), began: false, key: `drag:${l.id}:${Date.now()}`, flushT: 0, dirty: false };
@@ -163,7 +164,13 @@ function move(e, o) {
 function flushStroke(gg) {
   if (!gg) return;
   if (gg.flushT) { clearTimeout(gg.flushT); gg.flushT = 0; }
-  if (gg.dirty && gg.stroke) { gg.dirty = false; store.stroke(gg.l, gg.m, gg.stroke); }
+  if (gg.dirty && gg.stroke) { gg.dirty = false; gg.sent = true; store.stroke(gg.l, gg.m, gg.stroke); }
+}
+/** A stroke the second finger of a zoom broke off is taken back whole. @param {any} gg */
+function dropStroke(gg) {
+  if (gg.flushT) { clearTimeout(gg.flushT); gg.flushT = 0; }
+  if (!gg.sent) return;
+  const d = deps.doc(); if (d?.open.drop) d.open.drop(`stroke:${gg.stroke.id}`); else store.undo();
 }
 /** @param {PointerEvent} e @param {O} o */
 function up(e, o) {
@@ -172,7 +179,8 @@ function up(e, o) {
   if (!was) return;
   if (was.kind === 'brush') {
     if (e.type === 'pointerup' && !was.began && !deps.engine.pinching()) { dab(was.p.q, true, was, true); }   // a tap leaves one dab
-    else flushStroke(was);
+    else if (e.type === 'pointerup' && !deps.engine.pinching()) flushStroke(was);
+    else dropStroke(was);   // (a second finger came down: it was the start of a zoom, not a stroke)
     if (e.pointerType !== 'mouse') cursor = null;
     o.redraw(); return;
   }
@@ -207,7 +215,7 @@ function dab(q, start, gg = g, now = false) {
 export function drawNew(kind) {
   stopDrawing();
   if (!o) mount();
-  const cancel = h('button', { type: 'button', class: 'ly-text-key', onclick: () => stopDrawing() }, 'Cancel');
+  const cancel = h('button', { type: 'button', onclick: () => stopDrawing() }, 'Cancel');
   const hint = h('div', { class: 'ly-draw-hint', role: 'status' }, h('span', {}, HINTS[kind]), cancel);
   const key = (/** @type {KeyboardEvent} */ e) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); stopDrawing(); }

@@ -33,6 +33,7 @@ export async function fittedOf(photo, edit, level = 1, opts = {}) {
     ...(opts.generation != null ? { generation: opts.generation } : {}),
     ...(opts.priority != null ? { priority: opts.priority } : {}),
     ...(opts.light ? { light: true } : {}),
+    ...(opts.aids ? { aids: opts.aids } : {}),
   });
   return imageOf(r);
 }

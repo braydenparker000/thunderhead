@@ -49,7 +49,7 @@ export const modeOf = (tab) => MODES.find((m) => m.tabs.includes(tab))?.id || 'e
 const tools = /** @type {Map<string, Tool>} */ (new Map());
 /** 'open' { detail: { tab, section } } shows one section alone over the sheet (the strip's doors, the search).
  * 'registered' { detail: tabId } after a tool is registered (a sheet already up draws it then); 'refresh' when what a
- * tool's sections show changed with no change to the photo (another mask chosen). */
+ * tool's sections show changed with no change to the photo (another mask chosen); 'room' { detail: id } as a room opens ('' as it closes). */
 export const toolEvents = new EventTarget();
 /** Puts a tool in a tab (§7.2: WP7 → WP8). A later registration for the same tab replaces the earlier one.
  * @param {string} tabId one of TABS @param {Tool} tool */
@@ -88,6 +88,7 @@ export function createSheet(host, o) {
   let solo = /** @type {null | { id: string, drop: (() => void) | null, sp?: Special }} */ (null);   // (the room that is open)
   const spEl = h('div', { class: 't2-pane t2-special', hidden: true });
   let tab = '', unpeek = /** @type {(() => void) | void} */ (undefined);
+  const onRoom = (/** @type {string} */ id) => { o.onRoom?.(id); toolEvents.dispatchEvent(new CustomEvent('room', { detail: id })); };
   const alone = () => (solo && solo.id !== ALL ? solo.sp?.id || solo.id : '');
   const height = () => /** @type {Height} */ (solo ? 'full' : 'peek');
 
@@ -148,7 +149,7 @@ export function createSheet(host, o) {
     titleK.setAttribute('aria-label', s ? `${s.title}: hold to see the photo without it` : titleK.textContent);
     lay();
     body.scrollTop = 0;
-    o.onRoom?.(id === ALL ? 'all' : id);
+    onRoom(id === ALL ? 'all' : id);
     doneK.focus({ preventScroll: true });
   }
   /** Ends a room that is no part of a tab, when one is open; its place on the back ladder, for the room that follows it. */
@@ -169,21 +170,21 @@ export function createSheet(host, o) {
     titleK.textContent = sp.title; titleK.setAttribute('aria-label', sp.title);
     lay();
     body.scrollTop = 0;
-    o.onRoom?.(sp.id);
+    onRoom(sp.id);
     doneK.focus({ preventScroll: true });
   }
   /** Back to the strip, every section in its place again. */
   function closeRoom() {
     if (!solo) return;
     o.settle?.();
-    const sp = solo.sp; if (sp) { const drop = endSpecial(); solo = null; drop?.(); lay(); o.onRoom?.(''); return; }
+    const sp = solo.sp; if (sp) { const drop = endSpecial(); solo = null; drop?.(); lay(); onRoom(''); return; }
     const was = solo, sec = panes.get(tab)?.heads.get(was.id)?.parentElement, s = toolOf(tab)?.sections.find((x) => x.id === was.id);
     solo = null;
     was.drop?.();
     for (const el of panes.get(tab)?.el.children || []) el.classList.remove('alone');
     if (sec && s && !s.bare && !kept(`open.${tab}.${was.id}`, s.open ?? true)) { sec.classList.remove('open'); /** @type {HTMLElement} */ (sec.lastElementChild).hidden = true; }
     lay();
-    o.onRoom?.('');
+    onRoom('');
   }
   const inRoom = () => { if (solo?.sp) return []; const l = toolOf(tab)?.sections.filter((x) => !x.hidden?.()) || []; return alone() ? l.filter((x) => x.id === alone()) : l; };
   const count = (/** @type {Section[]} */ l) => l.reduce((n, x) => { try { return n + x.edited(); } catch { return n; } }, 0);
@@ -319,7 +320,7 @@ export function createSheet(host, o) {
     if (!was || solo) return;
     if (was.sp) { solo = was; lay(); return; }
     solo = { id: '', drop: was.drop }; openRoom(was.id); body.scrollTop = at;
-    if (!/** @type {any} */ (solo).id) { solo = null; was.drop?.(); lay(); o.onRoom?.(''); }
+    if (!/** @type {any} */ (solo).id) { solo = null; was.drop?.(); lay(); onRoom(''); }
   });
 
   toolEvents.addEventListener('open', (e) => { const { tab: t, section } = /** @type {CustomEvent} */ (e).detail; if (!host.isConnected) return; if (t !== tab) o.onOpen?.(t); openRoom(section || ALL); });

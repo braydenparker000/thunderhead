@@ -46,7 +46,7 @@ export function overlay(name, fns) {
 /** A draggable handle: a ring with a dark edge, big enough for a finger (its hit circle is 22 px). @param {any} o @param {number} x @param {number} y @param {string} kind @param {string} [cls] */
 export function handle(o, x, y, kind, cls = '') {
   const g = o.add('g', { class: `ly-handle ${cls}`, 'data-handle': kind, transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})` });
-  g.append(s('circle', { r: 22, class: 'ly-hit' }), s('circle', { r: 7, class: 'ly-knob' }));
+  g.append(s('circle', { r: 22, class: 'ly-hit' }), s('circle', { r: 6, class: 'ly-knob' }));
   return g;
 }
 /** A line through two SVG points, drawn twice (a dark one under a light one) so it reads on any photo. @param {any} o @param {number[]} a @param {number[]} b @param {string} [cls] */

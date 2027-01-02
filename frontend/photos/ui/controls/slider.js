@@ -35,7 +35,7 @@ import { spring } from './spring.js';
 /** @typedef {{ gesture: string, reset?: boolean, typed?: boolean }} How */
 /** @typedef {{ control: Control, value: number, onInput?: (v: number, how: How) => void, onCommit?: (v: number, how: How) => void,
  *   start?: number, marks?: { v: number, kind: 'def' | 'shot' }[], art?: string, label?: string, scale?: 'linear' | 'log',
- *   onCompare?: (on: boolean) => void, onActivate?: () => void, readOnly?: boolean, sign?: string, swatch?: string, travel?: () => number, ruler?: boolean, fling?: boolean }} SliderOptions `travel`: the px a finger
+ *   onCompare?: (on: boolean) => void, onActivate?: () => void, readOnly?: boolean, sign?: string, swatch?: string, travel?: () => number, ruler?: boolean, fling?: boolean, onPlace?: (p: number) => void, runs?: boolean }} SliderOptions `onPlace`: hears where it is drawn (0..1), as it glides too; `runs`: its scale runs under a needle that stays, so it goes the other way from the finger; `travel`: the px a finger
  *   goes for the whole range (the track's own width otherwise); `ruler`: a fine scale for a track (the strip); `fling`: runs on after a quick finger; `sign`: its sign's
  *   name (signs.js; its control's id says it otherwise); `swatch`: a colour in the sign's place */
 /** @typedef {{ el: HTMLElement, track: HTMLElement, set: (v: number) => void, value: () => number, setStart: (v: number) => void,
@@ -137,6 +137,7 @@ export function slider(o) {
     thumbBox.style.transform = `translateX(${(p * 100).toFixed(3)}%)`;
     fill.style.transform = `translateX(${(a * 100).toFixed(3)}%) scaleX(${(b - a).toFixed(5)})`;
     mark?.set(Math.max(-1, Math.min(1, lean(p, zero) + kick.x)));
+    o.onPlace?.(p);
   }, { k: 260, end: 0.0006 });
   /** The sign nods as its tile opens. */
   const kick = spring(0, () => { if (!needle.live()) needle.set(needle.x); }, { k: 170, c: 13, end: 0.004 });
@@ -270,7 +271,7 @@ export function slider(o) {
     if (d.mode !== 'drag') return;
     const f = awayFactor(Math.abs(e.clientY - d.cy));
     if (f !== d.factor) { d.factor = f; showFine(f); }
-    const px = e.clientX - d.lx, dt = e.timeStamp - d.lt; d.lx = e.clientX; d.lt = e.timeStamp;
+    const px = (e.clientX - d.lx) * (o.runs ? -1 : 1), dt = e.timeStamp - d.lt; d.lx = e.clientX; d.lt = e.timeStamp;
     if (px) { d.moved = true; d.dir = Math.sign(px); }
     const stop = bipolar && start > c.min && start < c.max ? m.pos(start) : null;
     glide(d.gl, px, dt, { w: d.w, sens: env.sensitivity(), away: f, stop });

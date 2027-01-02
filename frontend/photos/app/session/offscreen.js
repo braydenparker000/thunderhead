@@ -32,7 +32,7 @@ export async function picture(st, w, more) {
     const ph = graphNow(), e = st ? E.asEdit(st) || E.edit() : E.edit(), [pw] = ph.size(e, 0);
     const lv = [4, 3, 2, 1, 0].find((l) => !w || pw / [1, 3, 6, 12, 24][l] >= w) ?? 0;
     const tileOpts = w > 0 && w <= 320 ? { tier: /** @type {'preview'} */ ('preview'), priority: 5, owner: 'tile' } : {};
-    const got = await fittedOf(ph, e, lv, tileOpts);
+    const got = await fittedOf(ph, e, lv, more?.aids ? { ...tileOpts, priority: 90, aids: more.aids } : tileOpts);   // (`aids`: a mask laid over it in red, for its own small picture: it is what the finger just made, so it does not wait for the full detail)
     return cur === me ? URL.createObjectURL(await small(got, w && got.width > w ? w : 0)) : '';
   }
   await alone(async () => {

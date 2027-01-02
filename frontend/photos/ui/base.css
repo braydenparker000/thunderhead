@@ -16,7 +16,7 @@ header button:active,[role=option]:active{opacity:0.6}
 /* Photos' own drawings (ui/controls/glyphs.js): the second tone, red on what is on */
 .gl{overflow:visible}
 .gl-b{opacity:0.5}
-.on>.gl .gl-b,.on>.t2-tab-i>.gl .gl-b,[aria-pressed=true]>.gl .gl-b{opacity:1;color:var(--ed-red-mark)}
+.on>.gl .gl-b,.on>.t2-tab-i>.gl .gl-b,[aria-pressed=true]>.gl .gl-b{opacity:1}
 /* a box to tick, the same on every screen: round-cornered, light once ticked */
 .t2-check,.ly-check input,.lib-check-row input{appearance:none;-webkit-appearance:none;flex:none;position:relative;width:24px;height:24px;margin:0;border-radius:var(--ed-r-pic);background:transparent;box-shadow:inset 0 0 0 2px var(--ed-edge);cursor:pointer;transition:background-color var(--ed-d-fast),box-shadow var(--ed-d-fast)}
 .t2-check:checked,.ly-check input:checked,.lib-check-row input:checked{background:var(--ed-paper);box-shadow:none}

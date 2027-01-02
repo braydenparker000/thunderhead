@@ -8,9 +8,10 @@
 import * as deps from './deps.js';
 import { crop as C } from './engine.js';
 import { h, s } from './dom.js';
-import { boxOf, horizon, guided, move as moveRect, ratioOf, rectOf, resize, shares } from './cropmath.js';
+import { boxOf, horizon, guided, move as moveRect, outSize, ratioOf, rectOf, resize, shares } from './cropmath.js';
 import { through } from './coords.js';
 import { view } from './view.js';
+import { spring } from '../controls/spring.js';
 
 /** @typedef {import('./engine.js').Crop} Crop */
 const laid = C.frame;
@@ -24,7 +25,7 @@ export function setGeo(c, label, g = '') {
   else deps.engine.setGeo(c, label);
 }
 /** The tool's state on screen: the line tool on ('' | 'horizon' | 'guided') and the lines drawn so far. */
-export const tools = { line: '', lines: /** @type {number[][][]} */ ([]), held: false, onDone: () => {} };
+export const tools = { line: '', lines: /** @type {number[][][]} */ ([]), held: false, turning: false, room: '', onDone: () => {} };   // (`turning`: the angle is under a finger; `room`: the tool's room that is open)
 
 let root = /** @type {HTMLElement | null} */ (null), remove = () => {}, off = () => {};
 let L = /** @type {any} */ (null);   // the last layout: box place and scale, for pointer maths
@@ -41,14 +42,28 @@ function clampCropView(W = root?.clientWidth || 0, H = root?.clientHeight || 0) 
   cty = Math.max(-maxY, Math.min(maxY, cty));
 }
 /** Resets Crop-internal zoom/pan (used on unmount and double-tap). */
-export function resetView() { cz = 1; ctx = 0; cty = 0; draw(); }
+export function resetView() { zoomTo(1, 0, 0); }
+/** The zoom on its way somewhere by itself (two taps). */
+let way = { z: 1, x: 0, y: 0, z1: 1, x1: 0, y1: 0 };
+const still = () => zooms.stop();
+const zooms = spring(0, (t) => { cz = way.z + (way.z1 - way.z) * t; ctx = way.x + (way.x1 - way.x) * t; cty = way.y + (way.y1 - way.y) * t; draw(); }, { k: 260, end: 0.001 });
+/** @param {number} z @param {number} x @param {number} y */
+function zoomTo(z, x, y) { zooms.stop(); zooms.x = 0; way = { z: cz, x: ctx, y: cty, z1: z, x1: x, y1: y }; zooms.to(1); }
+/** Two taps: in to the place under them, or back out. @param {number} x @param {number} y */
+function twoTaps(x, y) {
+  if (cz > 1.02) { resetView(); return; }
+  const W = root?.clientWidth || 0, H = root?.clientHeight || 0, z = 3, lim = (/** @type {number} */ v, /** @type {number} */ m) => Math.max(-m, Math.min(m, v));
+  zoomTo(z, lim((W / 2 - x) * (z - 1), (W * (z - 1)) / 2 + 24), lim((H / 2 - y) * (z - 1), (H * (z - 1)) / 2 + 24));
+}
 
 export function mount() {
   if (root) return;
   cz = 1; ctx = 0; cty = 0; cpts.clear(); cpinch = null;
   const slot = h('div', { class: 'ly-crop-pic fillphoto', 'data-keep': 'photo', 'data-base': '' });
-  const box = h('div', { class: 'ly-crop-box' }, slot), frameEl = h('div', { class: 'ly-crop-frame' }), svg = s('svg', { class: 'ly-crop-svg', 'aria-hidden': 'true' });
+  const box = h('div', { class: 'ly-crop-box' }, slot), frameEl = h('div', { class: 'ly-crop-frame' }, h('span', { class: 'ly-crop-say' })), svg = s('svg', { class: 'ly-crop-svg', 'aria-hidden': 'true' });
+  for (const c of ['ly-crop-grid', 'ly-crop-corner', 'ly-crop-tool']) svg.append(s('path', { class: c }));
   root = h('div', { class: 'ly-crop', role: 'application', 'aria-label': 'Crop: drag the frame’s corners or sides, or move it with a finger inside' }, box, frameEl, svg);
+  stand = '';
   remove = deps.viewer.overlay('crop', root);
   deps.viewer.release();
   document.dispatchEvent(new CustomEvent('dc:keep', { detail: slot }));   // the photo comes here, uncropped (session.js `fill`)
@@ -62,12 +77,29 @@ export function mount() {
   off = () => { removeEventListener('blur', onBlur); ro.disconnect(); stop(); };
   requestAnimationFrame(draw);
 }
-export function unmount() { off(); remove(); root = null; drag = null; cpts.clear(); cpinch = null; cz = 1; ctx = 0; cty = 0; tools.line = ''; tools.lines = []; deps.viewer.reclaim(); }
+export function unmount() { off(); remove(); F.forEach((q) => q.stop()); root = null; drag = null; cpts.clear(); cpinch = null; cz = 1; ctx = 0; cty = 0; tools.line = ''; tools.lines = []; deps.viewer.reclaim(); }
 
+const F = [0, 1, 2, 3].map(() => spring(0, () => paint(), { k: 230, c: 27, end: 0.1 }));
+let stand = '';   // where the picture stood when the frame was last laid: moved, the frame goes with it at once
+/** Draws the frame where it stands now: its lines, its corners. */
+function paint() {
+  if (!root) return;
+  const [x, y, w, hh] = F.map((q) => q.x), frameEl = /** @type {HTMLElement} */ (root.children[1]), svg = root.children[2];
+  Object.assign(frameEl.style, { left: `${x}px`, top: `${y}px`, width: `${Math.max(0, w)}px`, height: `${Math.max(0, hh)}px` });
+  const level = tools.turning || tools.room === 'keystone', grid = level ? 'grid' : drag?.moved && view.cropGrid === 'none' ? 'thirds' : view.cropGrid, at = (/** @type {number} */ v) => v.toFixed(1);
+  let d = '';
+  const col = (/** @type {number} */ t) => { d += `M${at(x + w * t)} ${at(y)}V${at(y + hh)}`; }, line = (/** @type {number} */ t) => { d += `M${at(x)} ${at(y + hh * t)}H${at(x + w)}`; };
+  if (grid === 'thirds' || grid === 'golden') for (const t of grid === 'thirds' ? [1 / 3, 2 / 3] : [0.382, 0.618]) { col(t); line(t); }
+  if (grid === 'grid') { const step = Math.max(w, hh) / (level ? 9 : 8), nx = Math.max(2, Math.round(w / step)), ny = Math.max(2, Math.round(hh / step)); for (let i = 1; i < nx; i++) col(i / nx); for (let i = 1; i < ny; i++) line(i / ny); }
+  if (grid === 'diagonal') { const m = Math.min(w, hh); d += `M${at(x)} ${at(y)}l${at(m)} ${at(m)}M${at(x + w)} ${at(y)}l${at(-m)} ${at(m)}M${at(x)} ${at(y + hh)}l${at(m)} ${at(-m)}M${at(x + w)} ${at(y + hh)}l${at(-m)} ${at(-m)}`; }
+  const arm = Math.min(20, w / 3, hh / 3), o = 1.5;
+  svg.children[0].setAttribute('d', d || 'M0 0');
+  svg.children[1].setAttribute('d', [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => { const X = i ? x + w + o : x - o, Y = j ? y + hh + o : y - o, sx = i ? -1 : 1, sy = j ? -1 : 1; return `M${at(X + sx * arm)} ${at(Y)}H${at(X)}V${at(Y + sy * arm)}`; }).join(''));
+}
 /** Lays the picture and the frame out in the overlay. */
 export function draw() {
   if (!root) return;
-  const c = geo(), [uw, uh] = deps.engine.uncropped(), [bw, bh] = boxOf(c, uw, uh), W = root.clientWidth, H = root.clientHeight, pad = 28;
+  const c = geo(), [uw, uh] = deps.engine.uncropped(), [bw, bh] = boxOf(c, uw, uh), W = root.clientWidth, H = root.clientHeight, pad = 20;
   if (!(W > 0 && H > 0)) return;
   clampCropView(W, H);
   const k0 = Math.min((W - 2 * pad) / bw, (H - 2 * pad) / bh), k = k0 * cz;
@@ -79,26 +111,16 @@ export function draw() {
   Object.assign(box.style, { left: `${bx}px`, top: `${by}px`, width: `${bw * k}px`, height: `${bh * k}px`, perspective: `${(900 / Math.min(372 / bw, 613 / bh)) * k}px` });   // crop.js EYE / its stage fit, in these pixels
   Object.assign(pic.style, { width: `${uw * k}px`, height: `${uh * k}px`, marginLeft: `${(-uw * k) / 2}px`, marginTop: `${(-uh * k) / 2}px`,
     transform: `rotateX(${(c.vertical * 0.18).toFixed(3)}deg) rotateY(${(-c.horizontal * 0.18).toFixed(3)}deg) rotate(${c.quarter * 90 + c.angle}deg) scale(${((c.flipH ? -1 : 1) * f.mag * ka).toFixed(5)}, ${((c.flipV ? -1 : 1) * (f.mag / ka)).toFixed(5)})` });
-  Object.assign(frameEl.style, { left: `${bx + rect.x * k}px`, top: `${by + rect.y * k}px`, width: `${rect.w * k}px`, height: `${rect.h * k}px` });
-  frameEl.classList.toggle('held', !!drag || !!cpinch);
-  // the frame's handles and overlay, and the lines being drawn
-  svg.replaceChildren();
-  const fx = bx + rect.x * k, fy = by + rect.y * k, fw = rect.w * k, fh = rect.h * k, add = (/** @type {string} */ t, /** @type {any} */ a) => { const e = s(t, a); svg.append(e); return e; };
-  const grid = drag && view.cropGrid === 'none' ? 'thirds' : view.cropGrid;
-  const lines = /** @type {number[][]} */ ([]);
-  if (grid === 'thirds' || grid === 'golden') for (const t of grid === 'thirds' ? [1 / 3, 2 / 3] : [0.382, 0.618]) lines.push([fx + fw * t, fy, fx + fw * t, fy + fh], [fx, fy + fh * t, fx + fw, fy + fh * t]);
-  if (grid === 'grid') for (let i = 1; i < 8; i++) lines.push([fx + (fw * i) / 8, fy, fx + (fw * i) / 8, fy + fh], [fx, fy + (fh * i) / 8, fx + fw, fy + (fh * i) / 8]);
-  if (grid === 'diagonal') { const m = Math.min(fw, fh); lines.push([fx, fy, fx + m, fy + m], [fx + fw, fy, fx + fw - m, fy + m], [fx, fy + fh, fx + m, fy + fh - m], [fx + fw, fy + fh, fx + fw - m, fy + fh - m]); }
-  for (const [x1, y1, x2, y2] of lines) add('line', { x1, y1, x2, y2, class: `ly-crop-grid${grid === 'grid' ? ' fine' : ''}` });
-  for (const [hx, hy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-    const x = fx + fw * hx, y = fy + fh * hy, dx = hx ? -1 : 1, dy = hy ? -1 : 1;
-    add('path', { d: `M${x + dx * 22},${y}L${x},${y}L${x},${y + dy * 22}`, class: 'ly-crop-corner' });
-  }
-  for (const [hx, hy] of [[0.5, 0], [0.5, 1], [0, 0.5], [1, 0.5]]) {
-    const x = fx + fw * hx, y = fy + fh * hy;
-    add('line', hx === 0.5 ? { x1: x - 14, y1: y, x2: x + 14, y2: y, class: 'ly-crop-side' } : { x1: x, y1: y - 14, x2: x, y2: y + 14, class: 'ly-crop-side' });
-  }
-  for (const ln of [...tools.lines, ...(drag?.line ? [drag.line] : [])]) add('line', { x1: ln[0][0], y1: ln[0][1], x2: ln[1][0], y2: ln[1][1], class: `ly-crop-tool ${tools.line}` });
+  // the frame: under the finger it is there at once, a shape chosen or taken back it glides to
+  const to = [bx + rect.x * k, by + rect.y * k, rect.w * k, rect.h * k], now = [bx, by, bw, bh, k].map((v) => v.toFixed(2)).join(), glides = stand === now && !drag && !cpinch;
+  stand = now;
+  to.forEach((v, i) => (glides ? F[i].to(v) : F[i].set(v)));
+  const held = !!drag?.moved && !drag.line;
+  frameEl.classList.toggle('held', held); svg.classList.toggle('held', held || tools.turning);
+  if (held) { const [w, hh] = outSize(c, uw, uh, deps.engine.cell()); /** @type {HTMLElement} */ (frameEl.firstChild).textContent = `${w.toLocaleString('en-US')} × ${hh.toLocaleString('en-US')}`; }
+  const ends = [...tools.lines, ...(drag?.line ? [drag.line] : [])];
+  svg.children[2].setAttribute('d', ends.map((ln) => `M${ln[0][0]} ${ln[0][1]}L${ln[1][0]} ${ln[1][1]}`).join('') || 'M0 0');
+  root.dataset.room = tools.room;
   root.dataset.tool = tools.line || 'frame';
 }
 
@@ -114,7 +136,8 @@ function down(e) {
   cpts.set(e.pointerId, { x, y });
   try { root.setPointerCapture?.(e.pointerId); } catch { /* synthetic or detached */ }
   if (cpts.size >= 2) {
-    drag = null;
+    if (drag?.moved && !drag.line) deps.doc()?.open.drop?.(drag.g);   // (a pinch that began with one finger on the frame leaves it where it was)
+    drag = null; still();
     const m = cmid();
     cpinch = { x: m.x, y: m.y, d: m.d, z: cz, tx: ctx, ty: cty };
     draw();
@@ -122,11 +145,11 @@ function down(e) {
   }
   if (drag) return;
   if (tools.line) { drag = { id: e.pointerId, line: [[x, y], [x, y]] }; return; }
-  const fx = L.bx + L.rect.x * L.k, fy = L.by + L.rect.y * L.k, fw = L.rect.w * L.k, fh = L.rect.h * L.k, near = 24;
+  const fx = L.bx + L.rect.x * L.k, fy = L.by + L.rect.y * L.k, fw = L.rect.w * L.k, fh = L.rect.h * L.k, near = Math.min(30, Math.max(16, Math.min(fw, fh) / 3));
   const hx = Math.abs(x - fx) < near ? 0 : Math.abs(x - fx - fw) < near ? 1 : x > fx && x < fx + fw ? 0.5 : -1;
   const hy = Math.abs(y - fy) < near ? 0 : Math.abs(y - fy - fh) < near ? 1 : y > fy && y < fy + fh ? 0.5 : -1;
   if (hx < 0 || hy < 0) {
-    if (cz > 1.02 && e.timeStamp - lastTap.t < 320 && Math.hypot(x - lastTap.x, y - lastTap.y) < 36) { lastTap.t = 0; resetView(); }
+    if (e.timeStamp - lastTap.t < 320 && Math.hypot(x - lastTap.x, y - lastTap.y) < 36) { lastTap.t = 0; twoTaps(x, y); }
     else lastTap = { t: e.timeStamp, x, y };
     return;
   }
@@ -152,7 +175,7 @@ function mv(e) {
   }
   if (!drag || e.pointerId !== drag.id) return;
   if (drag.line) { drag.line[1] = [x, y]; draw(); return; }
-  if (Math.hypot(x - drag.x, y - drag.y) > 4) drag.moved = true;
+  if (!drag.moved) { if (Math.hypot(x - drag.x, y - drag.y) < 5) return; drag.moved = true; drag.x = x; drag.y = y; return; }   // (counted from here: nothing jumps, and a tap changes nothing)
   const dx = (x - drag.x) / L.k, dy = (y - drag.y) / L.k, c = L.c, ratio = view.cropLocked === false ? null : ratioOf(c.aspect || 'Original', !!c.portrait, L.bw, L.bh);
   drag.rect = drag.hx === 0.5 && drag.hy === 0.5 ? moveRect(drag.r0, dx, dy, L.bw, L.bh) : resize(drag.r0, drag.hx, drag.hy, dx, dy, ratio, L.bw, L.bh, Math.min(L.bw, L.bh) * 0.05);
   setGeo({ ...c, rect: shares(drag.rect, L.bw, L.bh) }, drag.hx === 0.5 && drag.hy === 0.5 ? 'moved' : 'resized', drag.g);
@@ -181,8 +204,8 @@ function up(e) {
         tools.line = ''; tools.lines = []; tools.onDone();
       }
     }
-  } else if (!was.line && !was.moved && e.type === 'pointerup' && cz > 1.02) {
-    if (e.timeStamp - lastTap.t < 320 && Math.hypot(was.x - lastTap.x, was.y - lastTap.y) < 36) { lastTap.t = 0; resetView(); return; }
+  } else if (!was.line && !was.moved && e.type === 'pointerup') {
+    if (e.timeStamp - lastTap.t < 320 && Math.hypot(was.x - lastTap.x, was.y - lastTap.y) < 36) { lastTap.t = 0; twoTaps(was.x, was.y); return; }
     lastTap = { t: e.timeStamp, x: was.x, y: was.y };
   }
   draw();

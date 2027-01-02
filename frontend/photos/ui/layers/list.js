@@ -9,15 +9,17 @@ import * as store from './store.js';
 import * as M from './model.js';
 import { h, toast } from './dom.js';
 import { icon } from './icons.js';
-import { scene } from './scene.js';
-import { tiles } from './add.js';
+import { signOfKind, starts } from './add.js';
 import { tiles as adjusts } from './adjust.js';
-import { setView, view } from './view.js';
+import { maskShown, setView, view } from './view.js';
+import { env } from '../controls/h.js';
+import { openMore } from '../editor/more.js';
+import { pop } from '../editor/pop.js';
 import { boardFor, own } from '../tools/board.js';
 import { toolEvents } from '../editor/sheet.js';
 
-/** The icon of a kind. @param {string} kind */
-export const kindIcon = (kind) => ({ brush: 'paint-brush', linear: 'gradient', radial: 'circle-dashed', luma: 'sun-dim', color: 'drop', all: 'square', subject: 'selection-foreground', sky: 'cloud-sun' })[kind] || 'stack';
+/** The sign of a kind. */
+export const kindIcon = signOfKind;
 
 /** @param {HTMLElement} el */
 export function renderList(el) {
@@ -41,17 +43,17 @@ export function renderList(el) {
     if (drag || rows.querySelector('.ly-rename')) return;   // a row is being moved or renamed: the list stays as it is until it lands
     const ls = store.layers(), sel = store.chosenId(), c = deps.caps(), fresh = adding || !ls.length;
     if (!ls.length) adding = false;
-    head.hidden = !ls.length; rows.hidden = fresh; start.hidden = !fresh;
+    rows.hidden = fresh; start.hidden = !fresh;
     const headKey = `${ls.length}|${adding}`;
     if (headKey !== lastHeadKey) {
       lastHeadKey = headKey;
-      head.replaceChildren(h('span', { class: 'ly-count' }, adding ? 'New mask' : `${ls.length} mask${ls.length > 1 ? 's' : ''}`),
-        h('button', { type: 'button', class: 'ly-add', 'aria-expanded': String(adding), onclick: () => setAdding(!adding) }, adding ? null : icon('plus', 18), adding ? 'Cancel' : 'New mask'));
+      head.hidden = adding || !ls.length;
+      head.replaceChildren(h('button', { type: 'button', class: 'ly-add', onclick: () => setAdding(true) }, icon('plus', 20), 'New mask'));
     }
     const tilesKey = fresh ? `${store.segmentation()}|${c.kinds.join()}|${ls.length >= c.layers}|${ls.length}` : '';
     if (tilesKey !== lastTilesKey && !start.querySelector('[aria-busy]')) {
       lastTilesKey = tilesKey;
-      start.replaceChildren(...(fresh ? [tiles(() => { adding = false; lastTilesKey = ''; draw(); })] : []));
+      start.replaceChildren(...(fresh ? [starts(() => { adding = false; lastTilesKey = ''; draw(); }, { title: ls.length ? 'New mask' : '', cancel: ls.length ? () => setAdding(false) : undefined })] : []));
     }
     const listKey = `${sel}|${ls.map((l) => `${l.id}:${l.name}:${l.on}:${l.mask.items[0]?.kind || ''}:${l.mask.items.length}:${M.renders(l, c, store.segmentation()).length}`).join('|')}`;
     if (listKey !== lastListKey) {
@@ -68,6 +70,8 @@ export function renderList(el) {
   /** A layer's row. @param {M.Layer} l @param {number} at its place, bottom 0 @param {boolean} on chosen */
   const row = (l, at, on) => {
     const kind = l.mask.items[0]?.kind || 'linear', why = M.renders(l, deps.caps(), store.segmentation());
+    const pic = h('span', { class: 'ly-pic', 'aria-hidden': 'true' }, icon(kindIcon(kind), 20)), url = deps.maskPicture(l);
+    if (url) { pic.style.backgroundImage = `url("${url}")`; pic.classList.add('made'); }
     const name = h('span', { class: 'ly-row-name' }, l.name);
     const sub = h('span', { class: 'ly-row-sub' }, subTextOf(l));
     const grip = h('span', { class: 'ly-grip', role: 'button', 'aria-label': `Move ${l.name}: hold and drag`, tabindex: '-1' }, icon('dots-six-vertical', 18));
@@ -75,7 +79,7 @@ export function renderList(el) {
     const more = h('button', { type: 'button', class: 'ly-more', 'aria-label': `${l.name} actions`, 'aria-haspopup': 'menu', onclick: (/** @type {MouseEvent} */ e) => { e.stopPropagation(); menu(l, /** @type {HTMLElement} */ (e.currentTarget)); } }, icon('dots-three', 20));
     const r = h('div', { class: `ly-row${on ? ' chosen' : ''}${l.on ? '' : ' hidden'}${why.length ? ' waiting' : ''}`, role: 'option', 'aria-selected': String(on), tabindex: '0', dataset: { id: l.id },
       onclick: () => store.choose(l.id), onkeydown: (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); store.choose(l.id); } else if (e.key === 'F2') rename(l, name); } },
-    grip, h('span', { class: `ly-kind k-${kind}`, 'aria-hidden': 'true' }, scene(kind)), h('span', { class: 'ly-row-text' }, name, sub), eye, more);
+    grip, pic, h('span', { class: 'ly-row-text' }, name, sub), eye, more);
     let tapAt = 0;
     name.addEventListener('click', () => { const t = performance.now(); if (t - tapAt < 320 && on) rename(l, name); tapAt = t; });
     grip.addEventListener('pointerdown', (e) => startDrag(e, l, at, r));
@@ -106,41 +110,114 @@ export function renderList(el) {
     void at;
   };
   draw();
-  const off = store.listen(() => { if (el.isConnected) draw(); else off(); });
+  const offPic = deps.onPicture((key) => { if (key.startsWith('mask:') && rows.isConnected && !drag) { lastListKey = ''; draw(); } });
+  const off = store.listen(() => { if (el.isConnected) draw(); else { off(); offPic(); } });
 }
 
-/** The sheet at its lowest. No mask yet, or a new one wanted: the pictures of every way to start one, two rows that
- * scroll across. Once there is one: the masks in a row (the top one first, the chosen one ringed) and, under it, the
- * chosen mask's own strip, so a mask is made and adjusted without the sheet ever covering more of the photo.
+const HAND = ['brush', 'luma', 'color'];
+/** Whether the mask shows on the photo now, and the eye that says so. */
+const shows = () => maskShown();
+/** @param {boolean} on */
+const show = (on) => setView(on ? { adjusting: false, ...(view.display === 'off' ? { display: 'red' } : {}) } : view.whileAdjusting ? { display: 'off' } : { adjusting: true });
+/** The Mask tool under the photo. No mask yet, or a new one wanted: a sign for every way to start one. Once there is one: the masks as
+ * small pictures of this photo (the top one first, the chosen one ringed; tapped again it opens what else a mask has), the eye that lays
+ * it over the photo, the bin, and under them the chosen mask's own strip: its adjustments, or for a brush or a range what it is made with.
  * @param {HTMLElement} el */
 export function peekMasks(el) {
-  const box = h('div', { class: 'ly-strip' }), strip = h('div', { class: 'ly-under' });
-  let was = '', adding = false, end = /** @type {(() => void) | null} */ (null);
-  const erase = { id: 'erase', title: 'Erase', icon: 'eraser', on: () => !!view.brush.erase, run: () => setView({ brush: { ...view.brush, erase: !view.brush.erase } }) };
-  const size = own('brush.size', 'Brush size', { min: 4, max: 300, def: 60, unit: ' px', get: () => view.brush.size, put: (v) => setView({ brush: { ...view.brush, size: Math.round(v) } }) });
-  const all = { id: 'all', title: 'More', icon: 'sliders-horizontal', run: () => toolEvents.dispatchEvent(new CustomEvent('rise')) };
-  const board = boardFor('layer', () => [store.chosenItem()?.kind === 'brush' ? [erase, size, ...adjusts(['exposure', 'highlights', 'shadows', 'temp']), all] : [...adjusts(['exposure', 'contrast', 'highlights', 'shadows', 'temp', 'saturation']), all]], {}, store.listen);
+  const box = h('div', { class: 'ly-masks' }), strip = h('div', { class: 'ly-under' });
+  const rail = h('div', { class: 'ly-rail', role: 'listbox', 'aria-label': 'Masks', 'aria-orientation': 'horizontal' });
+  const plus = h('button', { type: 'button', class: 'ly-plus', 'aria-label': 'New mask', onclick: () => { adding = true; draw(); } }, icon('plus', 22));
+  const eye = h('button', { type: 'button', class: 'ly-iconkey', 'aria-label': 'Show the mask on the photo', onclick: () => { env.tick('detent'); show(!shows()); } });
+  const bin = h('button', { type: 'button', class: 'ly-iconkey', 'aria-label': 'Delete this mask', onclick: () => { const l = store.chosen(); if (l) drop(l); } }, icon('trash', 22));
+  const row = h('div', { class: 'ly-ml' }, plus, rail, eye, bin);
+  let was = '', eyed = '', adding = false, last = '', end = /** @type {(() => void) | null} */ (null);
+  const hand = /** @type {Map<string, boolean>} */ (new Map());   // (by mask: whether its strip shows what it is made with)
+  /** Whether the strip shows what the chosen mask is made with: a brush with nothing painted, a range with nothing picked, or asked for. */
+  const making = () => {
+    const l = store.chosen(), m = store.chosenItem();
+    if (!l || !m || !HAND.includes(m.kind)) return false;
+    if (!hand.has(l.id) && !(m.kind === 'brush' ? m.strokes?.length : m.pick)) hand.set(l.id, true);   // (and it stays so while it is made, until Adjust)
+    return !!hand.get(l.id);
+  };
+  const turnTo = (/** @type {boolean} */ on) => () => { const l = store.chosen(); if (!l) return; hand.set(l.id, on); if (on) show(true); else store.tell(); };
+  const set = (/** @type {any} */ p) => setView({ brush: { ...view.brush, ...p } });
+  const num = (/** @type {'size' | 'hardness' | 'flow'} */ k, /** @type {string} */ label, /** @type {any} */ o) => own(`brush.${k}`, label, { ...o, get: () => view.brush[k], put: (v) => set({ [k]: Math.round(v) }) });
+  const item = (/** @type {'feather' | 'range'} */ k, /** @type {string} */ label, /** @type {number} */ def) => own(`item.${k}`, label, { def, sign: k === 'range' ? 'over' : 'feather', get: () => store.chosenItem()?.[k] ?? def, put: (v, g) => { const l = store.chosen(), m = store.chosenItem(); if (l && m) store.setItem(l.id, m.id, { [k]: Math.round(v) }, `· ${label}`, `item:${k}:${g}`, `${Math.round(v)}`); } });
+  const size = num('size', 'Size', { min: 4, max: 300, def: 60, unit: ' px', sign: 'size' }), hard = num('hardness', 'Hardness', { def: 50, sign: 'feather' }), flow = num('flow', 'Flow', { min: 1, def: 60, sign: 'opacity' });
+  const K = { erase: { id: 'erase', title: 'Erase', icon: 'eraser', on: () => !!view.brush.erase, run: () => set({ erase: !view.brush.erase }) },
+    auto: { id: 'auto', title: 'Edges', icon: 'magic-wand', on: () => !!view.brush.auto, run: () => set({ auto: !view.brush.auto }), hidden: () => !deps.caps().autoMask },   // (engine/brush-auto.js: a stroke keeps to the colour and tone where it began)
+    adjust: { id: 'adjust', title: 'Adjust', icon: 'sliders-horizontal', run: turnTo(false) }, brush: { id: 'brush', title: 'Brush', icon: 'paint-brush', run: turnTo(true) }, pick: { id: 'pick', title: 'Range', icon: 'eyedropper', run: turnTo(true) } };
+  const R = { range: item('range', 'Range', 30), soft: item('feather', 'Smooth', 50) };
+  const board = boardFor('layer', () => {
+    const k = store.chosenItem()?.kind || '';
+    if (making()) return [k === 'brush' ? [size, hard, flow, K.erase, K.auto, K.adjust] : [R.range, R.soft, K.adjust]];
+    return [[...(HAND.includes(k) ? [k === 'brush' ? K.brush : K.pick] : []), ...adjusts(HAND.includes(k) ? ['exposure', 'highlights', 'shadows', 'temp', 'saturation'] : ['exposure', 'contrast', 'highlights', 'shadows', 'temp', 'saturation'])]];
+  }, {}, store.listen);
+  const tile = (/** @type {M.Layer} */ l, /** @type {boolean} */ on) => {
+    const pic = h('span', { class: 'ly-pic' }, icon(signOfKind(l.mask.items[0]?.kind || 'linear'), 20));
+    const b = h('button', { type: 'button', class: `ly-m${l.on ? '' : ' off'}`, role: 'option', 'aria-selected': String(on), tabindex: on ? '0' : '-1', dataset: { id: l.id } }, pic, h('span', { class: 'ly-m-n' }, h('span', {}, l.name.replace(/ (gradient|range)\b/, '')), on ? icon('caret-down', 10) : null));
+    b.addEventListener('click', () => { if (store.chosenId() !== l.id) { env.tick('detent'); store.choose(l.id); } else if (performance.now() > quiet) more(l, b, null); });
+    return b;
+  };
+  let quiet = 0;
+  /** What else a mask has, from its picture. @param {M.Layer} l @param {HTMLElement} from @param {any} held */
+  const more = (l, from, held) => {
+    const open = (/** @type {string} */ section) => toolEvents.dispatchEvent(new CustomEvent('open', { detail: { tab: 'layers', section } })), now = () => store.layers().find((x) => x.id === l.id) || l, n = Object.values(l.adjust).filter((v) => typeof v === 'number' && v).length;
+    openMore({ root: /** @type {HTMLElement} */ (el.closest('.t2-ed')), word: from, name: l.name, held: !!held, open, doors: [
+      { id: 'all', title: 'All controls', icon: 'sliders-horizontal', open: '*', says: () => (n ? `${n} changed` : '') },
+      { id: 'mask', title: 'Edges and parts', icon: 'circle-dashed', open: 'mask', says: () => (l.mask.items.length > 1 ? `${l.mask.items.length} parts` : l.opacity < 100 ? `${l.opacity}%` : '') },
+      { id: 'invert', title: 'Invert', icon: 'invert', on: () => !!now().mask.invert, run: () => store.setMask(l.id, 'invert', !now().mask.invert) },
+      { id: 'on', title: 'On', icon: 'eye', on: () => now().on, run: () => store.toggle(l.id) },
+      { id: 'name', title: 'Rename', icon: 'pencil-simple', run: () => askName(l) },
+      { id: 'twice', title: 'Duplicate', icon: 'copy', run: () => store.duplicate(l.id) },
+      { id: 'copy', title: 'Copy to other photos', icon: 'clipboard-text', run: () => void copyLayer(l) },
+      ...(store.layers().length > 1 ? [{ id: 'order', title: 'Order', icon: 'stack', open: 'layers' }] : []),
+    ] });
+  };
   const draw = () => {
     if (box.querySelector('[aria-busy]')) return;
     const ls = store.layers(), sel = store.chosenId(), fresh = !ls.length || adding, key = `${adding}|${store.segmentation()}|${sel}|${ls.map((l) => `${l.id}:${l.name}:${l.on}:${l.mask.items[0]?.kind}`).join('|')}`;
-    if (key === was) return;
-    was = key;
-    box.classList.toggle('two', fresh);
+    if (sel !== last) { last = sel; if (view.adjusting) { setView({ adjusting: false }); } }   // (another mask in hand: it is seen first)
+    if (key !== was) {
+      was = key;
+      const at = rail.scrollLeft;
+      if (fresh) { eyed = ''; box.replaceChildren(starts(() => { adding = false; was = ''; draw(); }, { title: ls.length ? 'New mask' : 'What to change', cancel: ls.length ? () => { adding = false; draw(); } : undefined })); }
+      else { rail.replaceChildren(...[...ls].reverse().map((l) => tile(l, l.id === sel))); box.replaceChildren(row); }
+      if (!fresh) { rail.scrollLeft = at; const on = /** @type {HTMLElement | null} */ (rail.querySelector('[aria-selected=true]')); if (on) requestAnimationFrame(() => on.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })); }
+    }
     const one = !fresh && !!store.chosen();
     if (one && !end) end = board(strip); else if (!one && end) { end(); end = null; strip.replaceChildren(); }
-    const tile = (/** @type {HTMLElement} */ pic, /** @type {string} */ words, /** @type {string} */ cls, /** @type {() => void} */ run) => h('button', { type: 'button', class: `ly-tile${cls}`, onclick: run }, h('span', { class: 'ly-tile-pic' }, pic), h('span', { class: 'ly-tile-name' }, words));
-    if (fresh) {
-      const t = tiles(() => { adding = false; was = ''; draw(); });
-      if (ls.length) t.prepend(tile(h('span', { class: 'ly-tile-new' }, icon('caret-left', 24)), 'Back', ' key', () => { adding = false; draw(); }));
-      box.replaceChildren(t); return;
+    for (const k of [eye, bin]) k.disabled = !one;
+    if (!fresh) { pictures(); const e = one && shows() ? 'eye' : 'eye-slash'; if (e !== eyed) { eyed = e; eye.replaceChildren(icon(e, 22)); eye.setAttribute('aria-pressed', String(e === 'eye')); } }
+  };
+  /** Each mask's own picture, as it is now (the one it had stays until the new one is made; none is asked for while a finger works). */
+  const pictures = () => {
+    if (deps.engine.pinching()) return;
+    for (const l of store.layers()) {
+      const pic = /** @type {HTMLElement | null} */ (rail.querySelector(`[data-id="${l.id}"] .ly-pic`)); if (!pic) continue;
+      const url = deps.maskPicture(l); if (!url || pic.dataset.url === url) continue;
+      pic.dataset.url = url; pic.style.backgroundImage = `url("${url}")`; pic.classList.add('made');
     }
-    box.replaceChildren(h('div', { class: 'ly-tiles' }, h('div', { class: 'ly-tiles-row' },
-      tile(h('span', { class: 'ly-tile-new' }, icon('plus', 24)), 'New', ' key', () => { adding = true; draw(); }),
-      ...[...ls].reverse().map((l) => { const t = tile(scene(l.mask.items[0]?.kind || 'linear'), l.name, `${l.id === sel ? ' on' : ''}${l.on ? '' : ' off'}`, () => store.choose(l.id)); t.setAttribute('aria-pressed', String(l.id === sel)); return t; }))));
   };
   draw(); el.append(box, strip);
-  const off = store.listen(draw);
-  return () => { off(); end?.(); box.remove(); strip.remove(); };
+  const off = store.listen(draw), offPic = deps.onPicture((key) => { if (key.startsWith('mask:') && rail.isConnected) pictures(); });
+  return () => { off(); offPic(); end?.(); box.remove(); strip.remove(); };
+}
+/** Takes a mask off, with a way back. @param {M.Layer} l */
+function drop(l) {
+  const ls = store.layers(), i = ls.findIndex((x) => x.id === l.id), next = ls[i - 1] || ls[i + 1];
+  store.removeLayer(l.id); if (next) store.choose(next.id);
+  env.tick('done'); toast(`${l.name} deleted`, { label: 'Undo', run: () => { store.undo(); store.choose(l.id); } });
+}
+/** @param {M.Layer} l */
+function askName(l) {
+  pop({ title: 'Name', body: (el, close) => {
+    const f = h('input', { class: 'ly-name', type: 'text', value: l.name, maxlength: '40', enterkeyhint: 'done', 'aria-label': 'Mask name', autocomplete: 'off' });
+    f.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); close(); } });
+    el.append(f); let kept = false;
+    const keep = () => { if (!kept) { kept = true; store.rename(l.id, f.value); store.tell(); } };
+    f.addEventListener('change', keep); requestAnimationFrame(() => { f.focus(); f.select(); });
+  } });
 }
 
 /** Renames in place: the name becomes a field; Enter or leaving it keeps the new name, Escape the old. @param {M.Layer} l @param {HTMLElement} name */
@@ -160,7 +237,7 @@ function menu(l, from) {
     ['pencil-simple', 'Rename', () => { const n = /** @type {HTMLElement | null} */ (document.querySelector(`.ly-row[data-id="${l.id}"] .ly-row-name`)); store.choose(l.id); if (n) rename(l, n); }],
     ['copy', 'Duplicate', () => store.duplicate(l.id)],
     ['clipboard-text', 'Copy to other photos', () => copyLayer(l)],
-    ['trash', 'Delete', () => { store.removeLayer(l.id); toast(`${l.name} deleted`, { label: 'Undo', run: () => deps.engine.undo() }); }],
+    ['trash', 'Delete', () => drop(l)],
   ]);
   void close;
 }

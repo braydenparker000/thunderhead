@@ -9,17 +9,16 @@ import * as deps from './deps.js';
 import * as store from './store.js';
 import * as M from './model.js';
 import { DISPLAYS, setView, view } from './view.js';
-import { toggle } from '../controls/basic.js';
+import { segmented, toggle } from '../controls/basic.js';
+import { env } from '../controls/h.js';
 import { h, toast } from './dom.js';
 import { icon } from './icons.js';
-import { kindIcon, popover } from './list.js';
-import { boardFor, own } from '../tools/board.js';
-import { startOf } from './add.js';
+import { kindIcon } from './list.js';
+import { lines, own } from '../tools/board.js';
+import { startOf, wordOf } from './add.js';
+import { pop } from '../editor/pop.js';
 
 /** @typedef {import('./deps.js').Section} Section */
-const HINT = /** @type {Record<string, string>} */ ({ brush: 'One finger paints · two fingers zoom', linear: 'Drag the lines: the middle moves it, the ends turn it', radial: 'Drag the middle to move it, the rim to size it, the knob to turn it',
-  luma: 'Tap the photo to pick a brightness', color: 'Tap the photo to pick a color', all: 'Covers the whole photo', subject: 'The main subject, found once and kept', sky: 'The sky, found once and kept' });
-
 /** The picked tone as a swatch's colour: a lightness as grey, a colour (Oklab a, b over lightness) at a middle lightness.
  * @param {M.MaskItem} m */
 export function swatch(m) {
@@ -52,41 +51,41 @@ export function maskSection(part) {
         soft: own('mask.feather', 'Soften', { sign: 'midpoint', get: () => store.chosen()?.mask.feather ?? 0, put: (v, g) => { const l = store.chosen(); if (l) store.setMask(l.id, 'feather', v, `mf:${g}`); } }),
         density: own('mask.density', 'Density', { def: 100, unit: '%', get: () => store.chosen()?.mask.density ?? 100, put: (v, g) => { const l = store.chosen(); if (l) store.setMask(l.id, 'density', v, `md:${g}`); } }),
       };
-      const paint = (/** @type {boolean} */ erase) => () => setView({ brush: { ...view.brush, erase } });
-      const K = {
-        paint: { id: 'paint', title: 'Paint', icon: 'paint-brush', tool: true, on: () => !view.brush.erase, run: paint(false) },
-        erase: { id: 'erase', title: 'Erase', icon: 'eraser', tool: true, on: () => !!view.brush.erase, run: paint(true) },
-        // Auto mask (engine/brush-auto.js): a stroke keeps to the colour and tone where it began (each stroke its own)
-        auto: { id: 'auto', title: 'Auto edge', icon: 'magic-wand', on: () => !!view.brush.auto, run: () => setView({ brush: { ...view.brush, auto: !view.brush.auto } }), hidden: () => !deps.caps().autoMask },
-        clear: { id: 'clear', title: 'Clear', icon: 'trash', run: () => it({ strokes: [] }, 'strokes cleared'), hidden: () => !I()?.strokes?.length },
-        invert: { id: 'invert', title: 'Invert', icon: 'circle-half', on: () => !!I()?.invert, run: () => { const m = I(); if (m) it({ invert: !m.invert }, m.invert ? 'not inverted' : 'inverted'); }, hidden: () => I()?.kind === 'all' },
-        whole: { id: 'whole', title: 'Invert all', icon: 'circle-half', on: () => !!L()?.mask.invert, run: () => { const l = L(); if (l) store.setMask(l.id, 'invert', !l.mask.invert); }, hidden: () => !(L() && (L().mask.items.length > 1 || L().mask.invert)) },
-      };
-      const rows = () => {
+      const sl = h('div', {}), above = h('div', {}), below = h('div', {});
+      el.replaceChildren(above, sl, below);
+      lines(() => {
         const l = store.chosen(), m = store.chosenItem(), c = deps.caps();
         if (!l || !m) return [];
-        if (inHand) return m.kind === 'brush' ? [[K.paint, K.erase, K.auto, K.clear], [T.size, T.hardness, T.flow]] : [[T.range, T.smooth]];
-        return [[T.opacity, ...(m.kind === 'linear' || m.kind === 'radial' ? [T.feather] : []), ...(c.layerFeather ? [T.soft, T.density] : []), ...(l.mask.items.length > 1 || (m.amount ?? 100) !== 100 ? [T.amount] : []), K.invert, K.whole]];
-      };
-      const strip = h('div', {}), above = h('div', {}), below = h('div', {});
-      el.replaceChildren(above, strip, below);
-      const end = boardFor(inHand ? 'mask-tool' : 'mask-own', rows, {}, store.listen)(strip);
+        if (inHand) return m.kind === 'brush' ? [T.size, T.hardness, T.flow] : [T.range, T.smooth];
+        return [T.opacity, ...(m.kind === 'linear' || m.kind === 'radial' ? [T.feather] : []), ...(c.layerFeather ? [T.soft, T.density] : []), ...(l.mask.items.length > 1 || (m.amount ?? 100) !== 100 ? [T.amount] : [])];
+      }, store.listen)(sl);
+      const paint = (/** @type {string} */ k, /** @type {string} */ words, /** @type {string} */ ic, /** @type {() => boolean} */ on, /** @type {() => void} */ run) => h('button', { type: 'button', class: 't2-act', dataset: { id: k }, 'aria-pressed': String(on()), onclick: () => { env.tick('detent'); run(); } }, icon(ic, 24), h('span', {}, words));
       let was = '';
       const draw = () => {
-        const l = store.chosen(), m = store.chosenItem();
-        const key = !l || !m ? '' : `${l.id}|${m.id}|${m.kind}|${l.mask.items.map((x) => `${x.id}:${x.kind}:${x.op}`).join(',')}|${view.display}|${view.whileAdjusting}|${JSON.stringify(m.pick || '')}`;
+        const l = L(), m = I(), b = view.brush;
+        const key = !l || !m ? '' : `${l.id}|${m.id}|${m.kind}|${!!m.invert}|${l.mask.invert}|${l.mask.items.map((x) => `${x.id}:${x.kind}:${x.op}`).join(',')}|${view.display}|${view.whileAdjusting}|${JSON.stringify(m.pick || '')}|${b.erase}|${b.auto}|${m.strokes?.length || 0}`;
         if (key === was) return;
         was = key;
         if (!l || !m) { above.replaceChildren(); below.replaceChildren(); return; }
         if (inHand) {
-          const sw = h('span', { class: `ly-swatch${m.pick ? '' : ' empty'}`, 'aria-hidden': 'true' }); sw.style.background = swatch(m) || 'transparent';
-          above.replaceChildren(...(m.kind === 'brush' ? [] : [h('div', { class: 'ly-pick' }, sw, h('span', { class: 'ly-pick-words' }, m.pick ? 'Tap the photo again to change it' : HINT[m.kind] || ''))]));
+          if (m.kind === 'brush') above.replaceChildren(h('div', { class: 't2-acts boxed', role: 'group', 'aria-label': 'Brush' },
+            paint('paint', 'Paint', 'paint-brush', () => !b.erase, () => setView({ brush: { ...view.brush, erase: false } })), paint('erase', 'Erase', 'eraser', () => !!b.erase, () => setView({ brush: { ...view.brush, erase: true } })),
+            // Edges (engine/brush-auto.js): a stroke keeps to the colour and tone where it began (each stroke its own)
+            ...(deps.caps().autoMask ? [paint('auto', 'Edges', 'magic-wand', () => !!b.auto, () => setView({ brush: { ...view.brush, auto: !view.brush.auto } }))] : []),
+            ...(m.strokes?.length ? [h('button', { type: 'button', class: 't2-act', dataset: { id: 'clear' }, onclick: () => it({ strokes: [] }, 'strokes cleared') }, icon('trash', 24), h('span', {}, 'Clear'))] : [])));
+          else { const sw = h('i', { class: `ly-swatch${m.pick ? '' : ' empty'}` }); sw.style.background = swatch(m) || 'none'; above.replaceChildren(h('div', { class: 'ly-frows' }, h('div', { class: 'ly-frow' }, h('span', {}, m.pick ? 'Picked' : 'Tap the photo to pick'), sw))); }
           return;
         }
-        below.replaceChildren(...(m.kind === 'linear' || m.kind === 'radial' ? [h('p', { class: 'ly-hint' }, HINT[m.kind] || '')] : []), ...(deps.caps().combine ? [itemsRow(l, m)] : []), displayRow());
+        const many = l.mask.items.length > 1;
+        below.replaceChildren(h('div', { class: 'ly-frows ly-opts' },
+          ...(m.kind === 'all' ? [] : [toggle({ label: many ? 'Invert this part' : 'Invert', on: !!m.invert, onChange: (on) => it({ invert: on }, on ? 'inverted' : 'not inverted') }).el]),
+          ...(many || l.mask.invert ? [toggle({ label: 'Invert the whole mask', on: !!l.mask.invert, onChange: (on) => store.setMask(l.id, 'invert', on) }).el] : []),
+          h('div', { class: 'ly-frow' }, h('span', {}, 'Show as'), segmented({ label: 'Show the mask as', options: DISPLAYS, value: view.display, onChange: (/** @type {any} */ k) => setView({ display: k, adjusting: false }) }).el),
+          toggle({ label: 'Keep showing it while I adjust', on: view.whileAdjusting, onChange: (on) => setView({ whileAdjusting: on }) }).el),
+        ...(deps.caps().combine ? [parts(l, m)] : []));
       };
       draw();
-      const off = store.listen(() => { if (el.isConnected) draw(); else { off(); end(); } });
+      const off = store.listen(() => { if (el.isConnected) draw(); else off(); });
     },
     edited: () => { if (inHand) return 0; const l = store.chosen(), m = store.chosenItem(); return (m ? Number(!!m.invert) + Number((m.feather ?? 50) !== 50) + Number((m.range ?? 30) !== 30) + Number((m.amount ?? 100) !== 100) : 0) + (l ? Number(!!l.mask.invert) + Number((l.mask.feather ?? 0) !== 0) + Number((l.mask.density ?? 100) !== 100) : 0); },
     reset() { const l = store.chosen(), m = store.chosenItem(); if (l && m) { store.setItem(l.id, m.id, { invert: false, feather: 50, range: 30, amount: 100 }, 'mask reset'); store.setMask(l.id, 'feather', 0); store.setMask(l.id, 'density', 100); store.setMask(l.id, 'invert', false); } },
@@ -94,43 +93,29 @@ export function maskSection(part) {
   };
 }
 
-/** A key of a segmented choice. @param {string} words @param {boolean} on @param {() => void} run @param {string} [ic] */
-const segKey = (words, on, run, ic) => h('button', { type: 'button', class: `ly-seg-key${on ? ' on' : ''}`, 'aria-pressed': String(on), onclick: run }, ic ? icon(ic, 16) : null, words);
-/** How the mask shows on the photo. */
-function displayRow() {
-  return h('div', { class: 'ly-display' },
-    h('div', { class: 'ly-seg', role: 'group', 'aria-label': 'Show the mask as' }, ...DISPLAYS.map(([k, words]) => segKey(words, view.display === k, () => setView({ display: k })))),
-    toggle({ label: 'Keep it in sight while I adjust', on: view.whileAdjusting, onChange: (on) => setView({ whileAdjusting: on }) }).el);
+/** What the mask is made of, a line each, with how each part joins the ones above it. @param {M.Layer} l @param {M.MaskItem} m */
+function parts(l, m) {
+  const MODES = /** @type {const} */ (['add', 'subtract', 'intersect']), WORD = { add: 'Add', subtract: 'Subtract', intersect: 'Overlap' };
+  const many = l.mask.items.length > 1;
+  const rows = l.mask.items.map((x, k) => h('div', { class: `ly-part${many && x.id === m.id ? ' chosen' : ''}` },
+    h('button', { type: 'button', class: 'ly-part-n', 'aria-pressed': String(x.id === m.id), onclick: () => store.chooseItem(x.id) }, icon(kindIcon(x.kind), 20), h('span', {}, M.NAMES[x.kind])),
+    k ? h('button', { type: 'button', class: 'ly-part-m', 'aria-label': `${WORD[x.op]}, tap to change`, onclick: () => { const op = MODES[(MODES.indexOf(x.op) + 1) % 3]; env.tick('detent'); store.setItem(l.id, x.id, { op }, `mask item ${op}`); } }, WORD[x.op]) : null,
+    k ? h('button', { type: 'button', class: 'ly-iconkey', 'aria-label': `Remove ${M.NAMES[x.kind]} from the mask`, onclick: () => store.removeItem(l.id, x.id) }, icon('x', 18)) : null));
+  const more = h('button', { type: 'button', class: 'ly-part ly-part-add', onclick: () => addPart(l) }, icon('plus', 20), h('span', {}, 'Add a part'));
+  return h('div', { class: 'ly-parts-l' }, ...rows, more);
 }
-/** The mask's items with their modes, where the engine combines items. @param {M.Layer} l @param {M.MaskItem} m */
-function itemsRow(l, m) {
-  const MODES = /** @type {const} */ (['add', 'subtract', 'intersect']), WORD = { add: 'Add', subtract: 'Subtract', intersect: 'Intersect' };
-  const rows = l.mask.items.map((x, k) => h('div', { class: `ly-item${x.id === m.id ? ' chosen' : ''}`, onclick: () => store.chooseItem(x.id) },
-    h('span', { class: `ly-kind k-${x.kind}`, 'aria-hidden': 'true' }, icon(kindIcon(x.kind), 16)), h('span', { class: 'ly-item-name' }, M.NAMES[x.kind]),
-    k ? h('button', { type: 'button', class: `ly-mode m-${x.op}`, 'aria-label': `Mode: ${WORD[x.op]}, tap to change`, onclick: (/** @type {Event} */ e) => { e.stopPropagation(); store.setItem(l.id, x.id, { op: MODES[(MODES.indexOf(x.op) + 1) % 3] }, `mask item ${MODES[(MODES.indexOf(x.op) + 1) % 3]}`); } }, WORD[x.op]) : h('span', { class: 'ly-mode base' }, 'Base'),
-    k ? h('button', { type: 'button', class: 'ly-iconkey', 'aria-label': `Remove ${M.NAMES[x.kind]} from the mask`, onclick: (/** @type {Event} */ e) => { e.stopPropagation(); store.removeItem(l.id, x.id); } }, icon('x', 16)) : null));
-  /** Adds an AI mask item (Subject, Background, Sky) to this layer in mode `op`. @param {'subject' | 'background' | 'sky'} aiKind @param {'add' | 'subtract' | 'intersect'} op */
-  const addAiItem = (aiKind, op) => {
-    const itemKind = aiKind === 'sky' ? 'sky' : 'subject', pid = deps.engine.id();
-    void deps.addAi(aiKind, (/** @type {any} */ o) => (deps.engine.id() === pid ? store.addItem(l.id, M.newItem(itemKind, { ...o, op })) : ''), toast);
-  };
-  const more = h('button', { type: 'button', class: 'ly-text-key', 'aria-haspopup': 'menu', onclick: (/** @type {MouseEvent} */ e) => {
-    const kinds = M.KINDS.filter((k) => deps.caps().kinds.includes(k) && k !== 'all' && k !== 'subject' && k !== 'sky');
-    const aiRows = store.segmentation() ? /** @type {[string, string, () => void][]} */ ([
-      ['user', 'Add subject', () => addAiItem('subject', 'add')],
-      ['cloud', 'Add sky', () => addAiItem('sky', 'add')],
-      ['subtract', 'Subtract subject', () => addAiItem('subject', 'subtract')],
-      ['subtract', 'Subtract sky', () => addAiItem('sky', 'subtract')],
-      ['intersect', 'Intersect with subject', () => addAiItem('subject', 'intersect')],
-      ['intersect', 'Intersect with sky', () => addAiItem('sky', 'intersect')],
-    ]) : [];
-    popover(/** @type {HTMLElement} */ (e.currentTarget), 'Add to the mask', [
-      ...kinds.map((k) => /** @type {[string, string, () => void]} */ ([kindIcon(k), `Add ${M.NAMES[k].toLowerCase()}`, () => store.addItem(l.id, M.newItem(k, startOf(k)))])),
-      ['subtract', 'Subtract a brush', () => store.addItem(l.id, M.newItem('brush', { op: 'subtract' }))],
-      ['intersect', 'Intersect with luminance range', () => store.addItem(l.id, M.newItem('luma', { op: 'intersect' }))],
-      ['intersect', 'Intersect with color range', () => store.addItem(l.id, M.newItem('color', { op: 'intersect' }))],
-      ...aiRows,
-    ]);
-  } }, icon('plus', 16), 'Add to mask');
-  return h('div', { class: 'ly-items' }, ...rows, more);
+/** Another part for the mask: how it joins, then what it is. @param {M.Layer} l */
+function addPart(l) {
+  let op = /** @type {'add' | 'subtract' | 'intersect'} */ ('add');
+  const ai = ['subject', 'sky', 'background', 'people'], draws = ['brush', 'linear', 'radial', 'color', 'luma'], kinds = [...(store.segmentation() ? ai : []), ...draws.filter((k) => deps.caps().kinds.includes(k))];
+  pop({ title: 'Add a part', body: (el, close) => {
+    const run = (/** @type {string} */ k) => {
+      close();
+      if (!ai.includes(k)) { store.addItem(l.id, M.newItem(/** @type {any} */ (k), { ...startOf(k), op })); return; }
+      const pid = deps.engine.id();
+      void deps.addAi(k, (/** @type {any} */ o) => (deps.engine.id() === pid ? store.addItem(l.id, M.newItem(k === 'sky' ? 'sky' : 'subject', { ...o, op })) : ''), toast);
+    };
+    el.append(h('div', { class: 'ly-join' }, segmented({ label: 'How it joins', options: [['add', 'Add'], ['subtract', 'Subtract'], ['intersect', 'Overlap']], value: op, onChange: (/** @type {any} */ v) => { op = v; } }).el),
+      h('div', { class: 'ly-kinds' }, ...kinds.map((k) => h('button', { type: 'button', class: 't2-act', dataset: { kind: k }, onclick: () => run(k) }, icon(kindIcon(k), 26), h('span', {}, wordOf(k))))));
+  } });
 }
