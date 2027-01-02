@@ -7,41 +7,43 @@ same size. Sections marked **[open]** still need the owner's call.
 
 Reference size is 412 × 915 css px (the Galaxy A35 in Chrome). Every layout must also hold at 390 × 844.
 
-**Since 2027-01-02** the app looks as the owner mixed it themselves, part by part, in a working try-out (their fifth and
-sixth rounds with it): the next section. `ui/tokens.css` holds the values that ship; the layout that ships is
-EDITOR-ARCHITECTURE.md §4. What is further below about metal, markings and the boards' plates is the history.
+**Since 2027-01-02** the app looks as the owner mixed it themselves, part by part, in a working try-out, and then asked to
+have finished ("I think everything needs a pro pass to look super high quality"): the next section. `ui/tokens.css` holds the
+values that ship; the layout that ships is EDITOR-ARCHITECTURE.md §4. What is further below about metal, markings and the
+boards' plates is the history.
 
 ## Photos' own drawings (2027-01-02)
 
-Five versions in two days got from "better just a little generic" to "better"; then the owner said what they like in award
-winners (Halide, Leica's cameras and apps, Hasselblad, Darkroom, (Not Boring) Camera, a little Fuji) and mixed twelve
-parts. What they chose, to keep to when a screen is added:
+The owner said what they like in award winners (Halide, Leica's cameras and apps, Hasselblad, Darkroom, (Not Boring) Camera,
+a little Fuji), chose 52 of 54 parts of the whole app, and agreed to the finished look ("Yep that looks really good"). What
+they chose, to keep to when a screen is added:
 
-- **A black body, boxes of tiles.** The page is black (`--ed-plate`). What belongs together is one box with round corners,
-  cut into tiles (`--ed-tile`) by 3 px of black: the strip, a menu, a page of Settings, Export, Info. No shadow, no line
-  round a box, no box in a box.
-- **Lettering.** Photos' own narrow face (`scripts/photos-type/cut.py` cuts it, `ui/fonts/`): words in sentence case;
-  capitals only in a box (the tabs, the Library's quick filters, a group's name). Facts stand large: the day in the
-  Library, a value in hand, what a page of Storage is about.
-- **Camera signs.** Every control has a sign (`ui/controls/signs.js`, drawn with `pen.js`): the marks cameras have always
-  used where there is one (± for exposure, the half disc for contrast, the sun), else a drawing of what the control moves.
-  A sign moves with its value. Actions have glyphs in the same line (`glyphs.js`). A name nobody drew shows nothing, so
+- **Black and one thin line.** The page is black (`--ed-plate`). What belongs together is one box: one hair line round it
+  (`--ed-hl`, `--ed-line`), the same line between its parts, one family of corners (`--ed-r-*`, 8 to 14 px). No shadow, no filled card, no box
+  in a box, no edge wider than the hair line.
+- **Lettering.** Photos' own narrow face (`scripts/photos-type/cut.py` cuts it, `ui/fonts/`), light for what is large: the day in
+  the Library, a value in hand. Words in sentence case; capitals only in a box (the tabs, the Library's quick filters).
+- **Camera signs.** Every control has a sign (`ui/controls/signs.js`, drawn with `pen.js`) in one thin line: the marks cameras
+  have always used where there is one (± for exposure, the half disc for contrast, the sun), else a drawing of what the
+  control moves. Actions have glyphs in the same line (`glyphs.js`). A name nobody drew shows nothing, so
   `tests/photos-glyphs.test.mjs` holds the names the screens use and a sign for each control.
-- **The strip** (`ui/tools/board.js`) is how a control is used: a tab's controls side by side, the one in hand open wide
-  with its name over a large number, itself the track. A finger that comes down on any of them moves it in the same stroke.
-- **Faders** (`ui/controls/fader.js`) where a few of one kind belong together: the color mixer, the black & white mix. A
-  wheel for what is a color (grading), as in Lightroom; a curve for what is a curve.
+- **The strip** (`ui/tools/board.js`) is how a control is used: a tab's controls side by side in one box, the one in hand open wide
+  with its name, its number and its track. A finger that comes down on any of them moves it in the same stroke.
+- **More tools come out of the tab's own word** (`ui/editor/more.js`): a second tap on the tab in hand, or a hold on any, opens its tools
+  above it, each with what is set in it. There is no second row of keys for them.
+- **The photo is large in every tool.** A tool that needs room (curve, levels, mixer, grading, white balance) takes the strip's place, not the
+  photo's. Two fingers zoom in any tool, also in the middle of a brush, a crop or a compare, up to the picture's own pixels.
 - **Film rolls.** A profile is the roll of film it is (`ui/looks/roll.js`): one canister modelled and lit at nine turns
   (`scripts/photos-rolls/render.py`, Blender, writes `roll.webp`), each label drawn in code and printed round it, so a
   profile brought in tomorrow has its roll too. They turn as the shelf is pushed. The labels are ours: the film's name in
-  colours that say what it does, no maker's mark. Recipes, Styles and LUTs are pictures of the photo wearing them; the
-  recipe that is on shows its settings as the camera's Q menu does.
-- **Scenes.** A mask's tile, and its row in the list, is a small black and white picture with what it selects printed in red
-  (`ui/layers/scene.js`); computed, not photographed (`scripts/photos-scenes/render.py` writes `scenes.webp`).
-- **Red is what is live**: the line under a tab, a value's tick and fill, the part of a sign a control moves, Export,
-  Reject and Delete. What is chosen or on is white with dark words (`--ed-paper`): the tool in hand, a switch, a segment.
-- **Alive.** What moves is moved by the finger or settles after it, as on a spring (`--ed-settle`): a tile opening, the red
-  line sliding to its tab, the rolls turning. Nothing moves by itself; reduced motion keeps every change and drops the travel.
+  colours that say what it does, no maker's mark. Recipes, Styles and LUTs are pictures of the photo wearing them.
+- **Red is what is live**: the line under a tab, a value's tick and fill, the line between two pictures, a mask over the photo. What is
+  chosen or on is white with dark words (`--ed-paper`): the tool in hand, a switch, the one key a screen is for.
+- **A control follows the finger.** It moves by the finger's travel from where it stands, never to where the finger came down, and stops
+  on its start with a tick; what is under the finger itself (a curve's point, a wheel's, the line of a compare, a page of a list) stays
+  under it. A drag is one step for Undo; one that ends where it began is none. A list scrolled by a finger that came down on a
+  slider changes nothing. What was let go in motion runs on and settles as on a spring. Nothing moves by itself; reduced
+  motion keeps every change and drops the travel.
 - **Whole photos.** The Library shows each photo in its own proportion, in rows that fill the width (`ui/library/rows.js`),
   by day, never a square cut from it. Marks (a drawn tick, a cross, stars) are small, in a corner, never over the picture.
 - **Said once, and not explained.** A name, a value or a count stands in one place on a screen; a line under a name only

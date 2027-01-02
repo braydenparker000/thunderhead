@@ -88,12 +88,12 @@ test('settings: defaults, set, kept across loads, refused, clamped, reset; the s
 test('the Settings screen draws every key of the catalogue; search; Reset this page; recipes add, duplicate, move, delete', opts, async () => {
   const { context, page, errors } = await phone({}, { width: 390, height: 844 });
   await page.goto(`${base}${EDITOR_URL}?readback&settings`, { waitUntil: 'load' });
-  await page.waitForSelector('.ed-set-nav');
+  await page.waitForSelector('.ed-set-tab');
   const catalogue = await page.evaluate(async () => (await import('/photos/ui/settings/catalogue.js')).CATALOGUE.map((d) => ({ key: d.key, group: d.group, kind: d.kind, label: d.label })));
   const seen = new Set();
   for (const g of ['rendering', 'defaults', 'interface', 'export', 'storage', 'diagnostics']) {
-    await page.tap(`.ed-set-nav[data-page=${g}]`);
-    await page.waitForFunction((g) => document.querySelector(`.ed-set-page[data-page=${g}]`) && document.querySelectorAll('.ed-set-page').length === 1, g);
+    await page.tap(`.ed-set-tab[data-page=${g}]`);   // (the parts stand side by side in one row that scrolls; each is the same page)
+    await page.waitForFunction((g) => document.querySelector(`.ed-set-page[data-page=${g}]`) && document.querySelector(`.ed-set-tab[data-page=${g}]`)?.getAttribute('aria-selected') === 'true', g);
     const fold = page.locator('.ed-set-page .ed-fold');
     if (await fold.count()) { await fold.tap(); assert.equal(await fold.getAttribute('aria-expanded'), 'true'); }
     const shown = await page.evaluate(() => ({ keys: [...document.querySelectorAll('.ed-set-page [data-key]')].map((e) => e.dataset.key), text: document.querySelector('.ed-set-page').innerText }));
@@ -102,26 +102,24 @@ test('the Settings screen draws every key of the catalogue; search; Reset this p
       else if (shown.text.includes(d.kind === 'recipes' ? 'Add a recipe' : d.label)) seen.add(d.key);   // the actions and the recipe list are drawn by their pages
     }
     // nothing sticks out at 390 wide
-    assert.ok(await page.evaluate(() => [...document.querySelectorAll('.ed-set-page *')].every((e) => e.getBoundingClientRect().right <= innerWidth + 0.5)), `${g}: nothing clipped at 390`);
-    await page.goBack();
-    await page.waitForFunction(() => document.querySelector('.ed-set-page[data-page=home]') && document.querySelectorAll('.ed-set-page').length === 1);
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('.ed-set-inner *')].every((e) => e.getBoundingClientRect().right <= innerWidth + 0.5)), `${g}: nothing clipped at 390`);
   }
   assert.deepEqual(catalogue.map((d) => d.key).filter((k) => !seen.has(k)), [], 'every key is on its page');
   // search finds a key by its words, and its row works there
+  await page.tap('[aria-label="Search settings"]');
   await page.fill('.ed-search', 'double tap');
   await page.waitForSelector('.ed-set-row[data-key="ui.doubleTap"]');
-  await page.fill('.ed-search', '');
+  await page.tap('button[aria-label="Search settings"]');   // (the same key, a cross now)
+  await page.waitForSelector('.ed-set-tabs:visible');
   // Reset this page asks first, then puts the page's keys back
   await page.evaluate(async () => { const s = await import('/photos/app/settings.js'); await s.set('ui.grid', 'golden'); });
-  await page.tap('.ed-set-nav[data-page=interface]');
+  await page.tap('.ed-set-tab[data-page=interface]');
   await page.waitForSelector('.ed-set-page[data-page=interface]');
   await page.locator('.ed-set-page .ed-btn', { hasText: 'Reset this page' }).tap();
   await page.locator('.ed-layer .ed-btn', { hasText: 'Reset' }).tap();
   await until(() => page.evaluate(async () => (await import('/photos/app/settings.js')).setting('ui.grid') === 'none'), { message: 'ui.grid reset' });
-  await page.goBack();
   // recipes
-  await page.waitForSelector('.ed-set-page[data-page=home]');
-  await page.tap('.ed-set-nav[data-page=export]');
+  await page.tap('.ed-set-tab[data-page=export]');
   await page.waitForSelector('.ed-recipe');
   const names = () => page.evaluate(() => [...document.querySelectorAll('.ed-recipe-name')].map((e) => e.textContent));
   // (a recipe's own page has Duplicate, its place in the list and Delete at its foot)

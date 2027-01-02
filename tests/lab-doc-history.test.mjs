@@ -76,6 +76,17 @@ test('coalescing: one drag is one op; a pause or another gesture starts another;
   assert.deepEqual(fwd.edit, e);
 });
 
+test('a drag that makes a tool’s own part (curves, levels) on its first move is one op too, and Undo gives the null back', () => {
+  let h = H.newHistory(base), e = base;
+  for (let i = 1; i <= 12; i++) ({ h, e } = run(h, e, set(e, 'levels.gamma', 1 + i / 10, 1000 + i * 16, 'g1')));
+  assert.equal(h.ops.length, 1); assert.equal(h.ops[0].p, 'levels'); assert.equal(h.ops[0].was, null); assert.equal(e.levels.gamma, 2.2);
+  const u = H.undo(h, e), r = H.redo(u.history, u.edit);
+  assert.deepEqual(u.edit, base); assert.deepEqual(r.edit, e, 'and Redo the end of the drag');
+  ({ h, e } = run(h, e, set(e, 'levels.gamma', 1.5, 1300, 'g2')));
+  assert.equal(h.ops.length, 2, 'the next drag is its own');
+  assert.equal(H.undo(h, e).edit.levels.gamma, 2.2);
+});
+
 test('checkpoints: going anywhere in a long history replays under 100 ops; past 1000 the oldest fold into the base', () => {
   let h = H.newHistory(base), e = base;
   const edits = [base];

@@ -56,11 +56,6 @@ test('PR 5 Track A source invariants: graph-draw, pick, screen, tools, layers, v
   const pick = read('frontend/photos/ui/editor/pick.js');
   assert.match(pick, /vw\.toPicture\(e\.clientX, e\.clientY\)/);
 
-  const screen = read('frontend/photos/ui/editor/screen.js');
-  assert.match(screen, /d\.destroy\(\)/);
-  assert.match(screen, /activeEvents\.removeEventListener\('active', syncDial\)/);
-  assert.match(screen, /deps\.settingEvents\.removeEventListener\('change', syncDial\)/);
-
   const colorEd = read('frontend/photos/ui/tools/color-editor.js');
   assert.match(colorEd, /export function clearRangeView/);
   assert.match(colorEd, /pid !== rangePhoto/);
@@ -70,9 +65,9 @@ test('PR 5 Track A source invariants: graph-draw, pick, screen, tools, layers, v
   assert.match(looks, /kinds = \(\) => KINDS\.filter\(\(\[k\]\) => deps\.photo\(\)\?\.kind !== 'jpeg' \|\| k === 'styles' \|\| k === 'luts'\)/);   // (what a JPEG has no use for is not there, rather than a note in its place)
   assert.doesNotMatch(looks, /s\.el\.replaceChildren\(note\('A JPEG/);
 
-  const light = read('frontend/photos/ui/tools/light.js');
+  const levels = read('frontend/photos/ui/tools/levels.js');
   const curves = read('frontend/photos/ui/tools/curves.js');
-  assert.match(light, /getClientRects\(\)\.length > 0/);
+  assert.match(levels, /getClientRects\(\)\.length > 0/);
   assert.match(curves, /getClientRects\(\)\.length > 0/);
 
   const mask = read('frontend/photos/ui/layers/mask.js');

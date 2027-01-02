@@ -71,8 +71,7 @@ divided, not what is left. Where the code and this page differ, the code is righ
 9. **One router on the History API** in the one document; back ladder sheet → sub-panel → zoom → compare →
    editor → Library → Thunderhead home. Compare is a **mode of the editor**, not a page.
 10. **Traditional layout**: photo on top; a fixed row of nine tool tabs; labelled sliders in a bottom sheet with
-    peek/half/full heights; tap a tab to change section, no swiping between sections; the dial is an optional
-    input mode; landscape docks the panel right.
+    peek/half/full heights; tap a tab to change section, no swiping between sections; landscape docks the panel right.
 11. **The editor's settings live inside the editor** (its own IndexedDB store, `/photos/?settings`); the site's
     Settings › Photos becomes one link row to it.
 12. **The move from `/lab/editor/` to `/photos/` is the last, mechanical step** (§3.8), prepared in wave 0 by
@@ -937,10 +936,10 @@ would break when the folder moves); the editor's own paths come from one constan
 
 | Band | Height | Holds |
 |---|---|---|
-| Top bar | 52 | back · title (name + shot line) · undo · redo · before/after · histogram · ⋯ · **Export** (primary, red) |
-| Photo | the rest above the sheet | the viewer; overlays (histogram, badges, grid, crop frame, mask overlay) |
-| Edit's row | 44 | while Edit is in hand, at the sheet's head: Light · Color · Detail · Effects · Lens in capitals in a box, a red line under the one shown; beside it **Find** and **Auto** (Looks has its own four here: Profiles · Recipes · Styles · LUTs) |
-| Sheet | peek 264: the tab's **strip** (§4.3), one or two rows of tiles that hold every tool of the tab; a larger one (curve, mixer, grading …) opens alone over the sheet from its tile. half 40 % of the screen + 56 / full: as tall as the tab's tools are, up to 74 %: the same tools as sections | the tab's tools; the photo shrinks to fit above it (never under it) |
+| Top bar | 52 | back · title (name + shot line) · undo (hold: the history) · before/after · ⋯ · Export, as signs without boxes |
+| Photo | the rest above the sheet | the viewer; overlays (the small histogram, a tap opens it, the busy badge, grid, crop frame, mask overlay) |
+| Edit's row | 44 | while Edit is in hand, at the sheet's head: Light · Color · Detail · Effects · Lens in capitals in a box, a red line under the one shown; beside it **Auto** (Looks has its own four here: Profiles · Recipes · Styles · LUTs). A second tap on the tab in hand, or a hold on any, opens its tools above the word (`ui/editor/more.js`), each with what is set in it, **Find** among them |
+| Sheet | peek 216: the tab's **strip** (§4.3), one box of tiles; a tool that needs room (curve, levels, mixer, grading, white balance …) opens in the strip's place with Undo, Reset and Done at its foot. half 40 % of the screen + 56 / full: as tall as the tab's tools are, up to 74 %: the same tools as sections | the tab's tools; the photo shrinks to fit above it (never under it) |
 | Tool row | 60 | five tools, a sign over its name: **Edit · Crop · Mask · Heal · Looks**; the one in hand is a white tag |
 
 At < 400 px width the histogram toggle moves into ⋯. The tab row is part of the sheet (it rises with it).
@@ -963,12 +962,15 @@ always open: the one thing its tab is for.
 | 8 | **Heal** (`retouch`) | Heal · Clone · Remove; Size, Feather, Opacity; source drag; Visualize spots; Undo spot; Clear all |
 | 9 | **Looks** | Profiles (camera profiles and film simulations, each a roll of film; amount) · Recipes (pictures of the photo; the one on shows its settings as the camera's Q menu does, ≈ on what is only near) · Styles (mine, packs; whole or part; Save) · LUTs (.cube, amount) · Find · Import. A JPEG has Styles and LUTs |
 
-**Find** (`ui/editor/find.js`; the key beside Edit's tabs, `/` on a keyboard) goes to any control, section or action by its name or by what
+**Find** (`ui/editor/find.js`; in the word's menu, `/` on a keyboard) goes to any control, section or action by its name or by what
 people call it, with the control in hand; with nothing typed it lists what was changed on this photo. **Drag on the photo**
-(`ui/editor/target.js`; the round key at the photo's corner in Light and Color) moves the tone or the colours under the finger:
+(`ui/editor/target.js`; its key stands at the photo's corner in Light and Color) moves the tone or the colours under the finger:
 one drag is one step for Undo, and a second finger gives back what the first had moved (`drop`, app/doc/open.js).
 
 Tapping a tab changes the sheet's content and keeps its height; tapping the active tab toggles peek ↔ half.
+**Zoom is there in every tool** (`viewer/viewer.js`, `dataset.zoom`): two fingers anywhere on the photo, also with a brush, a crop frame,
+a heal spot, the aim or a compare open; one finger stays the tool's. A second finger takes back what the first had begun. The crop has its own
+zoom of the frame (`layers/cropframe.js`), which goes back to the whole frame when its shape or turn changes.
 **No swipe between sections or tabs.** Vertical drag on the sheet's grabber or header changes height (snaps to the
 three); inside the sheet a vertical drag scrolls its content; a horizontal drag belongs to the control under it.
 
@@ -977,7 +979,9 @@ three); inside the sheet a vertical drag scrolls its content; a horizontal drag 
 **The strip** (`ui/tools/board.js`, 2027-01-02) is the sheet's lowest height: the tab's controls side by side as tiles. The one in
 hand is wide, its name over its number, and the tile itself is the track; a finger that comes down on any tile has it at once
 and moves it in the same stroke. Two taps on it reset it, a hold compares. A tile that is no slider opens a tool, does one thing, or
-turns a switch. **Faders** (`ui/controls/fader.js`) are the same touch standing up: the color mixer's and the black & white mix's eight.
+turns a switch. **Faders** (`ui/controls/fader.js`, `rise.js`) are the same touch standing up: the color mixer's and the black & white mix's eight.
+A plain range in Settings, Export and the Library is `ui/controls/slide.js`: it goes by the finger's travel too, a tap sets it there, and a list
+scrolled over it changes nothing.
 
 Below the strip and in the taller sheet a control is a row: one component (`ui/controls/slider.js`), 48 px tall (2026-12-05; 56 before, the head's keys still 44 px to the finger), label left, value right (− and + beside it on the row last in hand, 2027-01-01), full-width track with a centre
 mark for ± controls (fills from the centre, or from the left for 0-up controls, as the dial window does now).
@@ -995,9 +999,13 @@ mark for ± controls (fills from the centre, or from the left for 0-up controls,
 Each slider change is one op (coalesced by gesture id). Haptic ticks as today (start value, ends). The track and
 thumb use the existing plate materials (engraved labels, Fuji-red fill and glow).
 
-**The dial** stays as an input mode (Settings › Interface › Input: Sliders (default) / Dial). In Dial mode the
-sheet's peek height shows the window and dial (`DialPlate.js`, unchanged behaviour: fling, double-tap reset),
-driving the slider whose label was last tapped; the sections above it list sliders as read-only rows.
+The dial, an input mode until 2027-01-02, went with the strip, which does its work.
+
+**A brush shows its paint at once** (`layers/wet.js`): what the finger has laid and the picture does not show yet is drawn over it in the mask's
+red, as soft and as strong as the engine lays it, and goes stroke by stroke as the picture that holds it comes up (`viewer.js` `shownEdit`).
+
+**A sheet can be pulled down** from its title, or from its list once that stands at its top (`ui/controls/pull.js`): it follows the finger and closes
+past a third of its height or on a flick, else it springs back.
 
 ### 4.4 The top bar's menu (⋯)
 
@@ -1024,9 +1032,9 @@ only. Library: grid left, an info/filter column right (≥ 1024).
 
 ### 4.6 The Library
 
-- **Header:** back arrow "Home" (§3.7) · the collection shown ("Photos ⌄"; a tap picks another) with its count · search ·
-  select · ⋯ (Storage, Settings, Tile size: what has no key on the screen). Under it one row: All · Picks · Rated ·
-  Edited · Rejects in capitals in a box with the red line (dim where there are none), and the filter and sort keys; each other
+- **Header:** back arrow "Home" (§3.7) · the collection shown ("Photos ⌄"; a tap picks another) with its count · search · filter ·
+  select · ⋯ (Order, Tile size, Storage, Settings: what has no key on the screen). Under it one row: All · Picks · Rated ·
+  Edited · Rejects in capitals in a box with the red line (dim where there are none); each other
   part of a filter is a chip with × in a row under that.
 - **Foot:** **Cull** and **Import**, floating over the photos (not in an empty Library, which has its own Import); in
   select mode the batch keys on a plate.
@@ -1046,7 +1054,7 @@ only. Library: grid left, an info/filter column right (≥ 1024).
 - **Import:** Choose files (RAF, JPEG, `.zip` packs go to Looks), from a card (same picker); progress and
   "Recovered" photos as now; on import: apply Settings › Defaults › Style on import.
 - **Culling** (`cull.js`): the photos the grid shows, one at a time; under the photo a filmstrip of the run (a tap goes
-  there, `filmstrip.js`), five stars (the same star again takes them off) and two wide keys, **Reject** and **Pick**
+  there, `filmstrip.js`), five stars (the same star again takes them off; a drag across them sets them) and two wide keys, **Reject** and **Pick**
   (`marks.js`; again takes the flag off). It goes on to the next photo after a mark; that switch, the color labels, 100 %
   and Info are in ⋯. **Edit** opens the editor. On its side the marks stand beside the photo.
 
@@ -1093,7 +1101,7 @@ zoom > fit.
 | Now | New home | Fate |
 |---|---|---|
 | `boards/EditPlate.js` + `EditPlate` template | `ui/tools/light.js`, `color.js`, `detail.js`, `effects.js`, `optics.js` (panels of sliders) | deleted (WP7) |
-| `boards/DialPlate.js` | `ui/controls/dial.js` (Dial input mode) | kept, moved, inline styles to CSS |
+| `boards/DialPlate.js` | `ui/controls/dial.js` (Dial input mode) | moved, inline styles to CSS; deleted 2027-01-02 (§4.3) |
 | `boards/Barrel.js` (swipe sections) | – | deleted |
 | `boards/ToolDial.js` (corner dial) | tab row `ui/editor/tabs.js` | deleted |
 | `boards/Row.js` | – (sections are lists) | deleted |
@@ -1173,7 +1181,6 @@ recipe's row opens its page, where Duplicate, its place in the list and Delete a
 | `defaults.styleOnImport` | style id \| none | none | applied once at import | |
 | `defaults.cameraStarts` | boolean | true | camera/lens starts (`starts.js`) | |
 | **Interface** | | | | |
-| `ui.input` | `sliders` \| `dial` | `sliders` | §4.3 | |
 | `ui.haptics` | boolean | true (off under reduced motion) | ticks (today `photos.haptics`) | |
 | `ui.histogram` | `rgb` \| `luma` \| `waveform` \| `parade` | `rgb` | | |
 | `ui.clipping` | `off` \| `on` | `off` | default of the clipping aid | |
@@ -1182,7 +1189,7 @@ recipe's row opens its page, where Duplicate, its place in the list and Delete a
 | `ui.sliderSensitivity` | 0.5–2 | 1 | track = range × this | |
 | `ui.doubleTap` | `100` \| `200` \| `fit-toggle` | `100` | photo double-tap (today `photos.double_tap`) | |
 | `ui.twoFingerUndo` | boolean | true | `taps.js` `hear()` (off: two and three fingers do nothing) | |
-| `ui.sheetStart` | `peek` \| `half` | `peek` | | |
+| `ui.sheetStart` | `peek` \| `half` | `peek` | "Tools open with": Strip / All controls | |
 | **Export recipes** (list) | | | | |
 | `export.recipes` | `Recipe[]` | Full (JPEG 95, full size, sRGB, no sharpening) and Small (JPEG 85, 2048 long, Screen Standard) | the Export screen; several at once | |
 | `export.tta` | 1 \| 4 | 1 | Starfish Ultra | Adv. |

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { toOklab, hueOf, hueDistance, spanOf, rangeWeight, rangeFor, GREY } from '../frontend/photos/ui/tools/color-math.js';
 import { tangents, through, addPoint, movePoint, removePoint, isLinear, PRESETS } from '../frontend/photos/ui/controls/curve.js';
 import { tangents as engineTangents, through as engineThrough } from '../frontend/lab/engine/grade.js';
-import { mapping, awayFactor } from '../frontend/photos/ui/controls/slider.js';
+import { mapping, awayFactor, followFor } from '../frontend/photos/ui/controls/slider.js';
 import { onStep, parseTyped, places } from '../frontend/photos/ui/controls/h.js';
 import { tintAt, placeOf } from '../frontend/photos/ui/controls/wheel.js';
 
@@ -46,13 +46,16 @@ test('the curve is the engine’s monotone cubic', () => {
   }
 });
 
-test('points are added on the curve, kept apart and in order; ends keep their x and stay', () => {
+test('points are added on the curve, kept apart and in order; an end moves in as on a camera’s curve, and stays', () => {
   const [p1, i] = addPoint([[0, 0], [1, 1]], 0.5);
   assert.equal(i, 1); assert.deepEqual(p1[1], [0.5, 0.5]);
   assert.equal(addPoint(p1, 0.505)[1], -1, 'too near another');
   const moved = movePoint(p1, 1, 2, 0.7);
   assert.ok(moved[1][0] < 1 && moved[1][0] > 0.5 && moved[1][1] === 0.7, 'held between its neighbours');
-  assert.equal(movePoint(p1, 0, 0.4, 0.1)[0][0], 0, 'an end keeps its x');
+  assert.deepEqual(movePoint(p1, 0, 0.2, 0.1)[0], [0.2, 0.1], 'the dark end goes in: what is darker is black');
+  const in2 = movePoint(p1, 0, 0.9, 0)[0][0]; assert.ok(in2 > 0.4 && in2 < 0.5, 'not past its neighbour');
+  assert.equal(movePoint(p1, 2, 1.4, 1)[2][0], 1, 'nor off the square');
+  assert.ok(!isLinear([[0.1, 0.1], [1, 1]]) && !isLinear([[0, 0], [0.9, 0.9]]), 'an end that moved in cuts tones, though it stands on the line');
   assert.deepEqual(removePoint(p1, 0), p1); assert.deepEqual(removePoint(p1, 1), [[0, 0], [1, 1]]);
   assert.ok(isLinear(null) && isLinear([[0, 0], [1, 1]]) && !isLinear(PRESETS.Film));
 });

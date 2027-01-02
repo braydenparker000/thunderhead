@@ -89,7 +89,7 @@ Paths are under `frontend/lab/`.
 | `editor/boards/Barrel.js` | WP7 |  | deleted |
 | `editor/boards/CropPlate.js` | WP8 |  |  |
 | `editor/boards/CurveOverlay.js` | WP7 |  |  |
-| `editor/boards/DialPlate.js` | WP7 |  | moves to ui/controls/dial.js |
+| `editor/boards/DialPlate.js` | WP7 |  | moved to ui/controls/dial.js, deleted 2027-01-02 |
 | `editor/boards/EditPlate.js` | WP7 |  | deleted (WP7) |
 | `editor/boards/ExportPlate.js` | WP4 |  | rewritten as ui/export/* |
 | `editor/boards/GradeWheel.js` | WP7 |  |  |

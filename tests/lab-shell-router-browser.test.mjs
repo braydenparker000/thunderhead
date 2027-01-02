@@ -98,14 +98,15 @@ test('the back ladder (§3.3), every rung with the browser\'s Back; no document 
   await page.goBack();
   await atScreen(page, 'editor');
   assert.equal((await where(page)).tool, 'crop');
-  // settings from the editor's menu, a page inside it: Back walks the pages, then is the editor
+  // settings from the editor's menu, a recipe's page inside it: Back walks the pages, then is the editor (another part of Settings is no rung)
   await shown(page, '[aria-label=More]').tap();
   await page.locator('.t2-pop-layer').getByRole('button', { name: 'Settings', exact: true }).tap();
   await atScreen(page, 'settings');
-  await page.locator('.ed-set-nav[data-page=storage]').tap();
-  await until(page, () => document.querySelector('.ed-set-page[data-page=storage]') && document.querySelectorAll('.ed-set-page').length === 1);
+  await page.locator('.ed-set-tab[data-page=export]').tap();
+  await page.locator('.ed-recipe-main').first().tap();
+  await until(page, () => document.querySelector('.ed-set-page[data-page^="recipe:"]') && document.querySelectorAll('.ed-set-page').length === 1);
   await page.goBack();
-  await until(page, () => document.querySelector('.ed-set-page[data-page=home]') && document.querySelectorAll('.ed-set-page').length === 1);
+  await until(page, () => document.querySelector('.ed-set-page[data-page=export]') && document.querySelectorAll('.ed-set-page').length === 1);
   await page.goBack();
   await atScreen(page, 'editor');
   // the editor: Back is the Library
@@ -187,7 +188,7 @@ test('reduced motion: screen changes are a cross-fade of 150 ms at most, nothing
   await shown(page, '[aria-label=More]').tap();
   await page.locator('.t2-pop-layer').getByRole('button', { name: 'Settings', exact: true }).tap();
   await atScreen(page, 'settings');
-  await page.locator('.ed-set-nav[data-page=storage]').tap();
+  await page.locator('.ed-set-tab[data-page=storage]').tap();
   await until(page, () => window.MOVES.length > 0);
   const moves = await page.evaluate(() => window.MOVES);
   assert.ok(moves.length, 'the change ran through the motion system');
