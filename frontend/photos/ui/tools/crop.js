@@ -172,7 +172,7 @@ const rotate = {
     el.replaceChildren(
       h('div', { class: 't2-acts' }, act('Upright', 'upright', 'Stand the walls upright', () => void upright()), act('Left', 'arrow-u-up-left', 'Rotate left 90°', () => turn(-1)), act('Right', 'arrow-u-up-right', 'Rotate right 90°', () => turn(1)), flipH, flipV, swap),
       h('div', { class: 'ly-size' }, size, reset));
-    const sync = () => { const c = geo(); setOn(flipH, !!c.flipH); setOn(flipV, !!c.flipV); setOn(swap, !!c.portrait); size.textContent = sizeText(); reset.disabled = !cropped(); };
+    const sync = () => { const c = geo(); setOn(flipH, !!c.flipH); setOn(flipV, !!c.flipV); setOn(swap, !!c.portrait); size.textContent = sizeText(); reset.disabled = !cropped(); reset.hidden = reset.disabled; };
     sync();
     const off = store.listen(() => { if (el.isConnected) sync(); else off(); });
   },

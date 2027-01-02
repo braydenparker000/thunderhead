@@ -51,8 +51,9 @@ function named(path, label) {
 /** Everything there is for the open photo. @param {Found[]} more the screen's own actions @returns {Found[]} */
 function everything(more) {
   const out = /** @type {Found[]} */ ([...more]), also = (/** @type {string} */ k) => ALSO.filter(([re]) => re.test(k)).map(([, w]) => w).join(' ');
+  for (const tab of Object.keys(TAB_INFO)) for (const f of toolOf(tab)?.finds?.() || []) out.push({ where: TAB_INFO[tab].title, ...f });
   for (const tab of Object.keys(TAB_INFO)) for (const s of toolOf(tab)?.sections || []) {
-    if (s.hidden?.() || s.bare || /^(exposure|presence|find|sharpen|noise|enhance|detail-more|vignette|grain|halation|bloom|lens|defringe)$/.test(s.id)) continue;   // (the strip has these whole)
+    if (tab === 'looks' ? s.id === 'find' || (s.id === 'profiles' || s.id === 'recipes') && deps.photo()?.kind === 'jpeg' : s.hidden?.() || s.bare || /^(exposure|presence|find|sharpen|noise|enhance|detail-more|vignette|grain|halation|bloom|lens|defringe)$/.test(s.id)) continue;   // (the strip has these whole)
     out.push({ id: `${tab}/${s.id}`, name: s.title, where: TAB_INFO[tab].title, tab, section: s.id, icon: SECTION_ICON[s.id] || TAB_INFO[tab].icon, words: also(s.id) });
   }
   const seen = new Set(out.map((f) => f.name));
@@ -89,17 +90,19 @@ function go(f) {
   if (f.path && !f.section) setActive(tab, f.path);
   document.dispatchEvent(new CustomEvent('tools:tab', { detail: tab }));
   if (!f.section) { toolEvents.dispatchEvent(new CustomEvent('strip', { detail: tab })); if (f.path && active(tab) !== f.path) setActive(tab, f.path); return; }
+  if (tab === 'looks') { toolEvents.dispatchEvent(new CustomEvent('looks:show', { detail: f.section })); return; }
   if (t?.sections.find((s) => s.id === f.section)?.bare) return;   // (Crop's own parts are in sight already)
   toolEvents.dispatchEvent(new CustomEvent('open', { detail: { tab, section: f.section, path: f.path } }));
 }
 
-/** The sheet. @param {Found[]} [more] */
-export function openFind(more = []) {
-  const all = everything(more), by = new Map(all.map((f) => [f.id, f]));
+/** The sheet: every tool and `more`, or, with `own`, `more` alone under a title of its own (Looks finds its looks with it).
+ * @param {Found[]} [more] @param {{ title: string, hint: string } | null} [own] */
+export function openFind(more = [], own = null) {
+  const all = own ? more : everything(more), by = new Map(all.map((f) => [f.id, f]));
   pop({
-    title: 'Find a tool', cls: 't2-find-pop',
+    title: own?.title || 'Find a tool', cls: 't2-find-pop',
     body: (el, close) => {
-      const field = h('input', { type: 'search', class: 't2-search', placeholder: 'Warm, haze, crooked…', 'aria-label': 'Find a tool', enterkeyhint: 'go', autocomplete: 'off' });
+      const field = h('input', { type: 'search', class: 't2-search', placeholder: own?.hint || 'Warm, haze, crooked…', 'aria-label': own?.title || 'Find a tool', enterkeyhint: 'go', autocomplete: 'off' });
       const list = h('div', { class: 't2-find-list', role: 'listbox', 'aria-label': 'Tools' });
       /** @param {Found} f */
       const line = (f) => {
@@ -112,8 +115,9 @@ export function openFind(more = []) {
       const draw = () => {
         const ws = plain(field.value).split(/\s+/).filter(Boolean);
         const hits = ws.length ? all.map((f) => ({ f, s: score(f, ws) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 24).map((x) => x.f) : [];
-        if (ws.length) { list.replaceChildren(...(hits.length ? hits.map(line) : [h('p', { class: 't2-empty' }, 'No tool by that name')])); return; }
-        const changed = all.filter((f) => f.path && deps.doc().edited(f.path)).slice(0, 12), last = recent().map((id) => by.get(id)).filter((f) => !!f && !changed.includes(f));
+        if (ws.length) { list.replaceChildren(...(hits.length ? hits.map(line) : [h('p', { class: 't2-empty' }, own ? 'No look by that name' : 'No tool by that name')])); return; }
+        const changed = all.filter((f) => f.path && deps.doc().edited(f.path)).slice(0, 12), last = /** @type {Found[]} */ (recent().map((id) => by.get(id)).filter((f) => !!f && !changed.includes(f)));
+        if (own) { list.replaceChildren(...[...last, ...all.filter((f) => !last.includes(f)).slice(0, 40)].map(line)); return; }
         const first = /** @type {Found[]} */ (last.length ? last : ['target', 'upright', 'light/curves', 'color/mixer', 'color/grading', 'color/bw'].map((id) => by.get(id)).filter(Boolean));
         list.replaceChildren(...(changed.length ? [h('h3', { class: 't2-cap' }, 'Changed on this photo'), ...changed.map(line)] : []), h('h3', { class: 't2-cap' }, last.length ? 'Last found' : 'Try'), ...first.map(line));
       };

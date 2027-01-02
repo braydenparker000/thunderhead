@@ -6,7 +6,8 @@
 import { h } from '../controls/h.js';
 import { icon } from '../controls/icons.js';
 
-/** @typedef {{ id: string, tileKey?: string, name: string, tag?: string, on?: boolean, fav?: boolean, src: () => string, pick: () => void, star?: () => void }} Tile */
+/** @typedef {{ id: string, tileKey?: string, name: string, tag?: string, on?: boolean, fav?: boolean, src: () => string, pick: () => void, star?: () => void, icon?: string }} Tile `icon`: a key among the
+ * pictures (Save, Import) */
 
 /** A strip (or grid when `o.grid`) of tiles. `refresh()` asks each seen tile for its picture again; `update(key, url)`
  * updates only the single matching tile in place when a background tile finishes.
@@ -49,6 +50,7 @@ export function strip(o) {
       io?.disconnect(); byEl.clear(); byKey.clear(); seen.clear();
       if (!tiles.length) { row.replaceChildren(h('p', { class: 't2-empty' }, o.empty || 'None yet')); return; }
       row.replaceChildren(...tiles.map((t) => {
+        if (t.icon) { const k = h('button', { type: 'button', class: 't2-tile key', dataset: { id: t.id } }, icon(t.icon, 24), h('span', {}, t.name)); k.addEventListener('click', t.pick); return h('div', { class: 't2-tile-wrap' }, k); }
         const img = h('img', { alt: '', class: 't2-tile-img', decoding: 'async' });
         const b = h('button', { type: 'button', role: 'option', class: `t2-tile${t.on ? ' on' : ''}`, 'aria-selected': String(!!t.on), dataset: { id: t.id } },
           h('span', { class: 't2-tile-pic' }, img, t.tag ? h('span', { class: 't2-tile-tag' }, t.tag) : null), h('span', { class: 't2-tile-name' }, t.name));

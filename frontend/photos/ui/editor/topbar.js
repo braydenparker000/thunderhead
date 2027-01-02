@@ -46,7 +46,7 @@ export function topbar(a) {
     /** @param {string} title @param {string} sub */
     title(title, sub) { if (name.textContent !== title) name.textContent = title; if (line.textContent !== sub) line.textContent = sub; },
     /** @param {boolean} u @param {boolean} r */
-    can(u, r) { undo.disabled = !u; redo.disabled = !r; },
+    can(u, r) { undo.disabled = !u; redo.disabled = !r; el.classList.toggle('no-redo', !r); el.classList.toggle('no-undo', !r && !u); },   // (with nothing to take back, the shot line has their room)
     /** Before/after from elsewhere (the \ key). */
     toggleCompare() { pinned = !pinned; ba.setAttribute('aria-pressed', String(pinned)); a.compare(pinned); },
     /** The histogram key's state from elsewhere (H, or ⋯ on a narrow screen). @param {boolean} on */

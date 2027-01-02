@@ -6,9 +6,11 @@
 // a portrait is not a sliver beside them. Pure arithmetic over the proportions, once for a view: no page, no reading
 // (tests/photos-rows.test.mjs runs it in node).
 
-/** A section's header, and the gap between photos, in px. */
+/** A section's header (a day's, with its number large, is taller), and the gap between photos, in px. */
 export const HEAD = 44,
+  DAY = 82,
   GAP = 3;
+export const headOf = (/** @type {{ day?: unknown } | undefined} */ s) => (s?.day ? DAY : HEAD);
 /** The proportions a tile is drawn in (a panorama or a sliver beyond them is cropped to them). */
 const WIDE = 2.6,
   TALL = 0.56;
@@ -16,7 +18,7 @@ const WIDE = 2.6,
 /** @typedef {{ x: Float32Array, y: Float32Array, w: Float32Array, h: Float32Array, lines: Line[], heads: number[], total: number, height: number, lineAt: (y: number) => number }} Lay
  *   `heads` each section's top; `height` the row height a 3:2 photo gets; `lineAt(y)` the first line ending below `y` */
 
-/** Lays a view out. @param {{ ar: number }[]} rows @param {{ start: number, count: number }[]} sections @param {number} width
+/** Lays a view out. @param {{ ar: number }[]} rows @param {{ start: number, count: number, day?: unknown }[]} sections @param {number} width
  * @param {number} cols how many 3:2 photos go across @returns {Lay} */
 export function lay(rows, sections, width, cols) {
   const n = rows.length,
@@ -31,7 +33,7 @@ export function lay(rows, sections, width, cols) {
   let top = 0;
   for (const s of sections) {
     heads.push(top);
-    top += HEAD;
+    top += headOf(s);
     for (let i = s.start, end = s.start + s.count; i < end; ) {
       // photos are taken until the row is no taller than it should be; the one before is kept where it was nearer
       let k = 0,

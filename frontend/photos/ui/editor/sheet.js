@@ -24,7 +24,8 @@ import { icon } from '../controls/icons.js';
  * it is left: for what a tool puts over the photo (a crop frame, mask handles). `peek(el)`, when given, draws the
  * tab's peek height; `opens`, the height it first opens at. `icon`: a glyph's name (controls/glyphs.js).
  * @typedef {{ title: string, icon?: string, sections: Section[], mount?: (el: HTMLElement) => void, unmount?: () => void,
- *   peek?: (el: HTMLElement) => (() => void) | void, opens?: 'peek' | 'half' }} Tool */
+ *   peek?: (el: HTMLElement) => (() => void) | void, opens?: 'peek' | 'half',
+ *   finds?: () => { id: string, name: string, icon?: string, words: string, run: () => void }[] }} Tool `finds`: what it can do at once, for Find a tool */
 
 /** The nine tabs in order (§4.2), their labels and icons. A tab no package has registered shows a line saying so. The ids
  * are the addresses' and the saved settings' (`layers`, `retouch`, `optics`): only the words the owner reads changed. */
@@ -59,7 +60,7 @@ export const toolOf = (tabId) => tools.get(tabId) || null;
 /** @typedef {'peek' | 'half' | 'full'} Height */
 export const HEIGHTS = /** @type {Height[]} */ (['peek', 'half', 'full']);
 /** The peek height's px: the grabber, Edit's tabs, two rows of tiles, the modes. */
-const PEEK = 16 + 44 + 3 + 66 * 2 + 3 + 66;
+const PEEK = 16 + 44 + 3 + (66 + 3 + 66) + 3 + 66;
 const KEY = 't2.sheet.';
 const kept = (/** @type {string} */ k, /** @type {any} */ def) => { try { const v = localStorage.getItem(KEY + k); return v === null ? def : JSON.parse(v); } catch { return def; } };
 const keep = (/** @type {string} */ k, /** @type {any} */ v) => { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* not kept */ } };
@@ -90,7 +91,7 @@ export function createSheet(host, o) {
   const px = (hh) => {
     const H = host.parentElement?.clientHeight || innerHeight, half = Math.round(H * 0.40) + 56;
     if (solo && hh !== 'peek') return Math.min(Math.round(H * 0.68), tools());
-    return hh === 'peek' ? PEEK : hh === 'half' ? half : Math.max(half, Math.min(Math.round(H * 0.74), tools()));
+    return hh === 'peek' ? PEEK - (MODES[0].tabs.includes(tab) || tab === 'looks' ? 0 : 47) : hh === 'half' ? half : Math.max(half, Math.min(Math.round(H * 0.74), tools()));
   };
   /** The height the sheet stands at now, in px: a tab's tools growing or folding at full move it. */
   let stood = 0;

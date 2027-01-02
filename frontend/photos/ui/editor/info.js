@@ -22,6 +22,8 @@ export function drawHistogram(c, hg) {
   }
   g.globalCompositeOperation = 'source-over';
 }
+/** What was set, as a camera's own screen lays it out: each name over its value, four across (`wide`: two). @param {[string, string, boolean?][]} cells */
+const tiles = (cells) => h('dl', { class: 't2-q' }, ...cells.filter(([, v]) => v).map(([k, v, wide]) => h('div', { class: `t2-q-c${wide || v.length > 9 ? ' two' : ''}` }, h('dt', {}, k), h('dd', {}, v))));
 const MB = (/** @type {number} */ n) => (n > 0 ? `${(n / 1e6).toFixed(1)} MB` : '');
 /** The edit as a list: the moved controls by tab. */
 export function editSummary() {
@@ -46,24 +48,21 @@ export function openInfo(o = {}) {
       void deps.engine.histogram().then((hg) => drawHistogram(c, hg));
       const t = Number(s.time) || 0, speed = !t ? '' : t >= 0.4 ? `${+t.toFixed(1)} s` : `1/${Math.round(1 / t)}`;
       const kind = p?.kind === 'jpeg' ? 'JPEG' : p?.kind === 'stack' ? 'RAW Stack (.stk)' : 'RAF (Fujifilm)';
-      const facts = /** @type {[string, string][]} */ ([
-        ['File', p?.name || ''], ['Kind', kind], ['Size', MB(Number(rec.size) || 0)],
-        ['Camera', [s.make, s.camera || s.model].filter(Boolean).join(' ')], ['Lens', s.lens || ''], ['Focal length', s.mm ? `${Math.round(s.mm)} mm` : ''],
-        ['Aperture', s.f ? `f/${+Number(s.f).toFixed(1)}` : ''], ['Shutter', speed], ['ISO', s.iso ? String(s.iso) : ''],
-        ['Taken', s.date || rec.taken ? new Date(s.date || rec.taken).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : ''],
-      ]);
-      el.append(h('h3', { class: 't2-sub' }, 'Photo'), h('dl', { class: 't2-facts' }, ...facts.filter(([, v]) => v).flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])));
+      el.append(tiles([
+        ['Aperture', s.f ? `f/${+Number(s.f).toFixed(1)}` : ''], ['Shutter', speed], ['ISO', s.iso ? String(s.iso) : ''], ['Length', s.mm ? `${Math.round(s.mm)} mm` : ''],
+        ['Camera', [s.make, s.camera || s.model].filter(Boolean).join(' '), true], ['Lens', s.lens || '', true],
+        ['Taken', s.date || rec.taken ? new Date(s.date || rec.taken).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '', true], ['File', p?.name || '', true], ['Kind', kind, true], ['Size', MB(Number(rec.size) || 0), true],
+      ]));
       const fuji = deps.fuji(), rf = deps.fujiFacts(fuji);
       if (fuji && rf.length) {
         el.append(
-          h('h3', { class: 't2-sub' }, 'In-camera recipe'),
-          h('dl', { class: 't2-facts' }, ...rf.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
+          h('h3', { class: 't2-cap' }, 'In-camera recipe'),
+          tiles(rf),
           row({ label: 'Match camera recipe', line: `${fuji.filmSimulation || 'Fujifilm'} · apply tone, color, grain & WB`, icon: 'sliders-horizontal', run: () => { close(); void deps.matchCameraRecipe(); } }),
         );
       }
       const sum = editSummary();
-      el.append(h('h3', { class: 't2-sub' }, `Edit${sum.length ? ` · ${sum.length} changed` : ''}`));
-      el.append(sum.length ? h('dl', { class: 't2-facts' }, ...sum.flatMap(([tab, what, v]) => [h('dt', {}, `${tab} · ${what}`), h('dd', {}, v)])) : h('p', { class: 't2-empty' }, 'Nothing changed yet'));
+      if (sum.length) el.append(h('h3', { class: 't2-cap' }, `Changed ${sum.length}`), h('dl', { class: 't2-facts' }, ...sum.flatMap(([tab, what, v]) => [h('dt', {}, `${tab} · ${what}`), h('dd', {}, v)])));
       if (o.openKeys) el.append(row({ label: 'Keyboard shortcuts', icon: 'keyboard', run: () => { close(); o.openKeys?.(); } }));
     },
   });

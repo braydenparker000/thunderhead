@@ -88,5 +88,11 @@ const list = {
   beforeAfter: (on) => deps.engine.previewSpots(on ? [] : null),
 };
 
-export const TOOL = { title: 'Heal', icon: 'bandaids', peek: strip, sections: [tool, list], mount() { void deps.docReady(); spots.mount(); }, unmount() { spots.unmount(); } };
+/** For Find a tool: each way of healing, and the dust finder. */
+const finds = () => {
+  const go = (/** @type {() => void} */ run) => () => { document.dispatchEvent(new CustomEvent('tools:tab', { detail: 'retouch' })); run(); };
+  return [{ id: 'heal/heal', name: 'Heal', icon: 'bandaids', words: 'spot blemish fix skin repair', run: go(() => set({ tool: 'Heal' })) }, { id: 'heal/clone', name: 'Clone', icon: 'stamp', words: 'stamp copy paint', run: go(() => set({ tool: 'Clone' })) },
+    { id: 'heal/remove', name: 'Remove', icon: 'vanish', words: 'erase delete object person wire', run: go(() => set({ tool: 'Remove' })) }, { id: 'heal/dust', name: 'Find dust', icon: 'search', words: 'sensor spots clean visualize', run: go(() => set({ dust: true })) }];
+};
+export const TOOL = { title: 'Heal', icon: 'bandaids', finds, peek: strip, sections: [tool, list], mount() { void deps.docReady(); spots.mount(); }, unmount() { spots.unmount(); } };
 void deps.registerTool('retouch', TOOL);

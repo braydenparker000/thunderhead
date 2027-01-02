@@ -53,14 +53,20 @@ export async function paste() {
 }
 /** The tiles' words, short enough to read at a glance under their pictures (scene.js). */
 const TILE = /** @type {Record<string, string>} */ ({ linear: 'Linear', radial: 'Radial', luma: 'Brightness', color: 'Color', all: 'Whole photo' });
+/** The kinds this photo can start now, and what one is called. */
+export function offered() {
+  let high = false; try { high = localStorage.getItem('th.seg.tier') === 'high'; } catch { /* none */ }   // (engine/seg/files.js `chosen`: the parts once the high quality is chosen)
+  const c = deps.caps();
+  return [...M.KINDS.filter((k) => c.kinds.includes(k) && !AI.includes(k)), ...(store.segmentation() ? AI.filter((k) => high || !M.PARTS.includes(k)) : [])];
+}
+export const wordOf = (/** @type {string} */ k) => TILE[k] || AI_NAMES[k] || M.NAMES[k];
 /** Every way to start a mask, as tiles. `done(kind)` is told once a mask is on its way or there. @param {(kind: string) => void} done @returns {HTMLElement} */
 export function tiles(done) {
   const c = deps.caps(), ls = store.layers(), full = ls.length >= c.layers, brushes = ls.filter((l) => l.mask.items[0]?.kind === 'brush').length;
-  let high = false; try { high = localStorage.getItem('th.seg.tier') === 'high'; } catch { /* none */ }   // (engine/seg/files.js `chosen`: the parts once the high quality is chosen)
-  const kinds = [...M.KINDS.filter((k) => c.kinds.includes(k) && !AI.includes(k)), ...(store.segmentation() ? AI.filter((k) => high || !M.PARTS.includes(k)) : [])];
+  const kinds = offered();
   const el = h('div', { class: 'ly-tiles' });
   const tile = (/** @type {string} */ k) => {
-    const words = k === 'paste' ? 'Paste' : TILE[k] || AI_NAMES[k] || M.NAMES[k];
+    const words = k === 'paste' ? 'Paste' : wordOf(k);
     const b = h('button', { type: 'button', class: 'ly-tile', dataset: { kind: k }, disabled: full || (k === 'brush' && brushes >= c.brushes) },
       h('span', { class: 'ly-tile-pic' }, scene(k)), h('span', { class: 'ly-tile-name' }, words));
     b.addEventListener('click', async () => {

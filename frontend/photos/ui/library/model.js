@@ -16,7 +16,7 @@
 /** @typedef {{ id: string, p: Photo, taken: number, added: number, name: string, rating: number, flag: string, label: Label,
  *   edited: boolean, exported: boolean, kind: 'raf' | 'jpeg' | 'stack', camera: string, lens: string, film: string, iso: number,
  *   mm: number, words: string, day: string, batch: string, keywords: string[], stack: string, burst: string, count: number, missing: boolean, ar: number }} Row `ar`: the tile's width over its height (3:2 until it is read) */
-/** @typedef {{ key: string, title: string, start: number, count: number }} Section */
+/** @typedef {{ key: string, title: string, start: number, count: number, day?: [string, string, string] }} Section `day`: a day's number, its weekday (or Today) and its month, for its big header */
 /** @typedef {{ rows: Row[], sections: Section[], total: number }} View */
 
 export const LABELS = /** @type {Label[]} */ (['red', 'yellow', 'green', 'blue', 'purple']);
@@ -100,13 +100,18 @@ const DAY_TITLE = (/** @type {number} */ t, /** @type {number} */ now) => {
   if (same(y)) return 'Yesterday';
   return d.toLocaleDateString('en-US', now - t < 3e10 ? { weekday: 'long', month: 'long', day: 'numeric' } : { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' });
 };
+/** A day's header in its three parts: the number, the weekday, the month (with its year once that is not plain). @param {number} t @param {number} now @returns {[string, string, string]} */
+const DAY_PARTS = (t, now) => {
+  const d = new Date(t), say = (/** @type {Intl.DateTimeFormatOptions} */ o) => d.toLocaleDateString('en-US', o), title = DAY_TITLE(t, now);
+  return [String(d.getDate()), /^(Today|Yesterday)$/.test(title) ? title : say({ weekday: 'long' }), now - t < 3e10 ? say({ month: 'long' }) : say({ month: 'long', year: 'numeric' })];
+};
 /** The view's sections: days by capture time, imports by import time, star counts by rating, one for names.
  * @param {Row[]} rows sorted @param {Sort} sort @param {'day' | 'import'} by @param {number} [now] @returns {Section[]} */
 export function sectionsOf(rows, sort, by = 'day', now = Date.now()) {
-  const out = /** @type {Section[]} */ ([]);
+  const out = /** @type {Section[]} */ ([]), days = sort.by === 'taken' && by === 'day';
   const keyOf = sort.by === 'name' ? () => 'all' : sort.by === 'rating' ? (/** @type {Row} */ r) => `r${r.rating}` : sort.by === 'added' || by === 'import' ? (/** @type {Row} */ r) => r.batch || `a${dayOf(r.added)}` : (/** @type {Row} */ r) => r.day;
   const titleOf = (/** @type {Row} */ r) => sort.by === 'name' ? 'By name' : sort.by === 'rating' ? (r.rating ? `${'★'.repeat(r.rating)}` : 'No stars') : sort.by === 'added' || by === 'import' ? `Imported ${DAY_TITLE(r.added, now).replace(/^[TY](?=oday|esterday)/, (c) => c.toLowerCase())}` : DAY_TITLE(r.taken, now);
-  rows.forEach((r, i) => { const k = keyOf(r), last = out[out.length - 1]; if (last && last.key === k) last.count++; else out.push({ key: k, title: titleOf(r), start: i, count: 1 }); });
+  rows.forEach((r, i) => { const k = keyOf(r), last = out[out.length - 1]; if (last && last.key === k) last.count++; else out.push({ key: k, title: titleOf(r), start: i, count: 1, ...(days ? { day: DAY_PARTS(r.taken, now) } : {}) }); });
   return out;
 }
 

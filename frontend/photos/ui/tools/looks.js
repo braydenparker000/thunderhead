@@ -1,25 +1,36 @@
 // @ts-check
-// The Looks tab (docs/design/EDITOR-ARCHITECTURE.md §4.2 row 9; from boards/LooksPlate.js and the Edit board's Profile
-// face): Profiles (the camera's profiles and film simulations, each a tile of this photo wearing it, with Amount),
-// Styles (the owner's own and those brought in from Lightroom presets: a tap puts the usual groups on, "Apply part…"
-// asks which groups, "Save as style" keeps this edit), LUTs (.cube tables, with their amount), Fuji recipes, and Import.
-// A search field and a favourites filter (a star on a tile, kept on this phone) narrow every list.
+// The Looks tab (docs/design/EDITOR-ARCHITECTURE.md §4.2 row 9), four kinds under one row of names, whatever the sheet's
+// height: Profiles (the camera's film simulations, each the roll of film it is: looks/shelf.js; with Amount), Recipes (Fuji's
+// own settings as people share them, each a picture of this photo wearing it; the one on shows its settings as the
+// camera's Q menu does), Styles (the owner's own and those brought in from Lightroom presets: a tap puts the usual groups
+// on, "Part" asks which, "Save" keeps this edit) and LUTs (.cube tables, with their amount). Every one of them is
+// found by name with the key beside the names; a star keeps one among the favourites on this phone.
 import { h } from '../controls/h.js';
 import { segmented } from '../controls/basic.js';
-import { slider } from '../controls/slider.js';
-import { registerTool } from '../editor/sheet.js';
+import { icon } from '../controls/icons.js';
+import { registerTool, toolEvents } from '../editor/sheet.js';
+import { openFind } from '../editor/find.js';
 import * as deps from '../editor/deps.js';
 import { pickGroups } from '../editor/pop.js';
 import { strip } from '../looks/strip.js';
+import { shelf } from '../looks/shelf.js';
 import { importLooks } from '../looks/import.js';
-import { sliders, key, note, onRefresh } from './kit.js';
+import { boardFor, own } from './board.js';
+import { note, onRefresh } from './kit.js';
 
 const FAV = 't2.looks.fav';
 const favs = () => { try { return new Set(/** @type {string[]} */ (JSON.parse(localStorage.getItem(FAV) || '[]'))); } catch { return new Set(); } };
 const star = (/** @type {string} */ id) => { const f = favs(); if (f.has(id)) f.delete(id); else f.add(id); try { localStorage.setItem(FAV, JSON.stringify([...f])); } catch { /* not kept */ } lists.forEach((l) => l()); };
-let query = '', kind = 'all';
+/** @typedef {'profiles' | 'recipes' | 'styles' | 'luts'} Kind */
+const KINDS = /** @type {[Kind, string][]} */ ([['profiles', 'Profiles'], ['recipes', 'Recipes'], ['styles', 'Styles'], ['luts', 'LUTs']]);
+let show = 'all', what = /** @type {Kind} */ ('profiles');
 const lists = /** @type {Set<() => void>} */ (new Set());
-const match = (/** @type {string} */ name, /** @type {string} */ id) => (!query || name.toLowerCase().includes(query.toLowerCase())) && (kind !== 'fav' || favs().has(id));
+/** The kinds this photo has a use for: a JPEG's colours are already the camera's, so no profiles and none of their recipes. */
+const kinds = () => KINDS.filter(([k]) => deps.photo()?.kind !== 'jpeg' || k === 'styles' || k === 'luts');
+const at = () => (kinds().some(([k]) => k === what) ? what : kinds()[0][0]);
+const tell = () => { lists.forEach((l) => l()); };
+/** Another kind in sight, in the sheet's every height. @param {Kind} k */
+const turnTo = (k) => { if (k === what) return; what = k; toolEvents.dispatchEvent(new Event('refresh')); tell(); };
 /** The groups a style puts on with a tap: what a look is, never the photo's own (its white balance, lens, crop, layers, spots). */
 const STYLE_GROUPS = ['light', 'presence', 'color', 'sharpen', 'noise', 'effects', 'look'];
 let lastStyle = '', styleAmount = 100, styleBase = /** @type {any} */ (null), stylePhoto = '', styleGroups = STYLE_GROUPS, styleList = /** @type {any[]} */ ([]);
@@ -45,156 +56,182 @@ function applyStyle(style, groups, amount = styleAmount, gesture = '') {
   deps.doc().replace(next, style.edit ? deps.styles.labelOf(style, { groups, amount }) : `Style · ${style.name}`, gesture || undefined);
 }
 
-/** A section listing tiles. @param {string} id @param {string} title @param {(el: HTMLElement, s: ReturnType<typeof strip>) => () => void} fill @param {{ open?: boolean, grid?: boolean, paths?: string[], hidden?: () => boolean, empty?: string }} [o]
- * @returns {import('../editor/sheet.js').Section} */
-function tileSection(id, title, fill, o = {}) {
-  return {
-    id, title, open: o.open,
-    hidden: o.hidden,
-    render(el) {
-      const s = strip({ label: title, empty: o.empty || 'Nothing here matches', grid: o.grid, onScroll: (on) => deps.tilesScrolling(on) });
-      el.append(s.el);
-      const draw = fill(el, s);
-      lists.add(draw); draw();
-      let made = deps.engine.stamp(), pid = deps.photo()?.id || '';
-      onRefresh(() => {
-        if (!el.isConnected) { lists.delete(draw); return; }
-        const curPid = deps.photo()?.id || '';
-        if (curPid !== pid) { pid = curPid; syncStylePhoto(); draw(); } else s.refresh();
-      });
-      const offTile = deps.onTile((key, url) => {
-        if (!el.isConnected) { offTile(); return; }
-        s.update(key, url);
-      });
-      const off = deps.onSession(() => {
-        if (!el.isConnected) { off(); offTile(); lists.delete(draw); return; }
-        const curPid = deps.photo()?.id || '';
-        if (curPid !== pid) { pid = curPid; syncStylePhoto(); draw(); return; }
-        if (!deps.drafting() && deps.engine.stamp() !== made) { made = deps.engine.stamp(); s.refresh(); }
-      });
-    },
-    edited: () => (o.paths || []).filter((p) => deps.doc().edited(p)).length,
-    reset: () => deps.doc().reset(o.paths || [], `${title} reset`),
-    beforeAfter: (on) => deps.doc().compare(o.paths || [], on),
-  };
-}
-
+/** The owner's styles, read again. */
+const readStyles = () => deps.styles.list().then((all) => { styleList = all; tell(); }, tell);
 /** Brings looks in and says what happened. */
-const bringIn = async () => { const line = await importLooks(); if (line) { deps.say(line); await deps.engine.keptReady(); lists.forEach((l) => l()); } };
-const saveKey = () => key('Save this edit as a style', async () => {
+const bringIn = async () => { const line = await importLooks(); if (line) { deps.say(line); await deps.engine.keptReady(); await readStyles(); } };
+/** Keeps this edit as a style, under a name asked for. */
+const keepStyle = async () => {
   const name = await deps.askName('Name this style', `My style ${styleList.length + 1}`);
   if (!name?.trim()) return;
   const saved = await deps.styles.saveCurrent(name.trim());
   if (!saved) await deps.engine.addMine(name.trim(), deps.engine.state());
-  deps.say(`Saved ${name.trim()}`); lists.forEach((l) => l());
-}, { icon: 'plus', text: 'Save as style' });
-const importKey = () => key('Import looks: .cube, .xmp, a .zip pack, or a .zip of camera profiles', bringIn, { icon: 'upload-simple', text: 'Import' });
+  deps.say(`Saved ${name.trim()}`); await readStyles();
+};
 
-const filterSection = /** @type {import('../editor/sheet.js').Section} */ ({
-  id: 'find', title: 'Find', bare: true,
-  render(el) {
-    const field = h('input', { type: 'search', class: 't2-search', placeholder: 'Search looks', 'aria-label': 'Search looks', enterkeyhint: 'search' });
-    field.addEventListener('input', () => { query = field.value; lists.forEach((l) => l()); });
-    const seg = segmented({ label: 'Show', options: [['all', 'All'], ['film', 'Film'], ['bw', 'B&W'], ['fav', 'Favorites']], value: kind, small: true, onChange: (v) => { kind = v; lists.forEach((l) => l()); } });
-    // with nothing to look through (a JPEG, no style, no LUT) there is nothing to search or sort: only what brings one in
-    const draw = () => { field.hidden = seg.el.hidden = !(deps.engine.looks().length || styleList.length || deps.engine.kept('cube').length); };
-    el.append(h('div', { class: 't2-row t2-find' }, field, importKey()), seg.el);
-    draw(); lists.add(draw);
-    void deps.styles.list().then((all) => { styleList = all; draw(); }, () => {});
-    onRefresh(() => { if (el.isConnected) draw(); else lists.delete(draw); });
+/** What a recipe put on, said: its name and its film. What is only near here is marked on its settings (qMenu). @param {any} r @param {string[]} left */
+const wornLine = (r, left) => (left.some((t) => /no profile/.test(t)) ? `${r.name}, without its film: no such profile here` : [r.name, deps.engine.looks().find((l) => l.id === deps.engine.look())?.label || ''].filter(Boolean).join(' · '));
+
+let R = /** @type {any} */ (null), sensor = '', wornId = '', wornOn = '', wornLeft = /** @type {string[]} */ ([]), reading = /** @type {Promise<unknown> | null} */ (null), failed = false;
+/** The recipes' list, read the first time it is wanted. */
+const readRecipes = () => (reading ||= deps.recipes().then((m) => m.load().then(() => { R = m; failed = false; sensor ||= m.groups()[0]?.sensor || ''; tell(); })).catch(() => { reading = null; failed = true; tell(); }));
+const wearRecipe = (/** @type {any} */ r) => { wornId = r.id; wornOn = deps.photo()?.id || ''; wornLeft = R.wear(r) || []; deps.say(wornLine(r, wornLeft)); tell(); };
+const putStyle = (/** @type {any} */ l) => { syncStylePhoto(); lastStyle = l.id; styleAmount = 100; applyStyle(l, l.groups?.length ? l.groups : STYLE_GROUPS, 100); tell(); };
+
+/** @typedef {import('../looks/strip.js').Tile} Tile */
+/** What each kind has to show, in this photo's picture or as its roll. @type {Record<Kind, () => Tile[]>} */
+const TILES = {
+  profiles: () => {
+    const on = deps.engine.look(), fav = favs();
+    return deps.engine.looks().filter((l) => (show === 'film' ? !/^Adobe/.test(l.label) : show === 'bw' ? l.mono : show === 'fav' ? fav.has(l.id) : true))
+      .map((l) => ({ id: l.id, tileKey: `look:${l.id}`, name: l.label, tag: l.asShot ? 'As shot' : '', on: l.id === on, fav: fav.has(l.id), star: () => star(l.id), src: () => '', pick: () => { deps.engine.pickLook(l.id); tell(); } }));
   },
-  edited: () => 0, reset: () => {}, beforeAfter: () => {},
-});
+  recipes: () => {
+    if (!R) { void readRecipes(); return []; }
+    const fav = favs(), here = wornOn === deps.photo()?.id ? wornId : '';
+    return R.list().filter((/** @type {any} */ r) => (sensor === 'fav' ? fav.has(r.id) : r.sensor === sensor)).map((/** @type {any} */ r) => ({ id: r.id, tileKey: `fxw:${r.id}`, name: r.name, on: r.id === here, fav: fav.has(r.id), star: () => star(r.id),
+      src: () => deps.engine.tile(`fxw:${r.id}`, () => { const w = R.worn(r); return w.edit || w.st; }, 168) || deps.engine.jpeg(), pick: () => wearRecipe(r) }));
+  },
+  styles: () => { syncStylePhoto(); return [{ id: '+save', name: 'Save edit', icon: 'plus', src: () => '', pick: () => void keepStyle() }, ...styleList.map((l) => ({ id: l.id, tileKey: `mine:${l.id}`, name: l.name, tag: l.pack || l.group || '', on: l.id === lastStyle, fav: favs().has(l.id), star: () => star(l.id),
+    src: () => deps.engine.tile(`mine:${l.id}`, () => deps.stylePreviewState(l, 100), 168) || deps.engine.jpeg(), pick: () => putStyle(l) })), ...(styleList.length ? [] : [{ id: '+in', name: 'Import', icon: 'file-arrow-up', src: () => '', pick: () => void bringIn() }])]; },
+  luts: () => { const on = deps.engine.cubeOn(); const all = deps.engine.kept('cube'); return [...(all.length ? [] : [{ id: '+in', name: 'Import', icon: 'file-arrow-up', src: () => '', pick: () => void bringIn() }]), ...all.map((l) => ({ id: l.id, tileKey: `cube:${l.id}`, name: l.name, tag: l.pack || '', on: l.id === on, fav: favs().has(l.id), star: () => star(l.id),
+    src: () => deps.engine.tile(`cube:${l.id}`, { ...deps.engine.state(), cube: l.id }, 168, { cube: 1 }) || deps.engine.jpeg(), pick: () => { deps.engine.pickCube(l.id); tell(); } }))]; },
+};
+const EMPTY = /** @type {Record<Kind, string>} */ ({ profiles: 'None of these here', recipes: 'Reading the recipes…', styles: 'Save an edit as a style to put it on any photo in one tap', luts: 'Import a .cube file to see it on your photo' });
 
-/** What a recipe put on, said as the old Looks board said it: its name, the film simulation, and the parts of the
- * recipe that are only near here, or not here at all (app/recipe-map.js's notes). @param {any} r @param {string[]} left */
-function wornLine(r, left) {
-  const film = deps.engine.looks().find((l) => l.id === deps.engine.look())?.label || '', names = (/** @type {string[]} */ l) => l.map((t) => t.split(':')[0]).join(', ');
-  const none = (left || []).filter((t) => /not applied|not replicated|no profile/.test(t)), near = (left || []).filter((t) => !none.includes(t));
-  return [r.name, film, near.length ? `near only: ${names(near)}` : '', none.length ? `not here: ${names(none)}` : ''].filter(Boolean).join(' · ');
+/** The pictures (or the rolls) of a kind in `el`, kept up with the photo, its tiles and the list. @param {HTMLElement} el @param {Kind} k @param {boolean} grid @returns {() => void} takes it away */
+function fill(el, k, grid) {
+  const s = k === 'profiles' ? shelf({ label: 'Profiles', grid, empty: EMPTY[k], tall: 106 }) : strip({ label: KINDS.find(([x]) => x === k)?.[1] || '', grid, empty: EMPTY[k], onScroll: (on) => deps.tilesScrolling(on) });
+  el.append(s.el);
+  let sig = '', made = deps.engine.stamp(), pid = deps.photo()?.id || '';
+  const draw = () => {
+    if (k === 'recipes' && failed && !R) { s.el.replaceChildren(note('The recipes could not be read: try again with a signal.')); return; }
+    const t = TILES[k](), now = `${pid}|${t.map((x) => `${x.id}${x.on ? '!' : ''}${x.fav ? '*' : ''}`).join()}`;
+    if (now === sig && k !== 'profiles') return;
+    sig = now; s.set(t);
+  };
+  draw(); lists.add(draw);
+  const offTile = deps.onTile((key, url) => s.update(key, url));
+  const off = deps.onSession(() => {
+    const cur = deps.photo()?.id || '';
+    if (cur !== pid) { pid = cur; syncStylePhoto(); draw(); return; }
+    if (!deps.drafting() && deps.engine.stamp() !== made) { made = deps.engine.stamp(); s.refresh(); if (k === 'profiles' || k === 'luts') draw(); }
+  });
+  return () => { lists.delete(draw); off(); offTile(); s.el.remove(); };
 }
+
+/** The row over them all: the kinds, the one in sight under a red line, and a key that finds any look by its name. */
+function head() {
+  const line = h('i', { class: 't2-sub-line', 'aria-hidden': 'true' }), list = h('div', { class: 't2-subs-list', role: 'tablist', 'aria-label': 'Looks' });
+  const find = h('button', { type: 'button', class: 't2-sub-k', 'aria-label': 'Find a look' }, icon('search', 24)), bring = h('button', { type: 'button', class: 't2-sub-k', 'aria-label': 'Import looks: .cube, .xmp, a .zip pack, or a .zip of camera profiles' }, icon('file-arrow-up', 24));
+  find.addEventListener('click', findLook); bring.addEventListener('click', () => void bringIn());
+  let was = '', keys = /** @type {[Kind, HTMLElement][]} */ ([]);
+  const under = () => { const b = keys.find(([k]) => k === at())?.[1]; if (b?.offsetWidth) line.style.transform = `translateX(${b.offsetLeft + 6}px) scaleX(${((b.offsetWidth - 12) / 100).toFixed(4)})`; };
+  const draw = () => {
+    const ks = kinds(), sig = ks.map(([k]) => k).join();
+    if (sig !== was) {
+      was = sig;
+      keys = ks.map(([k, n]) => { const b = h('button', { type: 'button', role: 'tab', class: 't2-sub-tab', dataset: { look: k } }, h('span', { class: 't2-tab-l' }, n)); b.addEventListener('click', () => turnTo(k)); return [k, b]; });
+      list.replaceChildren(...keys.map(([, b]) => b), line);
+    }
+    for (const [k, b] of keys) { const on = k === at(); b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
+    under();
+  };
+  list.addEventListener('keydown', (e) => { const i = keys.findIndex(([k]) => k === at()), j = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -1; if (!keys[j]) return; e.preventDefault(); turnTo(keys[j][0]); keys[j][1].focus(); });
+  const ro = new ResizeObserver(under); ro.observe(list);
+  draw(); lists.add(draw);
+  return { el: h('div', { class: 't2-subs t2-looks-head' }, list, find, bring), end: () => { lists.delete(draw); ro.disconnect(); } };
+}
+/** Finds any profile, recipe, style or LUT by its name. */
+function findLook() {
+  const go = (/** @type {Kind} */ k, /** @type {() => void} */ run) => () => { turnTo(k); run(); };
+  const all = (/** @type {any[]} */ l, /** @type {Kind} */ k, /** @type {string} */ where, /** @type {string} */ ic, /** @type {(x: any) => void} */ pick) => l.map((x) => ({ id: `${k}/${x.id}`, name: x.label || x.name, where: x.sensor || where, icon: ic, words: `${where} ${x.pack || ''} ${x.group || ''} ${x.set?.filmSimulation || ''} ${x.mono ? 'black and white bw' : ''}`, run: go(k, () => pick(x)) }));
+  const raw = deps.photo()?.kind !== 'jpeg', open = () => openFind([
+    ...(raw ? all(deps.engine.looks(), 'profiles', 'Profile', 'cassette', (l) => { show = 'all'; deps.engine.pickLook(l.id); tell(); }) : []),
+    ...all(styleList, 'styles', 'Style', 'sparkle', putStyle), ...all(deps.engine.kept('cube'), 'luts', 'LUT', 'cube', (l) => { deps.engine.pickCube(l.id); tell(); }),
+    ...(raw && R ? all(R.list(), 'recipes', 'Recipe', 'camera', (r) => { sensor = r.sensor; wearRecipe(r); }) : []),
+  ], { title: 'Find a look', hint: raw ? 'Velvia, Kodak, faded…' : 'The name of a style or LUT' });
+  if (raw && !R) void readRecipes()?.then(open); else open();
+}
+
+const amount = boardFor('look-amount', () => [['look.amount']], { 'look.amount': 'Amount' });
+const lutAmount = boardFor('lut-amount', () => [['look.lut.amount']], { 'look.lut.amount': 'Amount' });
+const styleStrength = boardFor('style-amount', () => [[own('style.amount', 'Strength', { def: 100, unit: '%', sign: 'strength', get: () => styleAmount, put: (v, g) => {
+  syncStylePhoto(); styleAmount = Math.round(v); const cur = styleOf(lastStyle); if (cur && styleBase) applyStyle(cur, styleGroups, styleAmount, `st:${lastStyle}:${g}`);
+} }),
+{ id: 'part', title: 'Part…', icon: 'sliders-horizontal', run: async () => {
+  syncStylePhoto();
+  const look = styleOf(lastStyle); if (!look) return;
+  const got = await pickGroups({ title: `Apply ${look.name}`, groups: deps.GROUPS, chosen: look.groups?.length ? look.groups : STYLE_GROUPS, action: 'Apply' });
+  if (got?.length) applyStyle(look, got, styleAmount);
+} },
+{ id: 'del', title: 'Delete', icon: 'trash', run: async () => { if (!lastStyle) return; await deps.styles.deleteStyle(lastStyle); lastStyle = ''; styleBase = null; await readStyles(); } }]]);
+const styleOf = (/** @type {string} */ id) => styleList.find((x) => x.id === id) || deps.engine.keptGet(id);
+
+/** A recipe's settings, two rows of them, as the camera's Q menu lays them out: what each is called over what it is set to. @param {any} r */
+function qMenu(r) {
+  const q = r.set || {}, wb = q.whiteBalance || {}, n = (/** @type {unknown} */ v) => (typeof v === 'number' ? `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}` : ''), ev = q.exposureCompensation;
+  const cells = /** @type {[string, string][]} */ ([['Film', q.filmSimulation || ''], ['D Range', q.dRangePriority ? `DRP ${q.dRangePriority}` : q.dynamicRange ? `DR${String(q.dynamicRange).replace(/\D/g, '') || ' Auto'}` : ''],
+    ['White balance', wb.kelvin ? `${wb.kelvin} K` : wb.mode || ''], ['WB shift', wb.red || wb.blue ? `R${n(wb.red || 0) || 0} B${n(wb.blue || 0) || 0}` : ''], ['Highlight', n(q.highlight)], ['Shadow', n(q.shadow)], ['Color', n(q.color)], ['Sharpness', n(q.sharpness)],
+    ['Noise red.', n(q.noiseReduction)], ['Clarity', n(q.clarity)], ['Grain', q.grain?.strength && !/off/i.test(q.grain.strength) ? `${q.grain.strength}${q.grain.size ? ` ${q.grain.size}` : ''}` : 'Off'], ['Chrome', q.colorChrome || ''], ['FX blue', q.colorChromeBlue || ''], ['Expose by', ev ? (ev.min === ev.max ? n(+ev.min.toFixed(1)) : `${n(+ev.min.toFixed(1))} to ${n(+ev.max.toFixed(1))}`) : '']]);
+  // what this editor only comes near to (app/recipe-map.js says which) has a ≈; the exposure is advice for the shot, so it is dimmed
+  const near = [['D Range', /^(D-Range|Dynamic)/], ['Film', /colour filter|no profile/], ['White balance', /^White balance/]].filter(([, re]) => wornLeft.some((t) => /** @type {RegExp} */ (re).test(t))).map(([k]) => k);
+  return h('div', { class: 't2-q', role: 'group', 'aria-label': `${r.name}: its camera settings` }, ...cells.filter(([, v]) => v).map(([k, v], i) => h('div', { class: `t2-q-c${i ? '' : ' wide'}${k === 'Expose by' ? ' tip' : ''}` }, h('span', {}, k), h('b', {}, near.includes(k) ? `≈ ${v}` : v))));
+}
+
+/** A kind's section: there while that kind is in sight. @param {Kind} k @param {string[]} paths @param {{ above?: (el: HTMLElement) => void, below?: (el: HTMLElement) => void }} o @returns {import('../editor/sheet.js').Section} */
+const part = (k, paths, o) => ({
+  id: k, title: KINDS.find(([x]) => x === k)?.[1] || '', bare: true, hidden: () => at() !== k,
+  render(el) { o.above?.(el); const end = fill(el, k, true); o.below?.(el); onRefresh(() => { if (!el.isConnected) end(); }); },
+  edited: () => paths.filter((p) => deps.doc().edited(p)).length,
+  reset: () => deps.doc().reset(paths, `${KINDS.find(([x]) => x === k)?.[1]} reset`),
+  beforeAfter: (on) => deps.doc().compare(paths, on),
+});
+/** Something in `el` shown while `when()`. @param {HTMLElement} el @param {HTMLElement} box @param {() => boolean} when */
+const only = (el, box, when) => { el.append(box); const sync = () => { box.hidden = !when(); }; sync(); lists.add(sync); onRefresh(() => { if (el.isConnected) sync(); else lists.delete(sync); }); };
+
+/** Find a tool goes to a kind by its section's name (editor/find.js). */
+toolEvents.addEventListener('looks:show', (e) => turnTo(/** @type {CustomEvent} */ (e).detail));
 
 registerTool('looks', {
   title: 'Looks', icon: 'cassette',
   sections: [
-    filterSection,
-    tileSection('profiles', 'Profiles', (el, s) => {
-      const amount = h('div', {}); el.append(amount); sliders(amount, ['look.amount'], { tab: 'looks' });
-      return () => {
-        amount.hidden = !deps.engine.looks().length;   // (a JPEG has no profile table for Amount to scale)
-        const on = deps.engine.look(), st = deps.engine.state();
-        const all = deps.engine.looks().filter((l) => (kind === 'film' ? !/^Adobe/.test(l.label) : kind === 'bw' ? l.mono : true) && match(l.label, l.id));
-        s.set(all.map((l) => ({ id: l.id, tileKey: `look:${l.id}`, name: l.label, tag: l.asShot ? 'As shot' : '', on: l.id === on, fav: favs().has(l.id), star: () => star(l.id),
-            src: () => deps.engine.tile(`look:${l.id}`, st ? { ...deps.engine.state(), profile: l.id } : null, 168, { amount: 1 }) || deps.engine.jpeg(), pick: () => { deps.engine.pickLook(l.id); lists.forEach((x) => x()); } })));
-      };
-    }, { open: true, paths: ['look.profile', 'look.amount'], hidden: () => deps.photo()?.kind === 'jpeg' }),   // (a JPEG's colours are already the camera's: it has no profiles)
-    tileSection('styles', 'Styles', (el, s) => {
-      const findStyle = (/** @type {string} */ id) => styleList.find((x) => x.id === id) || deps.engine.keptGet(id);
-      let amtGest = '';
-      const strength = slider({
-        control: { id: 'style.amount', label: 'Strength', min: 0, max: 100, step: 1, def: 100, fine: 0.5, format: (v) => `${Math.round(v)}%` },
-        value: styleAmount, start: 100,
-        onInput: (v) => { syncStylePhoto(); styleAmount = Math.round(v); const cur = findStyle(lastStyle); if (cur && styleBase) { amtGest ||= `st:${lastStyle}:${Date.now()}`; applyStyle(cur, styleGroups, styleAmount, amtGest); } },
-        onCommit: (v) => { syncStylePhoto(); styleAmount = Math.round(v); const cur = findStyle(lastStyle); if (cur && styleBase) applyStyle(cur, styleGroups, styleAmount, amtGest || `st:${lastStyle}:${Date.now()}`); amtGest = ''; },
-      });
-      const part = key('Apply part of the last style tapped', async () => {
-        syncStylePhoto();
-        const look = findStyle(lastStyle); if (!look) { deps.say('Tap a style first'); return; }
-        const got = await pickGroups({ title: `Apply ${look.name}`, groups: deps.GROUPS, chosen: look.groups?.length ? look.groups : STYLE_GROUPS, action: 'Apply' });
-        if (got?.length) applyStyle(look, got, styleAmount);
-      }, { text: 'Apply part…' });
-      const save = saveKey();
-      const del = key('Delete the last style tapped', async () => { if (!lastStyle) return; await deps.styles.deleteStyle(lastStyle); lastStyle = ''; styleBase = null; lists.forEach((l) => l()); }, { icon: 'trash' });
-      el.prepend(h('div', { class: 't2-row' }, save, part, del));
-      el.append(strength.el);
-      const paint = () => {
-        syncStylePhoto();
-        strength.set(styleAmount); strength.el.hidden = part.hidden = del.hidden = !lastStyle;   // (they are about the style tapped last)
-        const shown = styleList.filter((l) => match(l.name, l.id) && (kind !== 'bw' || !!l.edit?.color?.bw?.on));
-        s.set(shown.map((l) => ({ id: l.id, tileKey: `mine:${l.id}`, name: l.name, tag: l.pack || l.group || '', on: l.id === lastStyle, fav: favs().has(l.id), star: () => star(l.id),
-          src: () => deps.engine.tile(`mine:${l.id}`, () => deps.stylePreviewState(l, 100), 168) || deps.engine.jpeg(),
-          pick: () => { syncStylePhoto(); lastStyle = l.id; styleAmount = 100; strength.set(100); applyStyle(l, l.groups?.length ? l.groups : STYLE_GROUPS, 100); paint(); } })));
-      };
-      return () => { void deps.styles.list().then((all) => { styleList = all; paint(); }); };
-    }, { empty: 'Save an edit as a style to put it on any photo in one tap.' }),
-    tileSection('luts', 'LUTs', (el, s) => {
-      const amount = h('div', {}); el.append(amount); sliders(amount, ['look.lut.amount'], { tab: 'looks', labels: { 'look.lut.amount': 'Amount' } });
-      return () => { const on = deps.engine.cubeOn(); amount.hidden = !on; s.set(deps.engine.kept('cube').filter((l) => match(l.name, l.id) && kind !== 'bw').map((l) => ({ id: l.id, tileKey: `cube:${l.id}`, name: l.name, tag: l.pack || '', on: l.id === on, fav: favs().has(l.id), star: () => star(l.id),
-        src: () => deps.engine.tile(`cube:${l.id}`, { ...deps.engine.state(), cube: l.id }, 168, { cube: 1 }) || deps.engine.jpeg(), pick: () => { deps.engine.pickCube(l.id); lists.forEach((x) => x()); } }))); };
-    }, { paths: ['look.lut.id', 'look.lut.amount'], empty: 'Import a .cube file to see it on your photo.' }),
-    tileSection('recipes', 'Fuji recipes', (el, s) => {
-      /** @type {any} */ let R = null, group = '';
-      const groupsRow = h('div', { class: 't2-chips' }); el.prepend(groupsRow);
-      const draw = () => {
-        if (!R) { s.set([]); return; }
-        const gs = R.groups(); group ||= gs[0]?.sensor || '';
-        groupsRow.replaceChildren(...gs.map((/** @type {any} */ g) => { const b = h('button', { type: 'button', class: `t2-chip${g.sensor === group ? ' on' : ''}` }, h('span', { class: 't2-chip-l' }, g.sensor), h('span', { class: 't2-chip-v' }, String(g.count))); b.addEventListener('click', () => { group = g.sensor; draw(); }); return b; }));
-        s.set(R.list().filter((/** @type {any} */ r) => r.sensor === group && match(r.name, r.id)).map((/** @type {any} */ r) => ({ id: r.id, tileKey: `fxw:${r.id}`, name: r.name, fav: favs().has(r.id), star: () => star(r.id),
-          src: () => deps.engine.tile(`fxw:${r.id}`, () => { const w = R.worn(r); return w.edit || w.st; }, 168) || deps.engine.jpeg(), pick: () => deps.say(wornLine(r, R.wear(r))) })));
-      };
-      deps.recipes().then((m) => m.load().then(() => { R = m; draw(); })).catch(() => s.el.replaceChildren(note('The recipes could not be read: try again with a signal.')));
-      return draw;
-    }, { grid: true, hidden: () => deps.photo()?.kind === 'jpeg' }),
+    { id: 'find', title: 'Looks', bare: true, edited: () => 0, reset: () => {}, beforeAfter: () => {}, render(el) { const top = head(); el.append(top.el); onRefresh(() => { if (!el.isConnected) top.end(); }); } },
+    part('profiles', ['look.profile', 'look.amount'], {
+      above: (el) => {
+        const strength = h('div', {}); el.append(strength); amount(strength);
+        const seg = segmented({ label: 'Show', options: [['all', 'All'], ['film', 'Film'], ['bw', 'B&W'], ['fav', 'Favorites']], value: show, small: true, onChange: (v) => { show = v; tell(); } });
+        seg.el.classList.add('t2-looks-seg'); el.append(seg.el);
+      },
+    }),
+    part('recipes', [], {
+      above: (el) => {
+        const q = h('div', {}), groups = h('div', { class: 't2-chips', role: 'group', 'aria-label': 'Which camera they were made for' });
+        el.append(q, groups);
+        let was = '';
+        const draw = () => {
+          const here = R && wornOn === deps.photo()?.id ? R.list().find((/** @type {any} */ r) => r.id === wornId) : null, sig = `${!!R}|${sensor}|${here?.id || ''}`;
+          if (sig === was) return;
+          was = sig; q.replaceChildren(...(here ? [qMenu(here)] : []));
+          if (!R) return;
+          groups.replaceChildren(...[{ sensor: 'fav', count: 0 }, ...R.groups()].map((/** @type {any} */ g) => {
+            const on = g.sensor === sensor, b = h('button', { type: 'button', class: `t2-chip${on ? ' on' : ''}`, 'aria-pressed': String(on), 'aria-label': g.sensor === 'fav' ? 'Favorites' : null }, ...(g.sensor === 'fav' ? [icon('star', 20)] : [h('span', { class: 't2-chip-l' }, g.sensor), h('span', { class: 't2-chip-v' }, String(g.count))]));
+            b.addEventListener('click', () => { sensor = g.sensor; tell(); });
+            return b;
+          }));
+        };
+        draw(); lists.add(draw); onRefresh(() => { if (el.isConnected) draw(); else lists.delete(draw); });
+      },
+    }),
+    part('styles', [], { above: (el) => { const box = h('div', { class: 't2-looks-seg' }); styleStrength(box); only(el, box, () => !!lastStyle); } }),
+    part('luts', ['look.lut.id', 'look.lut.amount'], { above: (el) => { const box = h('div', { class: 't2-looks-seg' }); lutAmount(box); only(el, box, () => !!deps.engine.cubeOn()); } }),
   ],
-  // the camera's profiles where the photo has them (a RAF); a JPEG shows the owner's own styles and LUTs, and with none of
-  // either, the two keys that make or bring in the first one
   peek: (el) => {
-    const s = strip({ label: 'Looks', onScroll: (on) => deps.tilesScrolling(on) });
-    const none = h('div', { class: 't2-none' }, h('p', {}, 'Keep this edit as a style, or bring in presets and LUTs.'), saveKey(), importKey());
-    el.append(s.el, none);
-    /** @returns {import('../looks/strip.js').Tile[]} */
-    const profiles = () => { const on = deps.engine.look(); return deps.engine.looks().map((l) => ({ id: l.id, tileKey: `look:${l.id}`, name: l.label, on: l.id === on, src: () => deps.engine.tile(`look:${l.id}`, { ...deps.engine.state(), profile: l.id }, 168, { amount: 1 }) || deps.engine.jpeg(), pick: () => { deps.engine.pickLook(l.id); draw(); } })); };
-    /** @returns {import('../looks/strip.js').Tile[]} */
-    const own = () => { const on = deps.engine.cubeOn(); return [
-      ...styleList.map((l) => ({ id: l.id, tileKey: `mine:${l.id}`, name: l.name, on: l.id === lastStyle, src: () => deps.engine.tile(`mine:${l.id}`, () => deps.stylePreviewState(l, 100), 168) || deps.engine.jpeg(), pick: () => { syncStylePhoto(); lastStyle = l.id; styleAmount = 100; applyStyle(l, l.groups?.length ? l.groups : STYLE_GROUPS, 100); draw(); } })),
-      ...deps.engine.kept('cube').map((l) => ({ id: l.id, tileKey: `cube:${l.id}`, name: l.name, on: l.id === on, src: () => deps.engine.tile(`cube:${l.id}`, { ...deps.engine.state(), cube: l.id }, 168, { cube: 1 }) || deps.engine.jpeg(), pick: () => { deps.engine.pickCube(l.id); draw(); } })),
-    ]; };
-    const draw = () => { const p = profiles(), t = p.length ? p : own(); s.el.hidden = !t.length; none.hidden = !!t.length; s.set(t); };
-    draw(); lists.add(draw);
-    void deps.styles.list().then((all) => { styleList = all; if (el.isConnected) draw(); });
-    let made = deps.engine.stamp();
-    const offTile = deps.onTile((key, url) => s.update(key, url));
-    const off = deps.onSession(() => { if (!deps.drafting() && deps.engine.stamp() !== made) { made = deps.engine.stamp(); s.refresh(); } });
-    return () => { lists.delete(draw); off(); offTile(); };
+    const top = head(), box = h('div', { class: 't2-looks-peek' });
+    el.append(top.el, box);
+    let k = '', end = () => {};
+    const draw = () => { if (at() === k) return; end(); k = at(); box.dataset.kind = k; end = fill(box, /** @type {Kind} */ (k), false); };
+    draw(); lists.add(draw); void readStyles();
+    return () => { lists.delete(draw); end(); top.end(); };
   },
 });

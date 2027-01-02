@@ -12,7 +12,7 @@ header button:active,[role=option]:active{opacity:0.6}
 /* where the keyboard's focus is (AUDIT.md 8.13): a ring for keys only, never for a touch */
 [role=dialog] :focus-visible{outline:var(--ed-focus)!important;outline-offset:2px}
 @keyframes enter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-.busy::after{content:'';display:inline-block;width:5px;height:5px;margin:0 0 1px 7px;border-radius:50%;background:#e8202a;animation:beat 900ms ease-in-out infinite}@keyframes beat{0%,100%{opacity:0.25}50%{opacity:1}}
+.busy::after{content:'';display:inline-block;width:5px;height:5px;margin:0 0 1px 7px;border-radius:50%;background:var(--ed-red,#ff4322);animation:beat 900ms ease-in-out infinite}@keyframes beat{0%,100%{opacity:0.25}50%{opacity:1}}
 /* Photos' own drawings (ui/controls/glyphs.js): the second tone, red on what is on */
 .gl{overflow:visible}
 .gl-b{opacity:0.5}

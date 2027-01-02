@@ -110,7 +110,7 @@ function top() {
       h('button.lib-icon-btn', { 'aria-label': 'Find', 'aria-expanded': 'false', onclick: (/** @type {Event} */ e) => search(/** @type {HTMLElement} */ (e.currentTarget)) }, icon('search')),
       els.selBtn,
       h('button.lib-icon-btn', { 'aria-label': 'Menu', onclick: () => moreSheet() }, icon('more'))),
-    els.findRow, h('div.lib-show', null, h('div.lib-show-row', null, els.quick, els.chips), els.filter, els.sort));
+    els.findRow, h('div.lib-show', null, els.quick, els.filter, els.sort), els.chips);
 }
 /** @param {HTMLElement} btn */
 function search(btn) {
@@ -134,6 +134,13 @@ export function resize(d) {
 const colsFor = (/** @type {number} */ w) => Math.max(2, Math.min(12, Math.round(w / TARGET[S.size] / (Math.min(innerWidth, innerHeight) > 600 ? 1.5 : 1))));
 function colsNow() { const g = ui.grid; if (g) g.setCols(colsFor(g.scroll.clientWidth || innerWidth)); }
 
+/** The red line under the kind shown, as under the editor's tabs. */
+function quickLine() {
+  const on = /** @type {HTMLElement | null} */ (els.quick?.querySelector('.lib-q.on')), line = /** @type {HTMLElement | null} */ (els.quick?.querySelector('.lib-q-line'));
+  if (!line) return;
+  line.style.opacity = on ? '1' : '0';
+  if (on?.offsetWidth) line.style.transform = `translateX(${on.offsetLeft + 6}px) scaleX(${((on.offsetWidth - 12) / 100).toFixed(4)})`;
+}
 let chipsSig = '', quickSig = '', emptySig = '';
 /** The bars' words and counts. */
 export function bars() {
@@ -148,7 +155,6 @@ export function bars() {
   els.titleBtn.setAttribute('aria-label', `Collection: ${titleText}`);
   const base = quickOf(S.filter), curFilter = JSON.stringify(S.filter), baseStr = JSON.stringify(base);
   const quickOn = QUICK.find(([name, f]) => JSON.stringify({ ...base, ...f }) === curFilter || (name === 'All' && baseStr === curFilter))?.[1];
-  ui.root?.classList.toggle('said', !!n && !!quickOn && isEmpty(base));   // (All, Picks and the rest carry their own counts: the line under the title only repeats them)
   // the filter and sort keys, and each other part of the filter with its × (rebuilt only when changed; what a quick key says is not said twice)
   const chipsKey = JSON.stringify([S.sort.by, S.sort.dir, c?.name || '', S.filter]);
   if (chipsKey !== chipsSig) {
@@ -171,22 +177,23 @@ export function bars() {
     const quickKey = JSON.stringify([baseStr, items.map((q) => [q.on, q.k])]);
     if (quickKey !== quickSig) {
       quickSig = quickKey;
-      if (els.quick.children.length === items.length) {
+      if (els.quick.children.length > items.length) {
         items.forEach((q, idx) => {
           const btn = /** @type {HTMLElement & { _want?: Filter }} */ (els.quick.children[idx]);
           btn._want = q.want;
-          btn.classList.toggle('on', q.on);
+          btn.classList.toggle('on', q.on); btn.classList.toggle('none', !q.k && !q.on);
           btn.setAttribute('aria-current', String(q.on));
           const cnt = /** @type {HTMLElement} */ (btn.lastChild), txt = q.k.toLocaleString('en-US');
           if (cnt.textContent !== txt) cnt.textContent = txt;
         });
       } else {
         els.quick.replaceChildren(...items.map((q) => {
-          const btn = /** @type {HTMLElement & { _want?: Filter }} */ (h(`button.lib-chip${q.on ? '.on' : ''}`, { 'aria-current': String(q.on), onclick: () => setFilter(btn._want || q.want) }, h('span', null, q.name), h('span.lib-q-n', null, q.k.toLocaleString('en-US'))));
+          const btn = /** @type {HTMLElement & { _want?: Filter }} */ (h(`button.lib-q${q.on ? '.on' : ''}${q.k || q.on ? '' : '.none'}`, { 'aria-current': String(q.on), onclick: () => setFilter(btn._want || q.want) }, h('span', null, q.name), h('span.lib-q-n', null, q.k.toLocaleString('en-US'))));
           btn._want = q.want;
           return btn;
-        }));
+        }), h('i.lib-q-line', { 'aria-hidden': 'true' }));
       }
+      quickLine();
     }
   }
   // select mode: the batch keys in the plate
@@ -241,7 +248,8 @@ export async function mount(el, route = {}) {
     pinch: (d) => resize(d), scrolled: () => { S.anchor = null; },
   });
   colsNow();
-  addEventListener('resize', colsNow, { signal: ui.stop.signal });
+  addEventListener('resize', () => { colsNow(); quickLine(); }, { signal: ui.stop.signal });
+  document.fonts?.ready.then(quickLine);
   addEventListener('keydown', keys, { signal: ui.stop.signal, capture: true });
   // photos and collections changing elsewhere (the editor saving an edit's tile, the old boards, another part of this screen)
   addEventListener('th-editor-photo', (e) => {

@@ -9,7 +9,7 @@
 import { h, icon } from './dom.js';
 import * as thumbs from './thumbs.js';
 import { LABEL_INK } from './model.js';
-import { HEAD, lay, under } from './rows.js';
+import { HEAD, headOf, lay, under } from './rows.js';
 
 const HOLD = 420, SLOP = 9, FOOT = 84;   // (FOOT: the keys over the grid's end, library.css .lib-scrub)
 /** @typedef {import('./model.js').Row} Row @typedef {import('./model.js').View} View */
@@ -79,7 +79,7 @@ export class Grid {
   draw(all = false) {
     const top = this.scroll.scrollTop, vh = this.hgt || this.scroll.clientHeight || 800, from = Math.max(0, top - vh * 0.75), to = top + vh * 1.75, want = new Set(), heads = new Set();
     const S = this.view.sections, rows = this.view.rows;
-    for (let s = S.length ? this.secAt(from) : 0; s < S.length && this.secY[s] < to; s++) if (this.secY[s] + HEAD > from) { heads.add(S[s].key); this.headAt(s); }
+    for (let s = S.length ? this.secAt(from) : 0; s < S.length && this.secY[s] < to; s++) if (this.secY[s] + headOf(S[s]) > from) { heads.add(S[s].key); this.headAt(s); }
     const L = this.lay.lines;
     for (let k = this.lay.lineAt(from); k < L.length && L[k].y < to; k++) for (let i = L[k].start; i < L[k].start + L[k].count; i++) { want.add(rows[i].id); this.tileAt(i, all); }
     for (const [id, el] of this.live) if (!want.has(id)) { this.live.delete(id); el.remove(); el.dataset.id = ''; if (this.pool.length < 64) this.pool.push(el); }
@@ -140,24 +140,27 @@ export class Grid {
     const S = this.view.sections[s];
     let el = this.heads.get(S.key);
     if (!el) {
-      el = /** @type {HTMLElement} */ (this.headPool.pop() || h('div.lib-head', null, h('span.lib-head-title'), h('span.lib-head-n'), h('button.lib-head-sel', { type: 'button', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); this.hooks.section(/** @type {HTMLElement} */ (e.currentTarget).dataset.key || ''); } }, 'Select')));
+      el = /** @type {HTMLElement} */ (this.headPool.pop() || h('div.lib-head', null, h('h2.lib-head-title'), h('span.lib-head-n'), h('button.lib-head-sel', { type: 'button', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); this.hooks.section(/** @type {HTMLElement} */ (e.currentTarget).dataset.key || ''); } }, 'Select')));
       this.heads.set(S.key, el); this.space.append(el);
     }
     const sig = `${S.key}|${S.title}|${S.count}|${this.secY[s]}`;
     if (/** @type {any} */ (el)._sig === sig) return;   // (drawn each frame while scrolling: written only when it changed)
     /** @type {any} */ (el)._sig = sig;
     const [t, n, b] = /** @type {HTMLElement[]} */ ([...el.children]);
-    t.textContent = S.title; n.textContent = S.count.toLocaleString('en-US'); b.dataset.key = S.key; b.setAttribute('aria-label', `Select all of ${S.title}`);
+    t.replaceChildren(...(S.day ? [h('b', null, S.day[0]), h('span', null, h('span', null, S.day[1]), h('span', null, S.day[2]))] : [S.title])); if (S.day) t.setAttribute('aria-label', S.title); else t.removeAttribute('aria-label');
+    el.classList.toggle('day', !!S.day); n.textContent = S.count.toLocaleString('en-US'); b.dataset.key = S.key; b.setAttribute('aria-label', `Select all of ${S.title}`);
     el.style.transform = `translateY(${this.secY[s]}px)`;
   }
   /** The pinned header: the section at the top, pushed up by the next one. @param {number} top */
   pinAt(top) {
     const S = this.view.sections;
-    if (!S.length || top <= 0) { this.pin.hidden = true; return; }
-    const s = this.secAt(top), next = this.secY[s + 1] ?? Infinity, push = Math.min(0, next - top - HEAD);
+    const s = S.length ? this.secAt(top) : -1;
+    if (s < 0 || top <= this.secY[s] + headOf(S[s]) - HEAD) { this.pin.hidden = true; return; }   // (a day's own header is still in sight)
+    const next = this.secY[s + 1] ?? Infinity, push = Math.min(0, next - top - HEAD);
     this.pin.hidden = false;
     const t = /** @type {HTMLElement} */ (this.pin.firstChild), n = /** @type {HTMLElement} */ (this.pin.lastChild), c = S[s].count.toLocaleString('en-US'), tr = `translateY(${push}px)`;
-    if (t.textContent !== S[s].title) t.textContent = S[s].title;
+    const d = S[s].day;
+    if (t.dataset.key !== S[s].key || (!d && t.textContent !== S[s].title)) { t.dataset.key = S[s].key; t.replaceChildren(...(d ? [h('b', null, d[0]), `${d[1]}, ${d[2]}`] : [S[s].title])); }
     if (n.textContent !== c) n.textContent = c;
     if (this.pin.style.transform !== tr) this.pin.style.transform = tr;
   }
