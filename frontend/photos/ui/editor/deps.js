@@ -10,7 +10,7 @@
 //                  counts fingers; session.js draws), one op a gesture.
 //   the viewer     WP10's ui/viewer/viewer.js when it is there; until then the photo slot today's boards use
 //                  (`data-keep="photo"` filled by session.js, zoomed by app/zoom.js).
-//   settings       WP6's app/settings.js (`ui.input`, `ui.sliderSensitivity`, `ui.sheetStart`, `ui.haptics`); until
+//   settings       WP6's app/settings.js (`ui.sliderSensitivity`, `ui.sheetStart`, `ui.haptics`); until
 //                  it answers, defaults, kept for this browser.
 //   the shell      WP6's router (`registerScreen`, `back`); haptics (app/haptic.js); the undo line (app/told.js).
 // Modules are imported by a path held in a variable where they belong to another package, so the type check of this

@@ -73,10 +73,11 @@
 
 /* a slider: a thin line, red up to its mark, as the editor's */
 .ed-range{-webkit-appearance:none;appearance:none;display:block;width:100%;height:var(--ed-hit-min);margin:0;background:transparent;cursor:pointer}
+.ed-slide{display:block;width:100%;touch-action:pan-y;cursor:pointer}.ed-slide>.ed-range{pointer-events:none}
 .ed-range:disabled{opacity:.38}
 .ed-range::-webkit-slider-runnable-track{height:11px;background:linear-gradient(90deg,var(--ed-red) var(--fill,0%),transparent var(--fill,0%)) 0 50%/100% 1.5px no-repeat,linear-gradient(rgba(255,255,255,.22),rgba(255,255,255,.22)) 0 50%/100% 1px no-repeat}
 .ed-range::-webkit-slider-thumb{-webkit-appearance:none;width:2px;height:13px;margin-top:-1px;background:var(--ed-ink)}
-.ed-range:active::-webkit-slider-thumb{transform:scaleY(1.35)}
+.ed-slide.dragging>.ed-range::-webkit-slider-thumb{transform:scaleY(1.35)}
 .ed-range::-moz-range-track{height:1px;background:rgba(255,255,255,.22)}
 .ed-range::-moz-range-progress{height:1.5px;background:var(--ed-red)}
 .ed-range::-moz-range-thumb{width:2px;height:13px;border:0;border-radius:0;background:var(--ed-ink)}

@@ -8,6 +8,7 @@ import { go } from '../../app/router.js';
 import { setting, set, watch } from '../../app/settings.js';
 import { RECIPE, normRecipe, recipeLine } from './catalogue.js';
 import { toggle, segmented, picker } from './rows.js';
+import { slide } from '../controls/slide.js';
 
 /** @typedef {import('./catalogue.js').Recipe} Recipe */
 const list = () => /** @type {Recipe[]} */ (setting('export.recipes'));
@@ -85,7 +86,7 @@ export function recipePage(id, o = {}) {
       h('h3', { class: 'ed-set-sub' }, 'File'),
       h('div', { class: 'ed-set-card' },
         choose('Format', RECIPE.format, r.format, (v) => put({ format: v })),
-        r.format === 'jpeg' ? h('div', { class: 'ed-set-row stack' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'Quality', qOut)), q) : null,
+        r.format === 'jpeg' ? h('div', { class: 'ed-set-row stack' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'Quality', qOut)), slide(q)) : null,
         r.format === 'png' ? choose('Bit depth', RECIPE.depth, r.depth, (v) => put({ depth: v })) : null,
         r.format === 'jpeg' ? choose('Ultra HDR', [['default', 'Default'], ['on', 'On'], ['off', 'Off']], hdrVal, (v) => put({ hdr: v === 'default' ? undefined : v === 'on' })) : null,
         choose('Color space', RECIPE.space, r.space, (v) => put({ space: v })),
@@ -103,7 +104,7 @@ export function recipePage(id, o = {}) {
         shows('xmp') ? h('div', { class: 'ed-set-row' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'XMP sidecar'), h('p', { class: 'ed-set-help' }, 'The edit as its own file, for other editors.')), toggle(`r-xmp-${id}`, r.sidecar, (v) => put({ sidecar: v }), 'XMP sidecar')) : null,
         field('Watermark', wmText),
         wm.text ? choose('Position', RECIPE.watermarkPos, wm.pos || 'br', (v) => put({ watermark: { ...wm, pos: v } })) : null,
-        wm.text ? h('div', { class: 'ed-set-row stack' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'Opacity', wmOpOut)), wmOp) : null),
+        wm.text ? h('div', { class: 'ed-set-row stack' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'Opacity', wmOpOut)), slide(wmOp)) : null),
       ...(o.file || []),
       h('div', { class: 'ed-set-foot' }, word('Duplicate', copy, l.length >= 24),
         at > 0 ? word('Move up', () => void save(swap(l, at, at - 1))) : null, at < l.length - 1 ? word('Move down', () => void save(swap(l, at, at + 1))) : null, del));

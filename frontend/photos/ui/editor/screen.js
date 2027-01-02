@@ -16,8 +16,7 @@ import { target } from './target.js';
 import { popRoot, popOpen, closeAll } from './pop.js';
 import { cornerHistogram } from './hist.js';
 import { photoArea, stopPicking } from './pick.js';
-import { dial } from '../controls/dial.js';
-import { scheduleRefresh, active, activeEvents, refreshAll } from '../tools/kit.js';
+import { scheduleRefresh, refreshAll } from '../tools/kit.js';
 import { aiming } from '../tools/aimkey.js';
 import '../tools/light.js';
 import '../tools/color.js';
@@ -36,7 +35,6 @@ export async function mountEditor(el, o = {}) {
   const status = h('div', { class: 't2-status', role: 'status', hidden: true });
   photo.append(status);
   const sheetEl = h('div', { class: 't2-sheet' });
-  const dialSlot = h('div', { class: 't2-dial-slot', hidden: true });
   const undo = () => { settle(); const t = deps.doc().undo(); deps.say(t ? `Undid ${t}` : 'Nothing to undo'); if (t) deps.tick('end'); };
   const redo = () => { settle(); const t = deps.doc().redo(); deps.say(t ? `Redid ${t}` : 'Nothing to redo'); if (t) deps.tick('end'); };
   const bar = topbar({
@@ -55,10 +53,9 @@ export async function mountEditor(el, o = {}) {
     tabsEl: tabs.el, subsEl: tabs.subs, docked, start: () => (deps.setting('ui.sheetStart', 'peek') === 'peek' ? 'peek' : 'full'),
     onOpen: (id) => show(id), undo: () => undo(), settle, reset: (paths, label) => deps.doc().reset(paths, label), edited: (paths) => paths.some((p) => deps.doc().edited(p)),
     layer: (id, close) => deps.overlay('sheet', `ed-room-${id}`, close),
-    onRoom: (id) => { root.dataset.room = id; root.classList.toggle('roomy', !!id); aim.sync(); corner?.place(); syncDial(); },
+    onRoom: (id) => { root.dataset.room = id; root.classList.toggle('roomy', !!id); aim.sync(); corner?.place(); },
     onTab: (id) => { tabs.select(id); try { sessionStorage.setItem(TAB_KEY, id); } catch { /* not kept */ } },
   });
-  sheetEl.append(dialSlot);
   // (dragging on the photo is a room of its own over Light's or Color's strip, unless the curve or the mixer is open: then it is theirs)
   const aim = target({ tab: () => sheet.tab(), alone: () => sheet.alone(), changed: (on) => {
     root.classList.toggle('aiming', on); aiming(on);
@@ -140,21 +137,9 @@ export async function mountEditor(el, o = {}) {
   document.addEventListener('tools:aim', aimKey);
 
   /** @param {string} id */
-  function show(id) { if (!TABS.includes(/** @type {any} */ (id))) return; closeMore(); stopPicking(); root.classList.remove('bare'); sheet.show(id); aim.sync(); corner?.place(); deps.setRoute?.({ tool: id }); syncDial(); }
+  function show(id) { if (!TABS.includes(/** @type {any} */ (id))) return; closeMore(); stopPicking(); root.classList.remove('bare'); sheet.show(id); aim.sync(); corner?.place(); deps.setRoute?.({ tool: id }); }
   /** The scopes' panel (H). @param {boolean} [on] */
   const scopes = (on) => { vw?.toggleAid?.('scope', on); };
-
-  // the dial input mode (Settings › Interface › Adjust with): the dial at the sheet's foot drives the active control
-  const d = dial({ onInput: (v, g) => { const p = active(sheet.tab()); if (p) deps.doc().input(p, v, g); }, onCommit: (v, g) => { const p = active(sheet.tab()); if (p) deps.doc().commit(p, v, g); } });
-  dialSlot.append(d.el);
-  const syncDial = () => {
-    const on = deps.setting('ui.input', 'sliders') === 'dial';
-    dialSlot.hidden = !on; root.classList.toggle('dial-mode', on);
-    const p = active(sheet.tab()), c = p ? deps.controlAt(p) : null;
-    if (on) d.drive(c ? /** @type {any} */ (c) : null, Number(deps.doc().get(p)), Number(deps.doc().startOf(p)));
-  };
-  activeEvents.addEventListener('active', syncDial);
-  deps.settingEvents.addEventListener('change', syncDial);
 
   // layout: docked right at ≥ 840 px wide, or landscape at ≥ 360 px tall (§4.5)
   const layout = () => {
@@ -187,7 +172,6 @@ export async function mountEditor(el, o = {}) {
     // moment behind (at most four times a second, and once more after the last change), so a slider's own frame is not spent on them
     if (drafting) { if (!dotsT) dotsT = window.setTimeout(dots, 250); } else { clearTimeout(dotsT); dotsT = 0; dots(); }
     corner?.refresh();
-    syncDial();
   };
   let docOff = deps.doc().onChange(changed), wasDocs = deps.onDocs();
   const offs = [deps.onSession(() => {
@@ -245,8 +229,6 @@ export async function mountEditor(el, o = {}) {
     tab: () => sheet.tab(), height: () => sheet.height(), setHeight: sheet.setHeight, room: () => sheet.alone(),
     unmount: () => {
       closeAll(); closeMore(); settle(); stopPicking(); clearTimeout(dotsT); dotsT = 0; d.destroy(); aim.end(); offKeys.f(); corner?.remove(); corner = null; document.removeEventListener('tools:aim', aimKey);
-      activeEvents.removeEventListener('active', syncDial);
-      deps.settingEvents.removeEventListener('change', syncDial);
       document.removeEventListener('keydown', keys); document.removeEventListener('tools:zoom', onZoom); document.removeEventListener('tools:tab', onTab);
       ro.disconnect(); offTap(); offAid(); offs.forEach((f) => f()); docOff?.(); offViewer(); root.remove(); popRoot(null); photoArea(null);
     },

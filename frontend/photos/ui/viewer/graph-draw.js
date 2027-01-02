@@ -140,6 +140,12 @@ function make(P, editNow, own) {
     clock = { key, at: performance.now(), told: new Set(), level: grid ? grid.levelFor(gv.zoom) : -1, cap: tier }; lastClocked = e; mark();
   };
   let lastClocked = /** @type {any} */ (null);
+  /** The edit of the picture on the screen: once the chip is done with it, not when it was handed over. */
+  let upE = /** @type {any} */ (null);
+  const up = (/** @type {any} */ l) => {
+    const q = P.graph?.engine?.backend?.device?.queue, is = () => { if (!vp || vp.layer !== l) return; upE = l.edit; D.stageEvents.dispatchEvent(new Event('layer')); };
+    if (q?.onSubmittedWorkDone) q.onSubmittedWorkDone().then(is, is); else is();
+  };
   /** A whole layer up: the first of its tier since the view came to rest, at 100 % (L0), is timed. @param {any} l */
   const timed = (l) => {
     if (!own || l.tier === 'draft' || l.edit !== lastClocked || clock.told.has(l.tier)) return;
@@ -282,7 +288,7 @@ function make(P, editNow, own) {
         margin: 0.1,
         onStage: (/** @type {any} */ s) => { info = { shown: s.shown, making: s.making, progress: s.making ? s.progress : 1, why: s.why || '', level: s.level ?? 0 }; tell(); },
         onPart: (/** @type {any} */ p) => { if (own && p.level === 0 && !clock.told.has('part')) { clock.told.add('part'); note('fine', performance.now() - clock.at, { stage: 'starfish', first: 1, graph: 1, ...held() }); } },   // (the first part of Starfish up: the whole is timed as before)
-        onLayer: (/** @type {any} */ l) => { clearErr(); captureBackdrop(l); timed(l); if (l.tier === 'draft') drafted(l.edit); afterLift(); seen = true; clearTimeout(dog); dog = 0; if (own) S?.graphShown?.(); if (present || flip.warm) scheduleWarm(); if (l.tier === 'draft' && drafting()) still(l.edit); },
+        onLayer: (/** @type {any} */ l) => { clearErr(); captureBackdrop(l); timed(l); if (l.tier === 'draft') drafted(l.edit); afterLift(); seen = true; clearTimeout(dog); dog = 0; if (own) { S?.graphShown?.(); up(l); } if (present || flip.warm) scheduleWarm(); if (l.tier === 'draft' && drafting()) still(l.edit); },
         onError: (/** @type {any} */ e) => {
           if (!seen) { fail(codeOf(e), e); return; }
           if (own) D.fault?.('draw', e, { step: `draw-${info.making || 'none'}`.slice(0, 24), level: info.level, seen: 1 });
@@ -347,6 +353,8 @@ function make(P, editNow, own) {
         ...(info.making ? { label: MAKING[info.making] } : {}) };   // (what is made, not the rung above what shows: a draft over Full is not "Making Anvil")
     },
     onStage: (fn) => { heard.add(fn); return () => heard.delete(fn); },
+    /** The edit the picture on the screen was made from. */
+    shownEdit: () => upE,
     async altFit(st, o) {
       const e = st ? D.editOf(st) : editNow(), level = Math.max(1, grid && view ? grid.levelFor(graphView().zoom) : 2);
       const r = await P.render({ edit: e, region: 'all', level, tier: 'full', purpose: 'view', output: SRGB8, light: !!o?.light });

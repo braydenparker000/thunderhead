@@ -60,6 +60,11 @@ let chromeEl = /** @type {HTMLElement | null} */ (null);
 const taps = /** @type {Set<() => void>} */ (new Set());
 /** Hears one quiet tap on the photo (tap.js: not a double tap, a hold, a pan, a pinch or a tool's own); returns what stops it. @param {() => void} fn */
 export const onTap = (fn) => { taps.add(fn); return () => taps.delete(fn); };
+/** The edit the picture on the screen was made from (null where nobody says), and each new picture told: a brush's wet paint
+ * stands until its stroke is in it (layers/wet.js). */
+export const shownEdit = () => /** @type {any} */ (deps.drawer()).shownEdit?.() || null;
+/** @param {() => void} fn @returns {() => void} */
+export const onShown = (fn) => { deps.stageEvents.addEventListener('layer', fn); return () => deps.stageEvents.removeEventListener('layer', fn); };
 /** Hears every move of the photo and every change of its layout; returns what stops it. @param {() => void} fn */
 export const on = (fn) => { fns.add(fn); return () => fns.delete(fn); };
 const told = () => { for (const f of fns) { try { f(); } catch (e) { console.error('viewer listener', e); } } };
@@ -219,7 +224,8 @@ export async function mount(el) {
   // said so, and the photo could not be zoomed under a mask, a spot or a drag on the photo)
   root.addEventListener('pointerdown', (e) => {
     measure(true);
-    if (slot && deps.fingers() <= 1) slot.dataset.zoom = e.target instanceof Element && e.target.closest('.vw-overlay:not([data-tool="none"]):not(.ly-crop)') ? 'tool' : '';
+    const t = e.target instanceof Element ? e.target : null, line = !!t?.closest('.vw-divider');
+    if (slot && (line || deps.fingers() <= 1)) slot.dataset.zoom = line || t?.closest('.vw-overlay:not([data-tool="none"]):not(.ly-crop)') ? 'tool' : '';   // (compare's line too, whichever finger is on it)
   }, { capture: true, passive: true });
   offs.push(swipe(root, slot, view));   // one finger across the photo at fit: the next or previous photo (swipe.js)
   offs.push(quietTap(root, () => { for (const f of taps) f(); }));   // one tap: the editor hides or shows its controls

@@ -5,6 +5,7 @@
 // page) never disagree. Hit areas are 44 px or more; every control has its label for a screen reader.
 import { h, icon, toast } from '../shell/dom.js';
 import { openSheet } from '../shell/sheet.js';
+import { slide } from '../controls/slide.js';
 import { setting, set, watch, changed } from '../../app/settings.js';
 
 /** @typedef {import('./catalogue.js').Def} Def */
@@ -73,7 +74,7 @@ export function row(d, o = {}) {
       head.querySelector('.ed-set-label')?.append(out);
       const parts = /** @type {HTMLElement[]} */ ([head]);
       if (d.kind === 'auto') parts.push(h('div', { class: 'ed-set-auto' }, h('span', {}, 'Auto'), toggle(`${id}-auto`, isAuto, (x) => put(d.key, x ? 'auto' : Number(r.value)), `${d.label}: Auto`)));
-      parts.push(r);
+      parts.push(slide(r));
       el.replaceChildren(...parts); el.classList.add('stack'); return;
     }
     if (d.kind === 'table') {

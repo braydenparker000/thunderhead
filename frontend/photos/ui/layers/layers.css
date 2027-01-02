@@ -109,6 +109,7 @@
 .ly-line.mid{stroke-dasharray:6 5}
 .ly-line.none{stroke:rgba(255,255,255,.72)}
 .ly-line.inner{stroke-dasharray:4 4;stroke:rgba(255,255,255,.82)}
+.ly-wet{opacity:.55;fill:none;stroke:rgb(232,33,41);stroke-linecap:round;stroke-linejoin:round}.ly-wet.grey{opacity:1;stroke:#fff}.ly-wet.erase{opacity:.3;stroke:#fff}
 .ly-line.brush-path{stroke-width:1.25}
 .ly-line.brush-path.erase{stroke:var(--ed-red-ink);stroke-dasharray:5 4}
 .ly-line.join{stroke-width:1;stroke-dasharray:3 3}

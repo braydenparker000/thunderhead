@@ -268,7 +268,10 @@ export const viewer = {
   },
   /** @param {string} css */ filter: (css) => (Vm() && typeof V.filter === 'function' ? V.filter(css) : mock.filter(css)),
   /** @param {() => void} fn */
-  on: (fn) => { if (V && typeof V.on === 'function') return V.on(fn); const a = mock.on(fn); const z = () => fn(); addEventListener('viewer:zoom', z); return () => { a(); removeEventListener('viewer:zoom', z); }; },
+  on: (fn) => { const off = V?.onShown?.(fn), on = viewer.moves(fn); return () => { off?.(); on(); }; },
+  /** The edit the shown picture was made from, where the viewer knows. */ shownEdit: () => Vm()?.shownEdit?.() || null,
+  /** @param {() => void} fn */
+  moves: (fn) => { if (V && typeof V.on === 'function') return V.on(fn); const a = mock.on(fn); const z = () => fn(); addEventListener('viewer:zoom', z); return () => { a(); removeEventListener('viewer:zoom', z); }; },
 };
 
 // ---- WP6: settings (the editor's own store), else this phone's localStorage ----

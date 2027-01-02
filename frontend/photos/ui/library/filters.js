@@ -8,6 +8,7 @@ import * as cols from './collections.js';
 import { FILMS } from './meta.js';
 import { LABELS, LABEL_INK, compile, isEmpty } from './model.js';
 import { h, icon, sheet, snack, confirm, words, count } from './dom.js';
+import { slide } from '../controls/slide.js';
 import { S, index, setFilter, redraw, bars, resize } from './screen.js';
 
 /** @typedef {import('./model.js').Filter} Filter */
@@ -95,7 +96,7 @@ export function moreSheet() {
     words('Sort', [{ v: 'taken', name: 'Taken' }, { v: 'added', name: 'Imported' }, { v: 'name', name: 'Name' }, { v: 'rating', name: 'Stars' }], () => [by()], (v) => sorted({ by: v[0] }), { multi: false }),
     words('Order', by() === 'name' ? [{ v: 'asc', name: 'A to Z' }, { v: 'desc', name: 'Z to A' }] : by() === 'rating' ? [{ v: 'desc', name: 'Most first' }, { v: 'asc', name: 'Fewest first' }] : [{ v: 'desc', name: 'Newest first' }, { v: 'asc', name: 'Oldest first' }], () => [S.sort.dir], (v) => sorted({ dir: v[0] }), { multi: false }),
     by() === 'taken' ? words('Group', [{ v: 'day', name: 'By day' }, { v: 'import', name: 'By import' }], () => [S.by], (v) => { S.by = v[0]; deps.setSetting('by', S.by); redraw(); }, { multi: false }) : h('section.lib-fsec', { 'aria-hidden': 'true' }),
-    h('section.lib-fsec', null, h('h3.lib-fsec-title', null, 'Size'), size)]);
+    h('section.lib-fsec', null, h('h3.lib-fsec-title', null, 'Size'), slide(size))]);
   draw();
   const row = (/** @type {string} */ name, /** @type {() => void} */ run) => h('button.lib-row', { onclick: go(run) }, h('span.lib-row-name', null, name), icon('right', 18));
   const s = sheet({ title: 'Library', body: h('div.lib-list.lib-menu', null, order,

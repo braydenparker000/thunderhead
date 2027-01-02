@@ -12,6 +12,7 @@ import * as deps from './deps.js';
 import * as store from './store.js';
 import { maskShown, setView, view } from './view.js';
 import { overlay, handle, line, ring, hit } from './overlay.js';
+import { paint } from './wet.js';
 import { h } from './dom.js';
 import { pinOf, drawn } from './model.js';
 import { startOf } from './add.js';
@@ -73,7 +74,9 @@ function draw(o) {
     }
   }
   if (m.kind === 'brush') {
-    const strokes = g?.kind === 'brush' && g.stroke ? [g.stroke] : [];   // (the one in hand: what is painted shows as the mask itself)
+    const mine = g?.kind === 'brush' && g.stroke ? g.stroke : null, all = m.strokes || [];
+    const wet = shown && paint(o, l.id, m.id, mine ? [...all.filter((/** @type {any} */ x) => x.id !== mine.id), mine] : all);
+    const strokes = mine && (!wet || mine.erase) ? [mine] : [];   // (its path as a line where its paint is not seen, and where it rubs out)
     const seenIds = new Set();
     for (let i = strokes.length - 1; i >= 0; i--) {
       const st = strokes[i];

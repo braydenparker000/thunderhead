@@ -231,27 +231,31 @@ function moreMenu() {
   menu(/** @type {HTMLElement} */ (bar.lastElementChild?.previousElementSibling || bar), rows, 'More');
 }
 
-// ---- the divider: 44 px to grab, a 1 px line; drag moves it, a double tap centres it -----------------------------------
+// ---- the divider: 44 px to grab, a 1 px line; drag moves it, a double tap centres it, a second finger zooms the photo instead -----------------------------------
 function buildDivider() {
   if (!ctx) return;
   divider = h('div', { class: 'vw-divider', role: 'slider', tabindex: '0', 'aria-label': 'Divider between A and B', 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('span', { class: 'vw-divider-line' }), h('span', { class: 'vw-divider-grip' }, icon('arrows-left-right', 18)));
   ctx.layer.after(divider);
-  let g = /** @type {null | { id: number, r: DOMRect }} */ (null), tapT = 0;
+  let g = /** @type {null | { id: number, r: DOMRect, x: number, y: number, at: number, moved: boolean }} */ (null), tapT = 0;
   divider.addEventListener('pointerdown', (e) => {
-    e.stopPropagation(); e.preventDefault();
-    if (performance.now() - tapT < 320) { at = 0.5; layout(); tapT = 0; return; }
-    tapT = performance.now();
-    g = { id: e.pointerId, r: /** @type {HTMLElement} */ (ctx?.root).getBoundingClientRect() };   // (measured once, at the start)
+    e.preventDefault();
+    if (g || !e.isPrimary) return;
+    if (e.timeStamp - tapT < 320) { at = 0.5; layout(); tapT = 0; return; }
+    tapT = e.timeStamp;
+    g = { id: e.pointerId, r: /** @type {HTMLElement} */ (ctx?.root).getBoundingClientRect(), x: e.clientX, y: e.clientY, at, moved: false };   // (measured once, at the start)
     try { divider?.setPointerCapture(e.pointerId); } catch { /* fine */ }
   });
   divider.addEventListener('pointermove', (e) => {
     if (!g || e.pointerId !== g.id || !spec) return;
-    e.stopPropagation();
-    at = Math.max(0.02, Math.min(0.98, spec.layout === 'split-h' ? (e.clientY - g.r.top) / g.r.height : (e.clientX - g.r.left) / g.r.width));
+    if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 4) return;
+    g.moved = true; tapT = 0;
+    at = Math.max(0.02, Math.min(0.98, g.at + (spec.layout === 'split-h' ? (e.clientY - g.y) / g.r.height : (e.clientX - g.x) / g.r.width)));   // (by the finger's travel: the line does not jump to it)
     layout();
   });
-  const up = (/** @type {PointerEvent} */ e) => { if (g && e.pointerId === g.id) { e.stopPropagation(); g = null; divider?.setAttribute('aria-valuenow', String(Math.round(at * 100))); } };
+  const up = (/** @type {PointerEvent} */ e) => { if (g && e.pointerId === g.id) { g = null; divider?.setAttribute('aria-valuenow', String(Math.round(at * 100))); } };
   divider.addEventListener('pointerup', up); divider.addEventListener('pointercancel', up);
+  const second = (/** @type {PointerEvent} */ e) => { if (!divider?.isConnected) { removeEventListener('pointerdown', second, true); return; } if (g && e.pointerId !== g.id) { at = g.at; g = null; layout(); } };   // (the two fingers are the zoom's, app/zoom.js)
+  addEventListener('pointerdown', second, { capture: true, passive: true });
   divider.addEventListener('keydown', (e) => {
     const d = { ArrowLeft: -0.05, ArrowUp: -0.05, ArrowRight: 0.05, ArrowDown: 0.05 }[e.key];
     if (d) { e.preventDefault(); at = Math.max(0.02, Math.min(0.98, at + d)); layout(); divider?.setAttribute('aria-valuenow', String(Math.round(at * 100))); }

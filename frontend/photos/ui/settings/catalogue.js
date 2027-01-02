@@ -112,8 +112,6 @@ export const CATALOGUE = [
   { key: 'defaults.cameraStarts', group: 'defaults', kind: 'bool', def: true,
     label: 'Your camera defaults', help: 'New photos start from the default you saved for their camera and lens.', reads: 'WP5 (starts.js)' },
   // Interface
-  { key: 'ui.input', group: 'interface', kind: 'choice', def: 'sliders', options: [['sliders', 'Sliders'], ['dial', 'Dial']],
-    label: 'Adjust with', help: 'The dial moves the slider you tapped last.', quiet: true, reads: 'WP7 (sheet input mode)' },
   { key: 'ui.haptics', group: 'interface', kind: 'bool', def: true,
     label: 'Haptics', help: 'A small tick at the start, at each end and when an export is done.', quiet: true, reads: 'all UI (app/haptic.js)', wired: 'th.s.photos.haptics (haptic.js)' },
   { key: 'ui.histogram', group: 'interface', kind: 'choice', def: 'rgb', options: [['rgb', 'RGB'], ['luma', 'Luma'], ['waveform', 'Waveform'], ['parade', 'Parade']],
@@ -132,8 +130,8 @@ export const CATALOGUE = [
     label: 'Double-tap the photo', help: 'At 100 % one pixel of the photo is one of the screen.', quiet: true, reads: 'WP10 (viewer)', wired: '100/200 → th.s.photos.double_tap (zoom.js)' },
   { key: 'ui.twoFingerUndo', group: 'interface', kind: 'bool', def: true,
     label: 'Two-finger tap to undo', help: 'Three fingers redo.', reads: 'WP10 (app/taps.js)', wired: 'app/taps.js hear()' },
-  { key: 'ui.sheetStart', group: 'interface', kind: 'choice', def: 'peek', options: [['peek', 'Low'], ['half', 'Half']],
-    label: 'Tool sheet opens at', help: 'How high the tools stand when a photo opens.', quiet: true, reads: 'WP7 (ui/editor/sheet.js)' },
+  { key: 'ui.sheetStart', group: 'interface', kind: 'choice', def: 'peek', options: [['peek', 'Strip'], ['half', 'All controls']],
+    label: 'Tools open with', help: 'The strip, or the full list of controls.', quiet: true, reads: 'WP7 (ui/editor/sheet.js)' },
   // Export
   { key: 'export.recipes', group: 'export', kind: 'recipes', def: startRecipes(),
     label: 'Recipes', help: 'Every recipe that is on makes a file.', reads: 'WP4 (Export screen, recipesToJobs)' },

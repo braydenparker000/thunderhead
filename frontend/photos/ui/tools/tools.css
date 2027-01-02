@@ -332,13 +332,4 @@
 .t2-sheet-body .t2-q{margin:4px 16px 8px}
 .t2-q-c.tip{grid-column:1/-1;display:flex;flex-direction:row-reverse;justify-content:flex-end;align-items:baseline;gap:8px;padding:6px 0 7px 9px}.t2-q-c.tip b{color:var(--ed-ink-2)}
 
-/* ---- the dial (input mode) ---- */
-.t2-dial{padding:4px 12px 8px}
-.t2-dial-window{height:36px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-radius:var(--ed-r-m);background:var(--ed-window-fill);box-shadow:var(--ed-window-shadow)}
-.t2-dial-name{font-size:var(--ed-fs-label);font-weight:500;color:var(--ed-ink-3)}
-.t2-dial-val{font-size:var(--ed-fs-body);font-weight:var(--ed-w-value);color:var(--ed-ink-on)}
-.t2-dial-wheel{position:relative;height:56px;margin-top:6px;overflow:hidden;border-radius:var(--ed-r-m);touch-action:none;background:linear-gradient(180deg,#1a1a1a,#2c2c2c 50%,#141414);box-shadow:var(--ed-key-shadow)}
-.t2-dial-knurl{position:absolute;left:0;top:6px;bottom:6px;width:calc(100% + 48px);background:repeating-linear-gradient(90deg,rgba(255,255,255,0.14) 0 2px,rgba(0,0,0,0.5) 2px 4px,transparent 4px 12px);will-change:transform;
-  -webkit-mask-image:linear-gradient(90deg,transparent,#000 20%,#000 80%,transparent);mask-image:linear-gradient(90deg,transparent,#000 20%,#000 80%,transparent)}
-
 @media (prefers-reduced-motion:reduce){.t2-sl-step,.t2-switch-knob,.t2-sl-thumb{transition:none}}

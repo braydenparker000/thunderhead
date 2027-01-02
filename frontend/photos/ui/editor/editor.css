@@ -174,10 +174,6 @@ html[data-drafting] .t2-hg{-webkit-backdrop-filter:none;backdrop-filter:none}
 .t2-ed[data-layout="docked"] .t2-subs{padding-top:10px}
 .t2-ed[data-layout="docked"] .t2-sheet-body{padding-bottom:40px}
 
-/* ---- the dial input mode ---- */
-.t2-ed.dial-mode[data-layout="portrait"] .t2-peek{display:none}
-.t2-dial-slot{flex:none;order:8;border-top:1px solid var(--ed-line)}
-
 /* a table of signs: the ⋯ menu, what to copy */
 .t2-tb{display:grid;grid-template-columns:repeat(3,1fr);border:var(--ed-hl) solid var(--ed-line);border-radius:var(--ed-r-l);overflow:hidden;margin-bottom:6px}
 .t2-tb.four{grid-template-columns:repeat(4,1fr)}

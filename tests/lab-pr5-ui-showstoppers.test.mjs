@@ -45,11 +45,7 @@ test('pace.js clears runOn on blur/visibilitychange and returns working unsubscr
   }
 });
 
-test('PR 5 Track A source invariants: dial, graph-draw, pick, screen, tools, layers, viewer, session', () => {
-  const dial = read('frontend/photos/ui/controls/dial.js');
-  assert.match(dial, /lostpointercapture/);
-  assert.match(dial, /destroy\(\)/);
-
+test('PR 5 Track A source invariants: graph-draw, pick, screen, tools, layers, viewer, session', () => {
   const gdraw = read('frontend/photos/ui/viewer/graph-draw.js');
   assert.match(gdraw, /vp\.moving\(!resting\)/, 'pan/pinch suppresses render while fingers move photo');
   assert.match(gdraw, /th-graph-lost/);
