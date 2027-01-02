@@ -202,14 +202,6 @@ html[data-drafting] .vw-chrome *{backdrop-filter:none;-webkit-backdrop-filter:no
 .vw-sv-labels i{width:14px;height:14px;border-radius:50%;opacity:0.55}
 .vw-sv-labels>button[aria-pressed=true] i{opacity:1;box-shadow:0 0 0 2px #fff}
 
-/* the loupe */
-.vw-loupe{position:absolute;inset:0;overflow:hidden;background:#000;touch-action:none;z-index:5}
-.vw-lp-inner{position:absolute;left:0;top:0;will-change:transform}
-.vw-lp-img{display:block;width:100%;height:100%}
-.vw-lp-fine{position:absolute;image-rendering:pixelated}
-.vw-lp-fine[hidden]{display:none}
-.vw-lp-tag{position:absolute;right:10px;top:10px;padding:4px 9px;border-radius:var(--ed-r-pic);background:rgba(14,14,14,0.74);font:500 12px/1.2 var(--ed-font);color:#fff}
-
 /* verify's sheet */
 .vw-vf-layer{position:fixed;inset:0;z-index:60;background:var(--ed-scrim,rgba(0,0,0,0.5));display:flex;align-items:flex-end;justify-content:center}
 .vw-vf-sheet{width:min(100%,720px);max-height:88vh;overflow:auto;background:var(--ed-surface-2,#1b1b1b);border-radius:var(--ed-r-sheet) var(--ed-r-sheet) 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));color:var(--ed-ink);font:500 13px/1.35 var(--ed-font)}

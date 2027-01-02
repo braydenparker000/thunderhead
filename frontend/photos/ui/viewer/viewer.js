@@ -8,8 +8,7 @@
 // the layout while a finger moves, and only transform and opacity change then.
 //
 // Exported (§7.2): mount(el) → unmount; overlay(name, el) → remove; transform(); toPicture(clientX, clientY) → { u, v };
-// fromPicture(u, v) → { x, y }; on(fn) → off; zoomTo(stop); toggleZoom(); holdBefore(on); setBefore(fn); loupe(host, id,
-// { zoom }); compareKey(); onTap(fn) → off (one quiet tap on the photo: tap.js); bus events `viewer:zoom` { zoom, cx, cy } and `viewer:stage` { shown, making, why }.
+// fromPicture(u, v) → { x, y }; on(fn) → off; zoomTo(stop); toggleZoom(); holdBefore(on); setBefore(fn); compareKey(); onTap(fn) → off (one quiet tap on the photo: tap.js); bus events `viewer:zoom` { zoom, cx, cy } and `viewer:stage` { shown, making, why }.
 import * as deps from './deps.js';
 import * as M from './view-math.js';
 import { h, icon } from '../shell/dom.js';
@@ -17,7 +16,6 @@ import { badge as makeBadge } from './badge.js';
 import { minimap as makeMap } from './minimap.js';
 import { aids as makeAids } from './overlays.js';
 import * as cmp from './compare.js';
-import { loupe as openLoupe } from './loupe.js';
 import { swipe } from './swipe.js';
 import { quietTap } from './tap.js';
 import './survey.js';   // listens for `library:survey` from the first moment the viewer is loaded
@@ -128,9 +126,6 @@ export function holdBefore(on) {
 /** WP8's hook: what before/after compares with (the edit without the selected layer); null puts back the original.
  * @param {(() => any) | null} fn */
 export function setBefore(fn) { before = fn || (() => deps.stateOf({ kind: 'original', id: 'original', name: 'Original' }) || deps.S?.versions?.()[0]?.st || null); }
-
-/** The Library's loupe (§4.6): a photo at 100 % without opening the editor. @param {HTMLElement} el @param {string} id @param {{ zoom?: number }} [o] */
-export const loupe = (el, id, o = {}) => openLoupe(el, id, o);
 
 /** Compare's key for the top bar (WP7's slots): enters compare, or leaves it. */
 export function compareKey() {

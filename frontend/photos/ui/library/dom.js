@@ -83,6 +83,24 @@ export function snack(text, o = {}) {
   return el;
 }
 
+/** @typedef {{ v: any, name: string, short?: string, n?: number, ink?: string }} Word `short` what it shows where its row already says the rest; `n` a count after it; `ink` a colour in the word's place */
+const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a) === JSON.stringify(b);
+/** A row of words to choose from, the one in use on a red line: the row's own name first. `multi` many at once, else one;
+ * `any` the word for none of them (left out: one is always on). A row longer than the screen is drawn along.
+ * @param {string} label @param {Word[]} opts @param {() => any[]} get @param {(v: any[]) => void} set @param {{ multi?: boolean, any?: string }} [o] */
+export function words(label, opts, get, set, { multi = true, any = '' } = {}) {
+  const press = (/** @type {Word | null} */ o) => { const now = get(), has = o && now.some((x) => same(x, o.v)); set(!o ? [] : multi ? (has ? now.filter((x) => !same(x, o.v)) : [...now, o.v]) : has && any ? [] : [o.v]); paint(); };
+  const none = any ? h('button.lib-tog', { 'aria-label': `${label}: ${any}`, onclick: () => press(null) }, any) : null;
+  const keys = opts.map((o) => h('button.lib-tog', { 'aria-label': o.short || o.ink || o.n ? `${o.name}${o.n ? `, ${o.n}` : ''}` : null, onclick: () => press(o) },
+    o.ink ? h('i.lib-tog-dot', { style: { background: o.ink } }) : o.short || o.name, o.n ? h('span.lib-tog-n', null, o.n.toLocaleString('en-US')) : null));
+  const row = h('div.lib-tog-row', { role: 'group', 'aria-label': label }, none, ...keys);
+  const on = (/** @type {HTMLElement | null} */ b, /** @type {boolean} */ y) => { b?.classList.toggle('on', y); b?.setAttribute('aria-pressed', String(y)); };
+  const paint = () => { const now = get(); on(none, !now.length); keys.forEach((b, i) => on(b, now.some((x) => same(x, opts[i].v)))); };
+  paint();
+  requestAnimationFrame(() => { const b = /** @type {HTMLElement | null} */ (row.querySelector('.lib-tog.on')); if (b && b.offsetLeft + b.offsetWidth > row.clientWidth) row.scrollLeft = b.offsetLeft - row.clientWidth / 2; });
+  return h('section.lib-fsec', null, h('h3.lib-fsec-title', null, label), row);
+}
+
 /** A number with its noun: 1 photo, 3 photos. @param {number} n @param {string} w */
 export const count = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`;
 /** Bytes as people read them: 820 MB, 3.4 GB. @param {number} b */

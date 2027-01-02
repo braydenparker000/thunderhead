@@ -13,13 +13,13 @@
  *   placeholder?: string, quiet?: boolean, adv?: boolean, wired?: string, more?: 'styles' }} Def */
 
 /** The pages, in order, with what each holds in a line (read out, and searched; the home shows how each stands now). */
-export const GROUPS = /** @type {{ id: GroupId, title: string, line: string, icon: string }[]} */ ([
-  { id: 'rendering', title: 'Rendering', line: 'How the photo is shown on this screen', icon: 'tone' },
-  { id: 'defaults', title: 'Defaults', line: 'How a photo starts the first time it opens', icon: 'sliders-horizontal' },
-  { id: 'interface', title: 'Interface', line: 'Sliders or dial, haptics, histogram, gestures', icon: 'hand-pointing' },
-  { id: 'export', title: 'Export recipes', line: 'Sizes, formats and sharpening you export with', icon: 'export' },
-  { id: 'storage', title: 'Storage', line: 'Space used, caches, backup to a file', icon: 'disk' },
-  { id: 'diagnostics', title: 'Diagnostics', line: 'Self-test, timings, engine', icon: 'waveform' },
+export const GROUPS = /** @type {{ id: GroupId, title: string, line: string }[]} */ ([
+  { id: 'interface', title: 'Editor', line: 'Sliders or dial, haptics, histogram, gestures' },
+  { id: 'defaults', title: 'New photos', line: 'How a photo starts the first time it opens' },
+  { id: 'rendering', title: 'Screen', line: 'How the photo is shown on this screen' },
+  { id: 'export', title: 'Export', line: 'Sizes, formats and sharpening you export with' },
+  { id: 'storage', title: 'Storage', line: 'Space used, caches, backup to a file' },
+  { id: 'diagnostics', title: 'Diagnostics', line: 'Self-test, timings, engine' },
 ]);
 
 /** One export recipe (§5.2).

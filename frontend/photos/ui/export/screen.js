@@ -1,7 +1,7 @@
 // @ts-check
 // The Export screen (docs/design/EDITOR-ARCHITECTURE.md §3.1, §5.2): for the open photo (from the editor) or the
-// Library's selection. One page before it runs: the photos themselves, the recipes, each with its switch (several on at
-// once), a tap edits one in place (edit.js, over this screen; Back closes it), New recipe (a blank one or a starter);
+// Library's selection. One page before it runs: the photos themselves, the recipes as tiles, a tap turning each on or off (several on at
+// once), its sign opening it in place (edit.js, over this screen; Back closes it), New recipe (a blank one or a starter);
 // the Detail a RAW is made with; where the files go, when there is a choice; and at the foot what the button will make:
 // about how many bytes, how long, and whether the browser's storage has the room. Then the running and done views
 // (run.js). Every call out of the package goes through deps.js.
@@ -60,17 +60,17 @@ function planView() {
   body.replaceChildren(
     kept ? resumeCard(kept) : '',
     first ? photosRow() : '',
-    section(null, 'Recipes',
-      h('div', { class: 'xp-recipes' }, ...list.map((r) => recipeRow(r, extraFor(r, xs[r.id]), first))),
+    h('div', { class: 'xp-recipes', role: 'group', 'aria-label': 'Recipes' }, ...list.map((r) => recipeTile(r, extraFor(r, xs[r.id]), first)),
       h('button', { type: 'button', class: 'xp-new', disabled: list.length >= 24, onclick: newRecipe }, icon('plus', 20), h('span', {}, 'New recipe'))),
     // (a JPEG has no choice of detail: nothing is shown)
     S.star.can || (S.star.why && !S.star.plain) ? section(S.star.can ? detailChoice(d) : null, 'Detail',
       S.star.can ? h('p', { class: 'xp-sub' }, detailWays().find(([k]) => k === d)?.[2] || '') : null, S.star.why ? h('p', { class: 'xp-sub' }, S.star.why) : null) : '',
     deps.canPickFolder() ? section(destChoice(), 'Save to', S.dest.kind === 'folder' ? h('button', { type: 'button', class: 'xp-link', onclick: pickDest }, 'Choose another folder') : null) : '');
   body.scrollTop = top;
-  foot.replaceChildren(...(sum.files ? [sumLine(sum, ms, best, sensor)] : []),
-    ...(first && last.length && !same ? [h('button', { type: 'button', class: 'xp-btn', onclick: () => go(list.filter((r) => last.includes(r.id))) }, `Same as last time: ${last.map((id) => list.find((r) => r.id === id)?.name).join(', ')}`)] : []),
-    h('button', { type: 'button', class: 'xp-go', disabled: !on.length || !first, onclick: () => go(on) }, !first ? 'Nothing to export' : !on.length ? 'Turn a recipe on' : `Export ${count(sum.files, 'file')}`));
+  foot.replaceChildren(...(first && last.length && !same ? [h('button', { type: 'button', class: 'xp-btn xp-last', onclick: () => go(list.filter((r) => last.includes(r.id))) }, `Same as last time: ${last.map((id) => list.find((r) => r.id === id)?.name).join(', ')}`)] : []),
+    ...(sum.files ? tight(sum, best, sensor) : []),
+    h('div', { class: 'xp-foot-row' }, sum.files ? sumLine(sum, ms) : null,
+      h('button', { type: 'button', class: 'xp-go', disabled: !on.length || !first, onclick: () => go(on) }, !first ? 'Nothing to export' : !on.length ? 'Choose a recipe' : `Export ${count(sum.files, 'file')}`)));
 }
 /** A part of the page: its name, a choice beside it where it has one, and what is under it. @param {HTMLElement | null} choice @param {string} title @param {...(Node | null)} kids */
 const section = (choice, title, ...kids) => h('section', { class: 'xp-sec' }, h('div', { class: 'xp-h' }, h('h2', {}, title), choice), ...kids);
@@ -80,14 +80,14 @@ function photosRow() {
   return h('div', { class: `xp-photos${one ? ' one' : ''}`, 'aria-hidden': 'true' }, ...S.photos.slice(0, 12).map((p) => h('img', { class: 'xp-photo', src: deps.thumb(p.id) || null, alt: '', decoding: 'async', draggable: 'false' })));
 }
 
-/** A recipe: its name, what it makes of this photo, and its switch. @param {Recipe} r @param {any} x @param {PhotoInfo | undefined} first */
-function recipeRow(r, x, first) {
+/** A recipe: its name, what it makes of this photo, on or off by a tap, and the sign that opens it. @param {Recipe} r @param {any} x @param {PhotoInfo | undefined} first */
+function recipeTile(r, x, first) {
   const s = first ? sizeOf(r, x, first.w, first.h) : null, bits = r.format === 'tiff' || (r.format === 'png' && r.depth === 16) ? 16 : 8;
-  const line = [`${r.format.toUpperCase()}${r.format === 'jpeg' ? (r.hdr ? ' HDR' : '') : ` ${bits}-bit`}`, s ? dims(s) : '', s ? mb(bytesOf(/** @type {any} */ ({ ...s, format: r.format, quality: r.quality, bits }))) : ''].filter(Boolean).join(', ');
-  const main = h('button', { type: 'button', class: 'xp-rc-main', 'aria-label': `Edit ${r.name}`, onclick: () => openEditor(r.id, S.el, first) },
-    h('span', { class: 'xp-rc-name' }, r.name), h('span', { class: 'xp-rc-line' }, line));
-  const sw = deps.toggle(`xp-on-${r.id}`, r.on, (v) => deps.set('export.recipes', recipes().map((y) => (y.id === r.id ? { ...y, on: v } : y))), `Export with ${r.name}`);
-  return h('div', { class: `xp-rc${r.on ? ' on' : ''}`, dataset: { id: r.id } }, main, sw);
+  const kind = `${r.format.toUpperCase()} ${r.format === 'jpeg' ? `${r.quality}${r.hdr ? ' HDR' : ''}` : `${bits}-bit`}`, size = s ? `${dims(s)}` : '';
+  const main = h('button', { type: 'button', role: 'switch', id: `xp-on-${r.id}`, class: 'xp-rc-main', 'aria-checked': String(r.on), 'aria-label': `Export with ${r.name}`, 'aria-description': [kind, size].filter(Boolean).join(', '),
+    onclick: () => void deps.set('export.recipes', recipes().map((y) => (y.id === r.id ? { ...y, on: !y.on } : y))) },
+  h('span', { class: 'xp-rc-name' }, r.name), h('span', { class: 'xp-rc-line' }, `${kind}\n${size}`), h('span', { class: 'xp-rc-tick' }, icon('check', 13)));
+  return h('div', { class: `xp-rc${r.on ? ' on' : ''}`, dataset: { id: r.id } }, main, h('button', { type: 'button', class: 'xp-rc-edit', 'aria-label': `Edit ${r.name}`, onclick: () => openEditor(r.id, S.el, first) }, icon('sliders-horizontal', 17)));
 }
 /** New recipe: a starter not there yet, or a copy of the first to change. */
 function newRecipe() {
@@ -111,13 +111,15 @@ const destChoice = () => deps.segmented('Save to', [['downloads', 'Downloads'], 
   if (k === 'folder') { if (S.folder) toFolder(); else void pickDest(); } else { S.dest = { kind: 'downloads' }; keepDest('downloads'); draw(); }
 });
 
-/** What the button will make, over it: about how many bytes, how long, and what is in the way.
- * @param {ReturnType<typeof summary>} sum @param {number | null} ms @param {boolean} best @param {number} sensor */
-function sumLine(sum, ms, best, sensor) {
-  const need = sum.bytes + (best ? sensor * 8 / Math.max(1, sum.photos) : 0), tight = S.room !== null && S.room < need * 1.5;
-  const made = S.made >= 0.01 ? `${Math.round(S.made * 100)} % is made already` : '';
-  return h('div', { class: 'xp-sum' }, h('p', {}, [`About ${mb(sum.bytes)}`, ms === null ? '' : deps.about(ms), made].filter(Boolean).join(', ')),
-    tight ? h('p', { class: 'warn' }, `Space is tight: ${mb(/** @type {number} */ (S.room))} free, and this needs about ${mb(need)} while it works.`) : null);
+/** What the button will make, beside it: about how many bytes, and how long. @param {ReturnType<typeof summary>} sum @param {number | null} ms */
+function sumLine(sum, ms) {
+  const made = S.made >= 0.01 ? `${Math.round(S.made * 100)} % is made` : '';
+  return h('div', { class: 'xp-sum' }, h('p', { 'aria-label': `About ${mb(sum.bytes)}` }, mb(sum.bytes)), made || ms !== null ? h('p', {}, made || deps.about(/** @type {number} */ (ms))) : null);
+}
+/** What is in the way: the room left on the phone. @param {ReturnType<typeof summary>} sum @param {boolean} best @param {number} sensor */
+function tight(sum, best, sensor) {
+  const need = sum.bytes + (best ? sensor * 8 / Math.max(1, sum.photos) : 0);
+  return S.room !== null && S.room < need * 1.5 ? [h('p', { class: 'xp-warn' }, `Space is tight: ${mb(S.room)} free, and this needs about ${mb(need)} while it works.`)] : [];
 }
 
 /** Carries on from the plan an export left. */

@@ -1,44 +1,16 @@
 // @ts-check
 // The Library's sheets for what it shows (EDITOR-ARCHITECTURE.md §4.6): the filter sheet (every part of a filter,
-// combinable, with the count it would show as it is set, and "Save as smart collection"), the sort sheet, the
-// collections sheet (all photos, albums, smart collections; new, rename, delete) and the ⋯ menu (the tile size,
-// Storage, Settings: what has a key on the screen is not said again there).
+// combinable, with the count it would show as it is set, and "Save as smart collection"), the
+// collections sheet (all photos, albums, smart collections; new, rename, delete) and the ⋯ menu (the order, the tile
+// size, Storage, Settings: what has a key on the screen is not said again there).
 import * as deps from './deps.js';
 import * as cols from './collections.js';
 import { FILMS } from './meta.js';
-import { LABELS, LABEL_INK, SORTS, compile, isEmpty } from './model.js';
-import { h, icon, sheet, snack, confirm } from './dom.js';
+import { LABELS, LABEL_INK, compile, isEmpty } from './model.js';
+import { h, icon, sheet, snack, confirm, words, count } from './dom.js';
 import { S, index, setFilter, redraw, bars, resize } from './screen.js';
 
 /** @typedef {import('./model.js').Filter} Filter */
-/** @typedef {{ v: any, name: string, short?: string, n?: number, ink?: string, ic?: string }} Opt `short` what the key shows where its row already says the rest */
-const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a) === JSON.stringify(b);
-/** A row of keys; `multi` many at once, else one (tapped again: none). `look`: free pills (the lists, as long as they
- * are), `even` (a few, sharing the width), `ink` (colours alone), or `line` (its title beside it, Yes and No).
- * @param {string} label @param {Opt[]} opts @param {() => any[]} get @param {(v: any[]) => void} set @param {{ multi?: boolean, look?: '' | 'even' | 'ink' | 'line' }} [o] */
-function toggles(label, opts, get, set, { multi = true, look = '' } = {}) {
-  const row = h(`div.lib-tog-row${look ? `.${look}` : ''}`, { role: 'group', 'aria-label': label });
-  const paint = () => row.replaceChildren(...opts.map((o) => {
-    const on = get().some((x) => same(x, o.v));
-    return h(`button.lib-tog${on ? '.on' : ''}`, { 'aria-pressed': String(on), 'aria-label': o.short || o.ink ? o.name : null, onclick: () => { const now = get(), has = now.some((x) => same(x, o.v)); set(multi ? (has ? now.filter((x) => !same(x, o.v)) : [...now, o.v]) : has ? [] : [o.v]); paint(); } },
-      o.ic ? icon(o.ic, 20) : null, o.ink ? h('i.lib-tog-dot', { style: { background: o.ink } }) : null, look === 'ink' ? null : o.short || o.name, o.n ? h('span.lib-tog-n', null, o.n.toLocaleString('en-US')) : null);
-  }));
-  paint();
-  return h(`section.lib-fsec${look === 'line' ? '.line' : ''}`, null, label ? h('h3.lib-fsec-title', null, label) : null, row);
-}
-/** The rating: five stars, a tap on the third asks for three or more (again: any), and a key for those with none.
- * @param {() => number | undefined} get @param {(v: number | undefined) => void} set */
-function rating(get, set) {
-  const row = h('div.lib-fstars', { role: 'group', 'aria-label': 'Rating' }), said = h('span.lib-fsec-said');
-  const paint = () => {
-    const now = get() || 0;
-    said.textContent = now < 0 ? 'No stars' : !now ? 'Any' : now === 5 ? '5 stars' : `${now} or more`;
-    const key = (/** @type {number} */ n, /** @type {string} */ name, /** @type {any} */ kid) => h(`button.${n < 0 ? 'lib-tog' : 'lib-fstar'}${now === n || (n > 0 && n <= now) ? '.on' : ''}`, { 'aria-pressed': String(now === n), 'aria-label': name, onclick: () => { set(now === n ? undefined : n); paint(); } }, kid);
-    row.replaceChildren(...[1, 2, 3, 4, 5].map((n) => key(n, `${n} star${n > 1 ? 's' : ''}${n < 5 ? ' or more' : ''}`, icon('star-fill', 28))), key(-1, 'No stars', 'None'));
-  };
-  paint();
-  return h('section.lib-fsec', null, h('h3.lib-fsec-title', null, 'Rating', said), row);
-}
 /** Two numbers, low and high. @param {string} label @param {[number, number] | null} range @param {() => [number, number] | undefined} get @param {(v: [number, number] | undefined) => void} set */
 function between(label, range, get, set) {
   if (!range) return null;
@@ -56,26 +28,26 @@ export function filterSheet() {
   let f = { ...S.filter };
   const facets = index.facets(), rows = [...index.rows.values()], show = h('button.lib-btn.primary');
   const set = (/** @type {Partial<Filter>} */ patch) => { f = { ...f, ...patch }; for (const [k, v] of Object.entries(f)) if (v == null || (Array.isArray(v) && !v.length)) delete /** @type {any} */ (f)[k]; tally(); };
-  const tally = () => { const t = compile(f, { inCollection: (r, id) => cols.has(r.id, id, (rule) => compile(rule)(r)) }); let n = 0; for (const r of rows) if (t(r)) n++; show.textContent = `Show ${n.toLocaleString('en-US')}`; };
+  const tally = () => { const t = compile(f, { inCollection: (r, id) => cols.has(r.id, id, (rule) => compile(rule)(r)) }); let n = 0; for (const r of rows) if (t(r)) n++; show.textContent = `Show ${count(n, 'photo')}`; };
   const from = /** @type {HTMLInputElement} */ (h('input.lib-num.date', { type: 'date', value: dayIn(f.from), 'aria-label': 'From the day', onchange: (/** @type {Event} */ e) => { const v = /** @type {HTMLInputElement} */ (e.target).value; set({ from: v ? new Date(`${v}T00:00`).getTime() : undefined }); } }));
   const to = /** @type {HTMLInputElement} */ (h('input.lib-num.date', { type: 'date', value: dayIn(f.to), 'aria-label': 'To the day', onchange: (/** @type {Event} */ e) => { const v = /** @type {HTMLInputElement} */ (e.target).value; set({ to: v ? new Date(`${v}T23:59:59.999`).getTime() : undefined }); } }));
   const listOf = (/** @type {{ name: string, n: number }[]} */ l) => l.map((x) => ({ v: x.name, name: x.name, n: x.n }));
   const body = h('div.lib-filters', null,
-    toggles('Flag', [{ v: 'pick', name: 'Picks', ic: 'pick' }, { v: 'none', name: 'Unflagged' }, { v: 'reject', name: 'Rejects', ic: 'reject' }], () => f.flag || [], (v) => set({ flag: v }), { look: 'even' }),
-    rating(() => f.rating, (v) => set({ rating: v })),
-    toggles('Color label', LABELS.map((l) => ({ v: l, name: l[0].toUpperCase() + l.slice(1), ink: LABEL_INK[l] })), () => f.labels || [], (v) => set({ labels: v }), { look: 'ink' }),
-    toggles('Edited', [{ v: true, name: 'Edited', short: 'Yes' }, { v: false, name: 'Not edited', short: 'No' }], () => (f.edited == null ? [] : [f.edited]), (v) => set({ edited: v[0] }), { multi: false, look: 'line' }),
-    toggles('Exported', [{ v: true, name: 'Exported', short: 'Yes' }, { v: false, name: 'Not exported', short: 'No' }], () => (f.exported == null ? [] : [f.exported]), (v) => set({ exported: v[0] }), { multi: false, look: 'line' }),
-    toggles('File', [{ v: 'raf', name: 'RAF' }, { v: 'jpeg', name: 'JPEG' }, { v: 'stack', name: 'Merged' }], () => f.kind || [], (v) => set({ kind: v }), { look: 'even' }),
-    facets.cameras.length ? toggles('Camera', listOf(facets.cameras), () => f.camera || [], (v) => set({ camera: v })) : null,
-    facets.lenses.length ? toggles('Lens', listOf(facets.lenses), () => f.lens || [], (v) => set({ lens: v })) : null,
-    facets.films.length ? toggles('Film simulation', listOf(facets.films).sort((a, b) => FILMS.indexOf(a.v) - FILMS.indexOf(b.v)), () => f.film || [], (v) => set({ film: v })) : null,
+    words('Flag', [{ v: 'pick', name: 'Picks' }, { v: 'reject', name: 'Rejects' }, { v: 'none', name: 'Unflagged' }], () => f.flag || [], (v) => set({ flag: v }), { any: 'Any' }),
+    words('Stars', [...[1, 2, 3, 4].map((n) => ({ v: n, name: `${n} star${n > 1 ? 's' : ''} or more`, short: `${n}+` })), { v: 5, name: '5 stars', short: '5' }, { v: -1, name: 'No stars', short: 'None' }], () => (f.rating ? [f.rating] : []), (v) => set({ rating: v[0] }), { multi: false, any: 'Any' }),
+    words('Edits', [{ v: true, name: 'Edited' }, { v: false, name: 'Not edited', short: 'Untouched' }], () => (f.edited == null ? [] : [f.edited]), (v) => set({ edited: v[0] }), { multi: false, any: 'Any' }),
+    words('Exported', [{ v: true, name: 'Exported', short: 'Yes' }, { v: false, name: 'Not exported', short: 'No' }], () => (f.exported == null ? [] : [f.exported]), (v) => set({ exported: v[0] }), { multi: false, any: 'Any' }),
+    words('Label', LABELS.map((l) => ({ v: l, name: l[0].toUpperCase() + l.slice(1), ink: LABEL_INK[l] })), () => f.labels || [], (v) => set({ labels: v }), { any: 'Any' }),
+    words('File', [{ v: 'raf', name: 'RAF' }, { v: 'jpeg', name: 'JPEG' }, { v: 'stack', name: 'Merged' }], () => f.kind || [], (v) => set({ kind: v }), { any: 'Any' }),
+    facets.films.length ? words('Film', listOf(facets.films).sort((a, b) => FILMS.indexOf(a.v) - FILMS.indexOf(b.v)), () => f.film || [], (v) => set({ film: v }), { any: 'Any' }) : null,
+    facets.cameras.length ? words('Camera', listOf(facets.cameras), () => f.camera || [], (v) => set({ camera: v }), { any: 'Any' }) : null,
+    facets.lenses.length ? words('Lens', listOf(facets.lenses), () => f.lens || [], (v) => set({ lens: v }), { any: 'Any' }) : null,
     between('ISO', /** @type {[number, number] | null} */ (facets.iso), () => f.iso, (v) => set({ iso: v })),
-    between('Focal length (mm)', /** @type {[number, number] | null} */ (facets.focal), () => f.focal, (v) => set({ focal: v })),
+    between('Focal mm', /** @type {[number, number] | null} */ (facets.focal), () => f.focal, (v) => set({ focal: v })),
     h('section.lib-fsec', null, h('h3.lib-fsec-title', null, 'Taken'), h('div.lib-range', null, from, h('span', null, 'to'), to)),
-    cols.list().length ? toggles('Collection', cols.list().map((c) => ({ v: c.id, name: c.name })), () => (f.collection ? [f.collection] : []), (v) => set({ collection: v[0] }), { multi: false }) : null,
-    facets.keywords.length ? toggles('Keyword', listOf(facets.keywords), () => f.keyword || [], (v) => set({ keyword: v })) : null,
-    toggles('More', [{ v: 'burst', name: 'In a burst' }, { v: 'missing', name: 'Original missing' }], () => [...(f.burst ? ['burst'] : []), ...(f.missing ? ['missing'] : [])], (v) => set({ burst: v.includes('burst') || undefined, missing: v.includes('missing') || undefined }), { look: 'even' }));
+    cols.list().length ? words('Collection', cols.list().map((c) => ({ v: c.id, name: c.name })), () => (f.collection ? [f.collection] : []), (v) => set({ collection: v[0] }), { multi: false, any: 'Any' }) : null,
+    facets.keywords.length ? words('Keyword', listOf(facets.keywords), () => f.keyword || [], (v) => set({ keyword: v }), { any: 'Any' }) : null,
+    words('Only', [{ v: 'burst', name: 'In a burst' }, { v: 'missing', name: 'Original missing' }], () => [...(f.burst ? ['burst'] : []), ...(f.missing ? ['missing'] : [])], (v) => set({ burst: v.includes('burst') || undefined, missing: v.includes('missing') || undefined })));
   show.addEventListener('click', () => { s.close(); setFilter(f); });
   body.append(h('button.lib-row', { onclick: () => saveSmart(f, () => s.close()) }, icon('plus', 20), h('span.lib-row-name', null, 'Save as smart collection')));
   const s = sheet({ title: 'Filter', body, foot: h('div.lib-row-end', null, h('button.lib-text-btn', { onclick: () => { s.close(); setFilter(f.collection ? { collection: f.collection } : {}); } }, 'Clear all'), show) });
@@ -89,15 +61,6 @@ export function saveSmart(f, after) {
   const name = /** @type {HTMLInputElement} */ (h('input.lib-input', { placeholder: 'Name', 'aria-label': 'Smart collection’s name', maxlength: '60', autofocus: true }));
   const s = sheet({ title: 'New smart collection', body: h('form.lib-new', { onsubmit: async (/** @type {Event} */ e) => { e.preventDefault(); if (!name.value.trim()) { name.focus(); return; } s.close(); after?.(); const c = await cols.create(name.value, { kind: 'smart', rule }); setFilter({ collection: c.id }); snack(`${c.name} saved`); } },
     h('p.lib-list-note', null, 'Photos that match now and later show in it.'), name, h('button.lib-btn.primary', { type: 'submit' }, 'Save')) });
-}
-
-export function sortSheet() {
-  const s = sheet({ title: 'Sort', body: h('div.lib-list', null,
-    ...SORTS.map((o) => h(`button.lib-row${S.sort.by === o.by ? '.on' : ''}`, { 'aria-pressed': String(S.sort.by === o.by), onclick: () => { S.sort = { ...S.sort, by: o.by }; deps.setSetting('sort', S.sort); s.close(); redraw(); } }, h('span.lib-row-name', null, o.name), S.sort.by === o.by ? icon('check', 18) : null)),
-    h('p.lib-list-head', null, 'Order'),
-    toggles('', [{ v: 'desc', name: S.sort.by === 'name' ? 'Z to A' : S.sort.by === 'rating' ? 'Most stars first' : 'Newest first' }, { v: 'asc', name: S.sort.by === 'name' ? 'A to Z' : S.sort.by === 'rating' ? 'Fewest first' : 'Oldest first' }], () => [S.sort.dir], (v) => { if (v[0]) { S.sort = { ...S.sort, dir: v[0] }; deps.setSetting('sort', S.sort); redraw(); } }, { multi: false, look: 'even' }),
-    S.sort.by === 'taken' ? h('p.lib-list-head', null, 'Group by') : null,
-    S.sort.by === 'taken' ? toggles('', [{ v: 'day', name: 'Day taken' }, { v: 'import', name: 'Import' }], () => [S.by], (v) => { if (v[0]) { S.by = v[0]; deps.setSetting('by', S.by); redraw(); } }, { multi: false, look: 'even' }) : null) });
 }
 
 export function collectionSheet() {
@@ -126,8 +89,16 @@ export function moreSheet() {
   const go = (/** @type {() => void} */ f) => () => { s.close(); f(); };
   const size = /** @type {HTMLInputElement} */ (h('input.lib-slider.ed-range', { type: 'range', min: '0', max: '4', step: '1', value: String(4 - S.size), 'aria-label': 'Photo size', oninput: () => { resize(4 - +size.value - S.size); fill(); } })), fill = () => size.style.setProperty('--fill', `${+size.value * 25}%`);
   fill();
-  const s = sheet({ title: 'Library', body: h('div.lib-list', null,
-    h('button.lib-row', { onclick: go(() => import('./storage.js').then((m) => m.storageSheet())) }, icon('disk', 20), h('span.lib-row-name', null, 'Storage')),
-    h('button.lib-row', { onclick: go(() => void deps.openSettings()) }, icon('gear', 20), h('span.lib-row-name', null, 'Settings')),
-    h('p.lib-list-head', null, 'Photo size'), h('div.lib-slider-row', null, h('span', null, 'Small'), size, h('span', null, 'Big'))) });
+  const order = h('div.lib-filters'), by = () => S.sort.by;
+  const sorted = (/** @type {Partial<typeof S.sort>} */ o) => { S.sort = { ...S.sort, ...o }; deps.setSetting('sort', S.sort); redraw(); draw(); };
+  const draw = () => order.replaceChildren(...[
+    words('Sort', [{ v: 'taken', name: 'Taken' }, { v: 'added', name: 'Imported' }, { v: 'name', name: 'Name' }, { v: 'rating', name: 'Stars' }], () => [by()], (v) => sorted({ by: v[0] }), { multi: false }),
+    words('Order', by() === 'name' ? [{ v: 'asc', name: 'A to Z' }, { v: 'desc', name: 'Z to A' }] : by() === 'rating' ? [{ v: 'desc', name: 'Most first' }, { v: 'asc', name: 'Fewest first' }] : [{ v: 'desc', name: 'Newest first' }, { v: 'asc', name: 'Oldest first' }], () => [S.sort.dir], (v) => sorted({ dir: v[0] }), { multi: false }),
+    by() === 'taken' ? words('Group', [{ v: 'day', name: 'By day' }, { v: 'import', name: 'By import' }], () => [S.by], (v) => { S.by = v[0]; deps.setSetting('by', S.by); redraw(); }, { multi: false }) : h('section.lib-fsec', { 'aria-hidden': 'true' }),
+    h('section.lib-fsec', null, h('h3.lib-fsec-title', null, 'Size'), size)]);
+  draw();
+  const row = (/** @type {string} */ name, /** @type {() => void} */ run) => h('button.lib-row', { onclick: go(run) }, h('span.lib-row-name', null, name), icon('right', 18));
+  const s = sheet({ title: 'Library', body: h('div.lib-list.lib-menu', null, order,
+    row('Storage', () => void import('./storage.js').then((m) => m.storageSheet())),
+    row('Settings', () => void deps.openSettings())) });
 }

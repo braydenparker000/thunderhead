@@ -12,19 +12,22 @@ import { h, icon, sheet, confirm, snack, count, starRow } from './dom.js';
 import { LABELS, LABEL_INK } from './model.js';
 import { S, ui, selection, selectMode, selected, redraw } from './screen.js';
 
-/** The batch keys in the plate (made once; the count line kept current). @param {HTMLElement} el */
+/** The top bar while selecting: the way out, how many are selected, all of what is shown or none (made once; the count
+ * kept current). @param {HTMLElement} el */
+export function batchTop(el) {
+  if (!el.firstChild) el.append(h('button.lib-icon-btn', { 'aria-label': 'Done selecting', onclick: () => selectMode(false) }, icon('x')), h('span.lib-batch-n', { 'aria-live': 'polite' }),
+    h('button.lib-text-btn', { onclick: () => { for (const r of ui.view.rows) S.sel.add(r.id); selected(); } }, 'All'),
+    h('button.lib-text-btn', { onclick: () => { S.sel.clear(); selected(); } }, 'None'));
+  /** @type {HTMLElement} */ (el.children[1]).textContent = `${S.sel.size.toLocaleString('en-US')} selected`;
+}
+/** What can be done with those selected, in the plate. @param {HTMLElement} el */
 export function batchKeys(el) {
   if (!el.firstChild) {
-    const key = (/** @type {string} */ ic, /** @type {string} */ name, /** @type {() => void} */ run) => h('button.lib-bkey', { 'aria-label': name, onclick: () => { if (S.sel.size) run(); else snack('Select photos first'); } }, icon(ic, 25), h('span', null, name));
-    el.append(
-      h('div.lib-batch-top', null, h('span.lib-batch-n', { 'aria-live': 'polite' }),
-        h('button.lib-text-btn', { onclick: () => { for (const r of ui.view.rows) S.sel.add(r.id); selected(); } }, 'All'),
-        h('button.lib-text-btn', { onclick: () => { S.sel.clear(); selected(); } }, 'None'),
-        h('button.lib-text-btn.done', { 'aria-label': 'Done selecting', onclick: () => selectMode(false) }, 'Done')),
-      h('div.lib-batch-keys', null, key('star', 'Rate', rateSheet), key('flag', 'Flag', flagSheet), key('tag', 'Label', labelSheet), key('album', 'Add to', addSheet),
-        key('edit', 'Edit', editSheet), key('export', 'Export', exportSel), key('more', 'More', moreBatch)));
+    const key = (/** @type {string} */ ic, /** @type {string} */ name, /** @type {() => void} */ run) => h('button.lib-bkey', { 'aria-label': name, onclick: () => { if (S.sel.size) run(); else snack('Select photos first'); } }, icon(ic, 22), h('span', null, name));
+    el.append(h('div.lib-batch-keys', null, key('star', 'Rate', rateSheet), key('flag', 'Flag', flagSheet), key('tag', 'Label', labelSheet), key('album', 'Add to', addSheet),
+      key('edit', 'Edit', editSheet), key('export', 'Export', exportSel), key('more', 'More', moreBatch)));
   }
-  /** @type {HTMLElement} */ (el.querySelector('.lib-batch-n')).textContent = `${S.sel.size.toLocaleString('en-US')} selected`;
+  for (const b of /** @type {HTMLElement} */ (el.firstChild).children) b.classList.toggle('none', !S.sel.size);
 }
 
 /** The same change on every selected photo, one transaction, with Undo. @param {Partial<store.Photo>} patch @param {string} said */
@@ -77,8 +80,8 @@ export async function work(title, run) {
 /** The groups to take, ticked as last chosen (remembered). @param {string} title @param {string} go @param {(groups: string[]) => void} then */
 async function groupsSheet(title, go, then) {
   const all = await deps.groups(), had = /** @type {string[] | null} */ (deps.setting('groups', null)), on = new Set(had || all.filter((g) => g.on).map((g) => g.id));
-  const boxes = all.map((g) => h('label.lib-check-row', null, h('input', { type: 'checkbox', checked: on.has(g.id), onchange: (/** @type {Event} */ e) => { if (/** @type {HTMLInputElement} */ (e.target).checked) on.add(g.id); else on.delete(g.id); } }), h('span', null, g.name)));
-  const s = sheet({ title, body: h('div.lib-checks', null, ...boxes), foot: h('div.lib-row-end', null, h('button.lib-btn.primary', { onclick: () => { const picked = all.filter((g) => on.has(g.id)).map((g) => g.id); if (!picked.length) { snack('Choose at least one'); return; } deps.setSetting('groups', picked); s.close(); then(picked); } }, go)) });
+  const boxes = all.map((g) => { const b = h('button.lib-row', { role: 'switch', 'aria-checked': String(on.has(g.id)), onclick: () => { if (on.has(g.id)) on.delete(g.id); else on.add(g.id); b.setAttribute('aria-checked', String(on.has(g.id))); } }, h('span.lib-row-name', null, g.name), h('i.lib-switch')); return b; });
+  const s = sheet({ title, body: h('div.lib-list', null, ...boxes), foot: h('div.lib-row-end', null, h('button.lib-btn.primary', { onclick: () => { const picked = all.filter((g) => on.has(g.id)).map((g) => g.id); if (!picked.length) { snack('Choose at least one'); return; } deps.setSetting('groups', picked); s.close(); then(picked); } }, go)) });
 }
 async function editSheet() {
   const ids = selection(), first = store.photos().find((p) => p.id === ids[0]), held = await deps.held(), list = await deps.styles(), stem = (/** @type {string} */ n) => n.replace(/\.(raf|jpe?g)$/i, '');

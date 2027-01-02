@@ -101,7 +101,7 @@ export class Grid {
   }
   /** @returns {HTMLElement} */
   makeTile() {
-    const el = h('div.lib-tile', { role: 'gridcell', tabindex: '0' }, h('canvas.lib-pic'), h('span.lib-b-stars'), h('span.lib-b-flag'), h('span.lib-b-kind'), h('span.lib-b-count'), h('span.lib-b-dots', null, h('i.lib-b-label'), h('i.lib-b-edit'), h('i.lib-b-out')), h('span.lib-check', null, icon('check', 16)), h('span.lib-b-missing', null, icon('warn', 14), 'Missing'));
+    const el = h('div.lib-tile', { role: 'gridcell', tabindex: '0' }, h('canvas.lib-pic'), h('span.lib-b', null, h('span.lib-b-flag'), h('span.lib-b-stars'), h('i.lib-b-label'), h('span.lib-b-edit', null, icon('sliders-horizontal', 13)), h('span.lib-b-out', null, icon('export', 13)), h('span.lib-b-kind'), h('span.lib-b-count')), h('span.lib-check', null, icon('check', 15)), h('span.lib-b-missing', null, icon('warn', 16), 'Missing'));
     return el;
   }
   /** Draws a tile's picture and badges (only what changed since it was last drawn). @param {HTMLElement} el @param {Row} r @param {number} i its index */
@@ -113,16 +113,16 @@ export class Grid {
     const sig = [r.rating, r.flag, r.label, r.edited, r.exported, r.kind, r.count, stOpen ? 1 : 0, r.missing, r.name, this.mixed ? 1 : 0].join('|');
     if (/** @type {any} */ (el)._sig !== sig) {
       /** @type {any} */ (el)._sig = sig;
-      const [, stars, flag, kind, cnt, dots, , miss] = /** @type {HTMLElement[]} */ ([...el.children]);
-      stars.replaceChildren(...(r.rating ? [icon('star-fill', 13), String(r.rating)] : []));
-      flag.replaceChildren(...(r.flag === 'pick' ? [icon('pick', 17)] : r.flag === 'reject' ? [icon('reject', 17)] : [])); flag.className = `lib-b-flag ${r.flag}`;
+      const [, line, , miss] = /** @type {HTMLElement[]} */ ([...el.children]), [flag, stars, lab, ed, out, kind, cnt] = /** @type {HTMLElement[]} */ ([...line.children]);
+      stars.replaceChildren(...(r.rating ? [String(r.rating), icon('star-fill', 10)] : []));
+      flag.replaceChildren(...(r.flag === 'pick' ? [icon('pick', 13)] : r.flag === 'reject' ? [icon('reject', 13)] : []));
       kind.textContent = r.kind === 'jpeg' && this.mixed ? 'JPG' : r.kind === 'stack' ? 'Merged' : '';
       cnt.textContent = r.count > 1 ? String(r.count) : '';
       cnt.dataset.stack = r.count > 1 ? r.stack : '';
       cnt.classList.toggle('open', stOpen);
       cnt.title = r.count > 1 ? (stOpen ? 'Collapse stack' : `Expand stack of ${r.count}`) : '';
-      const [lab, ed, out] = /** @type {HTMLElement[]} */ ([...dots.children]);
       lab.style.background = LABEL_INK[r.label]; lab.hidden = r.label === 'none'; ed.hidden = !r.edited; out.hidden = !r.exported;
+      line.hidden = !(r.rating || r.flag !== 'none' || r.label !== 'none' || r.edited || r.exported || r.count > 1 || kind.textContent);
       miss.hidden = !r.missing;
       el.classList.toggle('reject', r.flag === 'reject');
       el.setAttribute('aria-label', [r.name.replace(/\.(raf|jpe?g)$/i, ''), r.rating ? `${r.rating} star${r.rating > 1 ? 's' : ''}` : '', r.flag !== 'none' ? r.flag : '', r.label !== 'none' ? `${r.label} label` : '', r.edited ? 'edited' : '', r.count > 1 ? `stack of ${r.count}` : '', r.missing ? 'original missing' : ''].filter(Boolean).join(', '));

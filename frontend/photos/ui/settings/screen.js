@@ -1,18 +1,19 @@
 // @ts-check
-// The Settings screen (docs/design/EDITOR-ARCHITECTURE.md §5), drawn from the catalogue (ui/settings/catalogue.js):
-// a home with search and the six pages, each page its keys with an Advanced fold and "Reset this page", Export
-// recipes with their own pages, Storage with the backup. Its pages are places (`/…/?settings=<page>`): each slides in
-// from the right inside the screen and Back slides it away; a drag from the left edge or on the bar leaves too
-// (GESTURES §4.4). The page and its scroll come back on return and after a reload (router `uiState`).
-import { h, icon, bytes } from '../shell/dom.js';
+// The Settings screen (docs/design/EDITOR-ARCHITECTURE.md §5), drawn from the catalogue (ui/settings/catalogue.js): one
+// page, its parts (Editor, New photos, Screen, Export, Storage, Diagnostics) as words along its top; a part's keys under
+// it with an Advanced fold and "Reset this page"; a search that takes the words' place. A part named in the address
+// (`/…/?settings=<part>`) is the one it opens at. A recipe's own page slides in over it from the right and Back slides it
+// away; a drag from the left edge or on the bar leaves (GESTURES §4.4). The part, its scroll and the search come back on
+// return and after a reload (router `uiState`).
+import { h, icon } from '../shell/dom.js';
 import { topbar } from '../shell/topbar.js';
 import { confirmSheet } from '../shell/sheet.js';
 import { registerScreen, go, back } from '../../app/router.js';
-import { reset, setting, changed, ready } from '../../app/settings.js';
+import { reset, setting, changed, ready, events } from '../../app/settings.js';
 import { openDoc as open, request } from '../../app/db.js';   // (th-editor-doc)
-import { route as moveTo } from '../motion/motion.js';
+import { route as moveTo, play } from '../motion/motion.js';
 import { edgeDrag } from '../motion/edge.js';
-import { CATALOGUE, GROUPS, defOf } from './catalogue.js';
+import { CATALOGUE, GROUPS } from './catalogue.js';
 import { row } from './rows.js';
 import { recipeList, recipePage } from './recipes.js';
 import { storagePart } from './storage.js';
@@ -28,52 +29,64 @@ const rowOf = (/** @type {Def} */ d) => row(d, d.more === 'styles' ? { options: 
 /** The words a search looks in. @param {Def} d */
 const words = (d) => `${d.label} ${d.help} ${d.key} ${GROUPS.find((g) => g.id === d.group)?.title || ''} ${(d.options || []).map(([, t]) => t).join(' ')}`.toLowerCase();
 
-/** How a page stands now, beside its name on the home: a word or a number, or nothing. @param {import('./catalogue.js').GroupId} id */
-function stands(id) {
-  const el = h('span', { class: 'ed-set-now' });
-  const word = (/** @type {string} */ key) => defOf(key)?.options?.find(([v]) => v === setting(key))?.[1] || '';
-  if (id === 'rendering') el.textContent = setting('render.hdrPreview') ? 'HDR' : '';
-  else if (id === 'defaults') el.textContent = word('defaults.look').replace('The camera’s film simulation', 'Film simulation');
-  else if (id === 'interface') el.textContent = word('ui.input').replace('The dial', 'Dial');
-  else if (id === 'export') { const on = /** @type {any[]} */ (setting('export.recipes')).filter((r) => r.on); el.textContent = on.length === 1 ? on[0].name : `${on.length || 'None'} on`; }
-  else if (id === 'storage') void navigator.storage?.estimate?.().then((e) => { el.textContent = bytes(e.usage || 0); }, () => {});
-  return el;
-}
-
 /** Registers the screen under `settings`. */
 export function registerSettings() {
   let host = /** @type {HTMLElement | null} */ (null), pages = /** @type {HTMLElement | null} */ (null);
   /** @type {ReturnType<typeof topbar> | null} */ let bar = null;
   /** @type {{ name: string, el: HTMLElement } | null} */ let now = null;
-  let find = '', scrolls = /** @type {Record<string, number>} */ ({}), stopDrag = () => {};
-  const scrollerOf = (/** @type {HTMLElement} */ el) => /** @type {HTMLElement | null} */ (el.querySelector('.ed-set-scroll'));
+  let find = '', looking = false, tab = /** @type {string} */ (GROUPS[0].id), scrolls = /** @type {Record<string, number>} */ ({}), stopDrag = () => {};
+  /** The main page's own: another part, the search on or off. */
+  let main = { pick: (/** @type {string} */ _id) => {}, look: (/** @type {boolean} */ _on) => {} };
 
-  /** The home: search, then the pages (or the keys the search finds). */
-  const home = () => {
-    const list = h('div', { class: 'ed-set-list' });
-    const field = h('input', { type: 'search', class: 'ed-search', placeholder: 'Search settings', 'aria-label': 'Search settings', value: find, enterkeyhint: 'search', autocomplete: 'off', spellcheck: 'false' });
-    const draw = () => {
-      const q = find.trim().toLowerCase();
-      if (!q) {
-        list.replaceChildren(h('div', { class: 'ed-set-card' }, ...GROUPS.map((g) => {
-          const n = CATALOGUE.filter((d) => d.group === g.id && changed(d.key)).length;
-          const b = h('button', { type: 'button', class: 'ed-set-nav', dataset: { page: g.id }, 'aria-description': g.line },
-            icon(g.icon, 24), h('span', { class: 'ed-set-name' }, g.title, n ? h('span', { class: 'ed-dot', role: 'img', 'aria-label': `${n} changed` }) : null),
-            stands(g.id), icon('caret-right', 18));
-          b.addEventListener('click', () => go({ screen: 'settings', page: g.id }));
-          return b;
-        })));
-        return;
-      }
-      const hits = CATALOGUE.filter((d) => d.kind !== 'action' && d.kind !== 'recipes' && q.split(/\s+/).every((w) => words(d).includes(w)));
-      list.replaceChildren(hits.length
-        ? h('div', { class: 'ed-set-card' }, ...hits.map((d) => { const r = rowOf(d); r.prepend(h('div', { class: 'ed-set-where' }, GROUPS.find((g) => g.id === d.group)?.title || '')); return r; }))
-        : h('p', { class: 'ed-set-help ed-empty' }, `Nothing found for “${find.trim()}”.`));
-    };
-    field.addEventListener('input', () => { find = field.value; draw(); });
-    draw();
-    return h('div', {}, h('div', { class: 'ed-search-wrap' }, icon('magnifying-glass', 18), field), list);
+  /** What a search finds: its rows, each under the part it is in. @returns {HTMLElement} */
+  const found = () => {
+    const q = find.trim().toLowerCase(), hits = !q ? [] : CATALOGUE.filter((d) => d.kind !== 'action' && d.kind !== 'recipes' && q.split(/\s+/).every((w) => words(d).includes(w)));
+    return hits.length
+      ? h('div', { class: 'ed-set-card' }, ...hits.map((d) => { const r = rowOf(d); r.prepend(h('div', { class: 'ed-set-where' }, GROUPS.find((g) => g.id === d.group)?.title || '')); return r; }))
+      : h('p', { class: 'ed-set-help ed-empty' }, q ? `Nothing found for “${find.trim()}”.` : '');
   };
+  /** The page itself: the parts' words (or the search) over the part in hand. */
+  const home = () => {
+    const scroll = h('div', { class: 'ed-set-scroll' }), inner = h('div', { class: 'ed-set-inner' }), line = h('i', { class: 'ed-set-line', 'aria-hidden': 'true' });
+    const tabs = GROUPS.map((g) => {
+      const b = h('button', { type: 'button', role: 'tab', class: 'ed-set-tab', dataset: { page: g.id }, 'aria-selected': 'false', 'aria-description': g.line }, g.title);
+      b.addEventListener('click', () => pick(g.id));
+      return b;
+    });
+    const row = h('div', { class: 'ed-set-tabs', role: 'tablist', 'aria-label': 'Settings' }, ...tabs, line);
+    const field = h('input', { type: 'search', class: 'ed-search', placeholder: 'Search settings', 'aria-label': 'Search settings', value: find, enterkeyhint: 'search', autocomplete: 'off', spellcheck: 'false' });
+    const wrap = h('div', { class: 'ed-search-wrap' }, icon('magnifying-glass', 18), field);
+    const el = h('div', { class: 'ed-set-page' }, h('div', { class: 'ed-set-head' }, row, wrap), scroll);
+    scroll.append(inner);
+    scroll.addEventListener('scroll', () => { if (!looking) scrolls[tab] = scroll.scrollTop; }, { passive: true });
+    const draw = () => {
+      tabs.forEach((b, i) => { const on = GROUPS[i].id === tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
+      row.hidden = looking; wrap.hidden = !looking; el.dataset.page = looking ? 'find' : tab;
+      inner.replaceChildren(looking ? found() : group(/** @type {any} */ (tab)));
+      scroll.scrollTop = looking ? 0 : scrolls[tab] || 0;
+      dots(); under();
+    };
+    const dots = () => tabs.forEach((b, i) => { const n = CATALOGUE.filter((d) => d.group === GROUPS[i].id && d.kind !== 'recipes' && changed(d.key)).length, was = b.querySelector('.ed-dot'); if (!n) was?.remove(); else if (!was) b.append(h('span', { class: 'ed-dot', role: 'img', 'aria-label': 'changed' })); });
+    const under = () => { const b = tabs.find((x) => x.dataset.page === tab); if (b?.offsetWidth) line.style.transform = `translateX(${b.offsetLeft + 10}px) scaleX(${((b.offsetWidth - 20) / 100).toFixed(4)})`; };
+    const pick = (/** @type {string} */ id) => {
+      if (id === tab && !looking) return;
+      const d = GROUPS.findIndex((g) => g.id === id) - GROUPS.findIndex((g) => g.id === tab), b = tabs.find((x) => x.dataset.page === id);
+      tab = id; if (looking) { looking = false; mark(); }
+      draw();
+      if (b) row.scrollTo({ left: b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' });
+      play(inner, [{ transform: `translateX(${Math.sign(d) * 28}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { ms: 220 });
+    };
+    row.addEventListener('keydown', (e) => { const i = GROUPS.findIndex((g) => g.id === tab), j = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -1; if (j < 0 || j >= tabs.length) return; e.preventDefault(); pick(GROUPS[j].id); tabs[j].focus(); });
+    field.addEventListener('input', () => { find = field.value; inner.replaceChildren(found()); });
+    const changedNow = () => { if (!el.isConnected) { events.removeEventListener('change', changedNow); return; } dots(); };
+    events.addEventListener('change', changedNow);
+    new ResizeObserver(under).observe(row);
+    main = { pick, look: (on) => { looking = on; if (!on) { find = ''; field.value = ''; } mark(); draw(); if (on) field.focus(); } };
+    draw();
+    return el;
+  };
+  /** The search key says whether it is on. */
+  const mark = () => bar?.set({ actions: [{ id: 'find', label: 'Search settings', icon: looking ? 'x' : 'magnifying-glass', hidden: now?.name.startsWith('recipe:'), pressed: looking, run: () => main.look(!looking) }] });
 
   /** One page of keys. @param {import('./catalogue.js').GroupId} id */
   const group = (id) => {
@@ -103,35 +116,25 @@ export function registerSettings() {
     return h('div', {}, ...parts);
   };
 
-  /** The page for a name: '' the home, a group's id, or `recipe:<id>`. @param {string} name */
+  /** The page for a name: '' the settings themselves, or `recipe:<id>`. @param {string} name */
   const pageFor = (name) => {
-    const scroll = h('div', { class: 'ed-set-scroll' });
-    const inner = h('div', { class: 'ed-set-inner' });
-    const isGroup = GROUPS.some((g) => g.id === name), isRecipe = name.startsWith('recipe:');
-    if (!name) inner.append(home());
-    else if (isGroup) inner.append(group(/** @type {any} */ (name)));
-    else if (isRecipe) inner.append(recipePage(name.slice(7)));
-    else inner.append(h('p', { class: 'ed-set-help ed-empty' }, 'There is no such page.'));
-    scroll.append(inner);
-    const el = h('div', { class: 'ed-set-page', dataset: { page: name || 'home' } }, scroll);
+    if (!name) return home();
+    const scroll = h('div', { class: 'ed-set-scroll' }, h('div', { class: 'ed-set-inner' }, recipePage(name.slice(7))));
     scroll.addEventListener('scroll', () => { scrolls[name] = scroll.scrollTop; }, { passive: true });
-    return el;
+    requestAnimationFrame(() => { scroll.scrollTop = scrolls[name] || 0; });
+    return h('div', { class: 'ed-set-page', dataset: { page: name } }, scroll);
   };
-  const titleOf = (/** @type {string} */ name) => {
-    if (!name) return 'Settings';
-    if (name.startsWith('recipe:')) return /** @type {any[]} */ (setting('export.recipes')).find((r) => r.id === name.slice(7))?.name || 'Recipe';
-    return GROUPS.find((g) => g.id === name)?.title || 'Settings';
-  };
-  /** Shows a page, sliding (forward: in from the right; back: the top one away). @param {string} name @param {'forward' | 'back'} dir */
-  const showPage = (name, dir) => {
+  const titleOf = (/** @type {string} */ name) => (!name ? 'Settings' : /** @type {any[]} */ (setting('export.recipes')).find((r) => r.id === name.slice(7))?.name || 'Recipe');
+  /** Shows a page, sliding (forward: in from the right; back: the top one away). @param {string} page @param {'forward' | 'back'} dir */
+  const showPage = (page, dir) => {
     if (!pages || !bar) return;
-    if (now?.name === name) return;
+    const name = page.startsWith('recipe:') ? page : '', part = GROUPS.some((g) => g.id === page) ? page : '';
+    if (now?.name === name) { if (part) main.pick(part); return; }
+    if (part) { tab = part; looking = false; }
     const was = now, el = pageFor(name);
     now = { name, el };
     pages.append(el);
-    bar.set({ title: titleOf(name) });
-    const sc = scrollerOf(el);
-    if (sc && scrolls[name]) requestAnimationFrame(() => { sc.scrollTop = scrolls[name]; });
+    bar.set({ title: titleOf(name) }); mark();
     // a drag from the edge moved the whole screen: the page leaving carries on from there, the screen is back in place
     if (was && dir === 'back' && host?.style.transform) { was.el.style.transform = host.style.transform; host.style.transform = ''; }
     if (was) void moveTo(was.el, el, { dir, kind: 'page', left: (gone) => gone.remove() });
@@ -151,9 +154,9 @@ export function registerSettings() {
       await Promise.all([ready, loadStyles()]);
     },
     route(r, how) { if (r.screen === 'settings') showPage(r.page || '', how.dir === 'back' ? 'back' : 'forward'); },
-    save() { return { page: now?.name || '', scrolls, find }; },
-    restore(s) { if (s) { scrolls = s.scrolls || {}; find = s.find || ''; } },
-    unmount() { stopDrag(); host = null; pages = null; bar = null; now = null; },
+    save() { return { page: now?.name || '', tab, scrolls, find: looking ? find : '' }; },
+    restore(s) { if (s) { scrolls = s.scrolls || {}; find = s.find || ''; looking = !!find; if (GROUPS.some((g) => g.id === s.tab)) tab = s.tab; } },
+    unmount() { stopDrag(); looking = false; find = ''; host = null; pages = null; bar = null; now = null; },
   });
 }
 /** Opens Settings at a page (from the Library's or the editor's ⋯). @param {string} [page] */

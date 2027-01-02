@@ -1,8 +1,8 @@
 // @ts-check
 // The Library screen (EDITOR-ARCHITECTURE.md §3, §4.6): a top bar with the way home, what is shown (a tap picks another
-// collection), search, select and the menu; one row of what to show (all, picks, rated, edited, rejects, with their
-// counts, and the other parts of a filter as chips) with the filter and sort keys at its end; the virtualised grid; and
-// Cull and Import under the thumb (in select mode, the batch keys).
+// collection), search, the filter, select and the menu; one box of what to show (all, picks, rated, edited, rejects, with their
+// counts), the other parts of a filter as chips under it; the virtualised grid; and Cull and Import over it, under the
+// thumb (in select mode, the batch keys, the top bar saying how many).
 // One state for the screen (`S`): what it shows (filter, sort, sections, tile size, the collection) and the selection;
 // kept across a trip to the editor and a reload (§3.4: scroll anchored on the photo just left, the selection if in
 // select mode). Photos come from app/store.js through the in-memory index (model.js); a change to some photos
@@ -15,8 +15,8 @@ import * as thumbs from './thumbs.js';
 import { Index, chips, compile, isEmpty } from './model.js';
 import { Grid } from './grid.js';
 import { h, icon, layer, count, sheetOpen } from './dom.js';
-import { batchKeys } from './batch.js';
-import { filterSheet, sortSheet, collectionSheet, moreSheet } from './filters.js';
+import { batchKeys, batchTop } from './batch.js';
+import { filterSheet, collectionSheet, moreSheet } from './filters.js';
 import * as left from '../../app/export-left.js';
 
 /** Tile sizes, densest last: how wide a 3:2 photo is to be (portrait 412: 2, 3, 4, 6, 8 across; on its side more, and
@@ -65,7 +65,7 @@ export function redraw(ids) {
 /** The selection changed: marks, the count, the batch bar (not the chips: a paint calls this at every move). */
 export function selected() {
   ui.grid?.marks();
-  if (els.batch && S.selecting) batchKeys(els.batch);
+  if (els.batch && S.selecting) { batchTop(els.batchTop); batchKeys(els.batch); }
   clearTimeout(persistT); persistT = /** @type {any} */ (setTimeout(persist, 300));
 }
 let persistT = 0;
@@ -100,17 +100,16 @@ function top() {
   els.findRow = h('div.lib-find-row', { hidden: true }, icon('search', 18), els.find);
   els.quick = h('nav.lib-quick', { 'aria-label': 'Show' }); els.chips = h('div.lib-chips', { role: 'toolbar', 'aria-label': 'Filters' });
   els.filter = h('button.lib-icon-btn', { onclick: () => filterSheet() }, icon('filter', 24), h('b.lib-chip-n'));
-  els.sort = h('button.lib-icon-btn', { onclick: () => sortSheet() }, icon('sort', 24));
+  els.batchTop = h('div.lib-batch-top', { hidden: true });
   els.selBtn = h('button.lib-icon-btn', { 'aria-label': 'Select', 'aria-pressed': 'false', onclick: () => selectMode(!S.selecting) }, icon('select'));
-  els.titleBtn = h('button.lib-title-btn', { 'aria-haspopup': 'dialog', onclick: () => collectionSheet() }, els.title, icon('caret', 20));
-  return h('header.lib-top', null,
-    h('div.lib-top-row', null,
+  els.titleBtn = h('button.lib-title-btn', { 'aria-haspopup': 'dialog', onclick: () => collectionSheet() }, els.title, icon('caret', 16));
+  els.topRow = h('div.lib-top-row', null,
       h('button.lib-home.lib-icon-btn', { 'aria-label': 'Home', onclick: () => { persist(); deps.home(); } }, icon('back')),
       h('div.lib-heading', null, h('h1.lib-title', null, els.titleBtn), els.sub),
       h('button.lib-icon-btn', { 'aria-label': 'Find', 'aria-expanded': 'false', onclick: (/** @type {Event} */ e) => search(/** @type {HTMLElement} */ (e.currentTarget)) }, icon('search')),
-      els.selBtn,
-      h('button.lib-icon-btn', { 'aria-label': 'Menu', onclick: () => moreSheet() }, icon('more'))),
-    els.findRow, h('div.lib-show', null, els.quick, els.filter, els.sort), els.chips);
+      els.filter, els.selBtn,
+      h('button.lib-icon-btn', { 'aria-label': 'Menu', onclick: () => moreSheet() }, icon('more')));
+  return h('header.lib-top', null, els.topRow, els.batchTop, els.findRow, h('div.lib-show', null, els.quick), els.chips);
 }
 /** @param {HTMLElement} btn */
 function search(btn) {
@@ -121,8 +120,8 @@ const QUICK = /** @type {[string, Filter][]} */ ([['All', {}], ['Picks', { flag:
 const quickOf = (/** @type {Filter} */ f) => { const g = { ...f }; delete g.flag; delete g.rating; delete g.edited; return g; };
 function plate() {
   els.keys = h('div.lib-keys', null,
-    h('button.lib-key', { onclick: () => import('./cull.js').then((m) => m.cull(ui.view.rows[0]?.id)) }, icon('cull', 24), 'Cull'),
-    h('button.lib-key.primary', { onclick: () => import('./import.js').then((m) => m.importSheet()) }, icon('import', 24), 'Import'));
+    h('button.lib-key', { onclick: () => import('./cull.js').then((m) => m.cull(ui.view.rows[0]?.id)) }, icon('cull', 21), 'Cull'),
+    h('button.lib-key.primary', { onclick: () => import('./import.js').then((m) => m.importSheet()) }, icon('import', 21), 'Import'));
   els.batch = h('div.lib-batch', { hidden: true });
   return h('footer.lib-plate', null, els.keys, els.batch);
 }
@@ -137,9 +136,11 @@ function colsNow() { const g = ui.grid; if (g) g.setCols(colsFor(g.scroll.client
 /** The red line under the kind shown, as under the editor's tabs. */
 function quickLine() {
   const on = /** @type {HTMLElement | null} */ (els.quick?.querySelector('.lib-q.on')), line = /** @type {HTMLElement | null} */ (els.quick?.querySelector('.lib-q-line'));
+  els.quick?.classList.remove('tight');
+  if (els.quick && els.quick.scrollWidth > els.quick.clientWidth + 1) els.quick.classList.add('tight');
   if (!line) return;
   line.style.opacity = on ? '1' : '0';
-  if (on?.offsetWidth) line.style.transform = `translateX(${on.offsetLeft + 6}px) scaleX(${((on.offsetWidth - 12) / 100).toFixed(4)})`;
+  if (on?.offsetWidth) line.style.transform = `translateX(${on.offsetLeft + 10}px) scaleX(${((on.offsetWidth - 20) / 100).toFixed(4)})`;
 }
 let chipsSig = '', quickSig = '', emptySig = '';
 /** The bars' words and counts. */
@@ -155,15 +156,14 @@ export function bars() {
   els.titleBtn.setAttribute('aria-label', `Collection: ${titleText}`);
   const base = quickOf(S.filter), curFilter = JSON.stringify(S.filter), baseStr = JSON.stringify(base);
   const quickOn = QUICK.find(([name, f]) => JSON.stringify({ ...base, ...f }) === curFilter || (name === 'All' && baseStr === curFilter))?.[1];
-  // the filter and sort keys, and each other part of the filter with its × (rebuilt only when changed; what a quick key says is not said twice)
-  const chipsKey = JSON.stringify([S.sort.by, S.sort.dir, c?.name || '', S.filter]);
+  // the filter key, and each other part of the filter with its × (rebuilt only when changed; what a quick key says is not said twice)
+  const chipsKey = JSON.stringify([c?.name || '', S.filter]);
   if (chipsKey !== chipsSig) {
     chipsSig = chipsKey;
     const all = chips(S.filter, (id) => cols.get(id)?.name || 'Collection').filter((p) => p.key !== 'text' && p.key !== 'collection');
-    const parts = quickOn ? all.filter((p) => !(p.key in quickOn)) : all, sortName = { taken: 'Capture time', added: 'Import time', name: 'Name', rating: 'Rating' }[S.sort.by];
+    const parts = quickOn ? all.filter((p) => !(p.key in quickOn)) : all;
     els.filter.setAttribute('aria-label', `Filters${all.length ? `, ${all.length} on` : ''}`); els.filter.classList.toggle('on', !!parts.length);
     /** @type {HTMLElement} */ (els.filter.lastChild).textContent = parts.length ? String(parts.length) : '';
-    els.sort.setAttribute('aria-label', `Sort: ${sortName}`);
     els.chips.replaceChildren(...parts.map((p) => h('button.lib-chip.on', { onclick: () => setFilter(p.without), 'aria-label': `${p.text}: remove` }, p.text, icon('x', 16))));
   }
   // the quick row's counts, updated in place when changed
@@ -174,7 +174,7 @@ export function bars() {
       let k = 0; for (const r of rows) if (t(r)) k++;
       return { name, want, on, k };
     });
-    const quickKey = JSON.stringify([baseStr, items.map((q) => [q.on, q.k])]);
+    const quickKey = JSON.stringify([baseStr, items.map((q) => [q.on, q.k])]), rejects = items[items.length - 1];
     if (quickKey !== quickSig) {
       quickSig = quickKey;
       if (els.quick.children.length > items.length) {
@@ -193,13 +193,14 @@ export function bars() {
           return btn;
         }), h('i.lib-q-line', { 'aria-hidden': 'true' }));
       }
+      /** @type {HTMLElement} */ (els.quick.children[items.length - 1]).hidden = !rejects.k && !rejects.on;   // (a word for what is there)
       quickLine();
     }
   }
   // select mode: the batch keys in the plate
   ladder();
-  els.keys.hidden = S.selecting; els.batch.hidden = !S.selecting;
-  if (S.selecting) batchKeys(els.batch);
+  els.keys.hidden = els.topRow.hidden = S.selecting; els.batch.hidden = els.batchTop.hidden = !S.selecting;
+  if (S.selecting) { batchTop(els.batchTop); batchKeys(els.batch); }
   empty();
 }
 function empty() {

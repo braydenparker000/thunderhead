@@ -8,8 +8,8 @@
 
 /** A section's header (a day's, with its number large, is taller), and the gap between photos, in px. */
 export const HEAD = 44,
-  DAY = 82,
-  GAP = 3;
+  DAY = 62,
+  GAP = 2;
 export const headOf = (/** @type {{ day?: unknown } | undefined} */ s) => (s?.day ? DAY : HEAD);
 /** The proportions a tile is drawn in (a panorama or a sliver beyond them is cropped to them). */
 const WIDE = 2.6,

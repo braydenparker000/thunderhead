@@ -52,7 +52,7 @@ export function recipePage(id, o = {}) {
     const put = (/** @type {Partial<Recipe>} */ p) => save(l.map((x) => (x.id === id ? normRecipe({ ...x, ...p }) : x)));
     const field = (/** @type {string} */ name, /** @type {Node} */ control, help = '') => h('div', { class: 'ed-set-row stack' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, name), help ? h('p', { class: 'ed-set-help' }, help) : null), control);
     const choose = (/** @type {string} */ name, /** @type {any[][]} */ opts, /** @type {any} */ now, /** @type {(v: any) => void} */ pick) => {
-      if (opts.length <= 3) return field(name, segmented(name, /** @type {[any, string][]} */ (opts), now, pick));
+      if (opts.length <= 3) return h('div', { class: 'ed-set-row' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, name)), segmented(name, /** @type {[any, string][]} */ (opts), now, pick));
       const b = h('button', { type: 'button', class: 'ed-set-value', 'aria-haspopup': 'dialog', 'aria-label': `${name}: ${opts.find(([v]) => v === now)?.[1]}` }, h('span', {}, String(opts.find(([v]) => v === now)?.[1] ?? now)), icon('caret-right', 18));
       b.addEventListener('click', () => picker(name, /** @type {[any, string][]} */ (opts), now, pick));
       return h('div', { class: 'ed-set-row' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, name)), b);

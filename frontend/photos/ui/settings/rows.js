@@ -1,6 +1,6 @@
 // @ts-check
-// One row per setting, drawn from its catalogue entry (ui/settings/catalogue.js): a switch, a segmented choice (three
-// short options or fewer) or a picker sheet (more), a slider with its value, Auto or a number, a small table. Each row
+// One row per setting, drawn from its catalogue entry (ui/settings/catalogue.js): a switch, a few words to choose from
+// where they fit beside the name or a picker sheet (more), a slider with its value, Auto or a number, a small table. Each row
 // writes through app/settings.js and redraws itself from its `change`, so two rows of one key (a search result and its
 // page) never disagree. Hit areas are 44 px or more; every control has its label for a screen reader.
 import { h, icon, toast } from '../shell/dom.js';
@@ -58,8 +58,8 @@ export function row(d, o = {}) {
       b.setAttribute('aria-describedby', `${id}-help`); el.replaceChildren(head, b); return;
     }
     if (d.kind === 'choice') {
-      const short = !d.open && opts.length <= 3 && opts.every(([, t]) => t.length <= 12);
-      if (short) { const seg = segmented(d.label, opts, v, (x) => put(d.key, x)); seg.id = id; el.replaceChildren(head, seg); if (opts.length > 2) el.classList.add('stack'); return; }
+      const short = !d.open && opts.length <= 3 && opts.reduce((n, [, t]) => n + t.length + 4, d.label.length) <= 34;
+      if (short) { const seg = segmented(d.label, opts, v, (x) => put(d.key, x)); seg.id = id; el.replaceChildren(head, seg); return; }
       const b = h('button', { type: 'button', class: 'ed-set-value', id, 'aria-haspopup': 'dialog', 'aria-describedby': `${id}-help` }, h('span', {}, label({ ...d, options: opts }, v)), icon('caret-right', 18));
       b.addEventListener('click', () => picker(d.label, opts, v, (x) => put(d.key, x)));
       el.replaceChildren(head, b); return;

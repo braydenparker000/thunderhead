@@ -224,13 +224,3 @@ export async function editSummary(id) {
   const store = await import('../../app/store.js');
   return (await legacy()).summary(/** @type {any} */ (await store.loadEdit(id).catch(() => undefined)));
 }
-
-// ---- the viewer (WP10) ----
-/** The viewer at 100 % on a photo, for the cull view (§4.6 Loupe), when WP10's viewer is there: it mounts itself into
- * `host` and gives a close function; null when it is not (the cull view then zooms the camera's JPEG itself).
- * @param {HTMLElement} host @param {string} id */
-export async function viewerAt100(host, id) {
-  const v = await maybe('ui/viewer/viewer.js');
-  if (!v || typeof v.loupe !== 'function') return null;
-  return v.loupe(host, id, { zoom: 1 });
-}

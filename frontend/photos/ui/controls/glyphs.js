@@ -50,6 +50,7 @@ export const GLYPHS = {
   undo: UNDO, redo: REDO, 'arrow-counter-clockwise': RESET, 'arrow-clockwise': [['S', arc(12, 12.5, 8, 110, 408)], ['S', bend([[18.8, 2.8], [18.2, 7.3], [13.7, 6.8]], false, 0)]],
   'clock-counter-clockwise': [...RESET, ['s', bend([[12, 8.3], [12, 12.8], [15, 14.6]], false, 0)]],
   'arrows-left-right': [['S', ln(3.5, 8, 20, 8) + bend([[15.8, 3.8], [20, 8], [15.8, 12.2]], false, 0)], ['s', ln(20.5, 16.5, 4, 16.5) + bend([[8.2, 12.8], [4, 16.5], [8.2, 20.7]], false, 0)]],
+  sync: [['S', arc(12, 12, 8.2, 195, 330) + arc(12, 12, 8.2, 15, 150)], ['s', bend([[19.6, 3.6], [19.2, 8.2], [14.7, 7.6]], false, 0) + bend([[4.4, 20.4], [4.8, 15.8], [9.3, 16.4]], false, 0)]],
   'dots-three': MORE, more: MORE,
   minus: [['S', ln(5.5, 12, 18.5, 12)]], plus: [['S', ln(5.5, 12, 18.5, 12, 12, 5.5, 12, 18.5)]],
   x: [['S', X]], check: [['S', TICK]], pick: [['S', TICK]], flag: [['S', TICK]], reject: [['S', X]],

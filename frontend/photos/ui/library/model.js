@@ -21,7 +21,6 @@
 
 export const LABELS = /** @type {Label[]} */ (['red', 'yellow', 'green', 'blue', 'purple']);
 export const LABEL_INK = /** @type {Record<Label, string>} */ ({ none: 'transparent', red: '#e8202a', yellow: '#e8c22a', green: '#3fae5a', blue: '#3d7be0', purple: '#9a5ad8' });
-export const SORTS = /** @type {{ by: Sort['by'], name: string }[]} */ ([{ by: 'taken', name: 'Capture time' }, { by: 'added', name: 'Import time' }, { by: 'name', name: 'File name' }, { by: 'rating', name: 'Rating' }]);
 
 const two = (/** @type {number} */ n) => String(n).padStart(2, '0');
 /** A day as 2026-03-14 in this phone's time. @param {number} t */
