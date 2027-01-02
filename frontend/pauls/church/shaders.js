@@ -213,6 +213,8 @@ void main_() { vec4 box = uBox[${multi ? 'gl_DrawID' : '0'}]; vP = aM * vec4(box
 void main() { main_(); if (abs(gl_Position.w) < .01) { float to = gl_Position.w < 0. ? -.01 : .01; gl_Position.z += to - gl_Position.w; /* moved along the look, so a floor stays level */ gl_Position.w = to; } } // a corner of a wide triangle exactly beside the eye, divided by next to nothing, would fill the screen`;
 export const DEEP_F = `${HEAD}
 in vec3 vP; void main() {}`; // the depth cube
+// a slab's polish, as in the drawing since 30 December (render/sagrada pauls_stone/HAND.md, 'The seam at y 63'): one in four nearly a mirror, the others satin, white a little duller, the lane a little more. Far off, where a slab is finer than a dot, all are POLISHED: nearly the star's and its ring's own (ROUND), so that a long gleam goes on over the border
+export const POLISH = 'float polish_(float h, float white, float walk, float cloud) { float g = step(h, .25); return mix(.150 + .1 * (h - .25), .125 + .14 * h, g) + .05 * white + (1. - .75 * g) * (walk * mix(.035, .045, white) + cloud); }', POLISHED = '.23', ROUND = '.24';
 export const DETAIL = '.55', FLOOR = ['2.55, 2.10, 1.62', '16.', '1500.', '.3', '.050', '1.'];
 // the film of the finished pictures, dot by dot (build/heights-card pauls_walk/card/floor/curve.py), and the way back for its luminance by a table
 export const CURVE = `const vec3 YY = vec3(.2126, .7152, .0722);
@@ -269,6 +271,7 @@ vec3 map_(vec3 c) { return pow(c, vec3(2.4)) * 1.3 * honey_(); }
 float dice(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float mist(vec2 p) { vec2 i = floor(p), f = p - i; f *= f * (3. - 2. * f); return mix(mix(dice(i), dice(i + vec2(1., 0.)), f.x), mix(dice(i + vec2(0., 1.)), dice(i + 1.), f.x), f.y); }
 float box_(vec2 p, float x0, float x1, float y0, float y1) { return min(min(p.x - x0, x1 - p.x), min(p.y - y0, y1 - p.y)); }
+${POLISH}
 float chess(vec2 p) { // how far within the one great chequer a place lies (build/pauls worlds/pauls/floor_plan.json): nave and aisles, crossing and arms without the star and its ring, the piers' borders and the grating; the quire's middle
   float x = abs(p.x), d = max(box_(vec2(x, p.y), -1., 19.8, 3.87, 61.9), box_(vec2(x, p.y), -1., x < 8.95 ? 35. : 34.7, 53.4, x < 8.95 ? 94.6 : 93.8)); d = min(d, min(length(p - vec2(0., 77.6)) - 14.6, length(p - vec2(0., 33.45)) - .712));
   if (x > 4.9 && x < 10.3 && p.y < 63.) d = min(d, -max(box_(vec2(x, p.y), 5.49, 9.79, 17.26, 24.915), max(box_(vec2(x, p.y), 5.49, 9.79, 31.085, 35.12), max(box_(vec2(x, p.y), 5.49, 9.79, 41.385, 45.64), box_(vec2(x, p.y), 5.49, 9.79, 52.06, 62.24))))); return max(d, box_(vec2(x, p.y), -1., 2.53, 95.02, 129.78)); }
@@ -373,14 +376,14 @@ void paint_() {
     alb *= 1.08 * mix(.92, 1.08, h.z);
 #endif
 #ifdef LIGHT
-    { float dot_ = dist * 1.36 / uWhole.y / max(nv, .04), one_ = 1. - smoothstep(.06, .30, dot_), walk = 1. - smoothstep(.26, 1.28, abs(vP.x)), rough = mix(.19, mix(mix(.08, .16, h.x), mix(.20, .28, h.x), white_) + .035 + .115 * walk, one_) + .02 * one_; vec3 stone = lit_(alb), S = shine_(V, dist, rough, (1. - smoothstep(.12, .42, dot_)) * leans_(cell));
+    { float dot_ = dist * 1.36 / uWhole.y / max(nv, .04), one_ = 1. - smoothstep(.06, .30, dot_), walk = 1. - smoothstep(.26, 1.28, abs(vP.x)), rough = mix(${POLISHED}, polish_(h.x, white_, walk, .035), one_) + .02 * one_; vec3 stone = lit_(alb), S = shine_(V, dist, rough, (1. - smoothstep(.12, .42, dot_)) * leans_(cell));
       if (dist < 6.) { vec2 f_ = fract(vec2(vP.x + vP.y, vP.x - vP.y) / (.48 * 1.41421356)), to = min(f_, 1. - f_) * .48; float w_ = .0018 + dist * 1.2 / uWhole.y / max(nv, .12); float joint = (1. - smoothstep(w_ * .35, w_, min(to.x, to.y))) * min(1., .0045 / w_) * smoothstep(6., 3., dist); stone *= 1. - .45 * joint; S *= 1. - .6 * joint; }
       color = fin_(stone + S); return; }
 #else
      vec3 stone = lit_(alb);  vec2 su = vec2(vP.x + vP.y, vP.x - vP.y) / (.48 * 1.41421356), sf = fract(su), sd = min(sf, 1. - sf) * .48; // every slab for itself (stone_mat.py chess): its polish, its lean, a slow wave, and rims that fall away, each side by its own chance
-    float cloud = mist(vP.xy * 2.2 + 31.), walk = 1. - smoothstep(.26, 1.28, abs(vP.x + (mist(vec2(vP.y * .35, 7.)) - .5) * .9)), rough = mix(mix(.08, .16, h.x), mix(.20, .28, h.x), white_) + mix(.015, .055, cloud) + .115 * walk;
+    float cloud = mist(vP.xy * 2.2 + 31.), walk = 1. - smoothstep(.26, 1.28, abs(vP.x + (mist(vec2(vP.y * .35, 7.)) - .5) * .9)), rough = polish_(h.x, white_, walk, mix(.015, .055, cloud));
     vec2 side = sign(sf - .5), kx = vec2(dice(cell + vec2(side.x * 3.1, 5.)), dice(cell + vec2(9., side.x * 7.3))), ky = vec2(dice(cell + vec2(side.y * 4.7, 15.)), dice(cell + vec2(19., side.y * 2.9))); vec2 fall = vec2(mix(.007, .048, kx.x * kx.x * kx.x), mix(.007, .048, ky.x * ky.x * ky.x)) * smoothstep(vec2(1.), vec2(0.), sd / mix(vec2(.03), vec2(.085), vec2(kx.y, ky.y)));
-    float dot_ = dist * 1.36 / uWhole.y / max(nv, .04), rims_ = 1. - smoothstep(.003, .010, dot_), one_ = 1. - smoothstep(.06, .30, dot_); /* what is finer than a dot of the screen goes over into roughness */ vec2 lean = -side * fall * rims_; lean = vec2(lean.x + lean.y, lean.x - lean.y) * .7071 + (1. - smoothstep(.12, .42, dot_)) * leans_(cell) + (1. - smoothstep(.09, .34, dot_)) * waves_(vP.xy, h); rough = mix(.19, rough, one_) + .03 * (1. - rims_) * one_; rough += rims_ * .16 * smoothstep(.006, .002, min(sd.x, sd.y));
+    float dot_ = dist * 1.36 / uWhole.y / max(nv, .04), rims_ = 1. - smoothstep(.003, .010, dot_), one_ = 1. - smoothstep(.06, .30, dot_); /* what is finer than a dot of the screen goes over into roughness */ vec2 lean = -side * fall * .4 * rims_; lean = vec2(lean.x + lean.y, lean.x - lean.y) * .7071 + (1. - smoothstep(.12, .42, dot_)) * leans_(cell) + (1. - smoothstep(.09, .34, dot_)) * .65 * waves_(vP.xy, h); rough = mix(${POLISHED}, rough, one_) + .03 * (1. - rims_) * one_; rough += rims_ * .16 * smoothstep(.006, .002, min(sd.x, sd.y));
     vec3 S = shine_(V, dist, rough, lean); // all live: nothing of it is borrowed from an eye
     // each slab for itself: joints, worn edges that turn toward the light or away from it, chipped corners, pits in the black
     vec2 uv = vec2(vP.x + vP.y, vP.x - vP.y) / (.48 * 1.41421356), f_ = fract(uv), to = min(f_, 1. - f_) * .48; float px = dist * 1.36 / uWhole.y / max(nv, .12), fine_ = clamp(2.2 - px / .004, 0., 1.); if (fine_ > 0.) {
@@ -426,11 +429,11 @@ void paint_() {
         vec3(.118, .070, .040);
 #endif
       wood_ *= mix(.80, 1.12, vein) * mix(.88, 1.1, dice(vec2(plank, 5.))) * mix(.55, 1., edge_); vec3 c_ = fin_(map_(stone)).rgb; color = vec4(mix(c_, wood_, dark_) + grain(gl_FragCoord.xy) / 255., 1.); return; } }
-    vec2 lean_ = .0011 * vec2(sin(vP.x * 1.3 + vP.y * .7), cos(vP.y * 1.1 - vP.x * .6)); float rough_ = side_ ? .35 : .31;
+    vec2 lean_ = .0011 * vec2(sin(vP.x * 1.3 + vP.y * .7), cos(vP.y * 1.1 - vP.x * .6)); float rough_ = side_ ? .35 : ${ROUND};
 #ifdef LIGHT
-    if (dot(o, o) < 213.) rough_ = .26;
+    if (dot(o, o) < 213.) rough_ = ${ROUND};
 #else
-    if (dot(o, o) < 213.) { vec3 id_ = stars_(o), h_ = vec3(dice(id_.xy), dice(id_.xy + 17.3), dice(id_.xy + 41.7)); float dot4 = dist * 1.36 / uWhole.y / max(V.z, .04), w_ = 1. - smoothstep(.09, .34, dot4); lean_ = leans_(id_.xy) * (1. - smoothstep(.12, .42, dot4)) + w_ * waves_(vP.xy * mix(.45, 1., id_.z), h_) * mix(.5, 1., id_.z); rough_ = mix(.31, mix(.26, .22, id_.z) + .05 * (h_.x - .5), w_); }
+    if (dot(o, o) < 213.) { vec3 id_ = stars_(o), h_ = vec3(dice(id_.xy), dice(id_.xy + 17.3), dice(id_.xy + 41.7)); float dot4 = dist * 1.36 / uWhole.y / max(V.z, .04), w_ = 1. - smoothstep(.09, .34, dot4); lean_ = leans_(id_.xy) * (1. - smoothstep(.12, .42, dot4)) + w_ * waves_(vP.xy * mix(.45, 1., id_.z), h_) * mix(.5, 1., id_.z); rough_ = mix(${ROUND}, mix(.25, .21, id_.z) + .05 * (h_.x - .5), w_); }
 #endif
     half_ *= mix(1., uFar, smoothstep(.17, .30, V.z)); // the drawing's gleams fall off toward the looker's feet
     color = fin_(map_(stone) + half_ * shine_(V, dist, rough_, lean_)); return; }
