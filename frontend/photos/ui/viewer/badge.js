@@ -68,7 +68,7 @@ export function badge(parent, o) {
     const me = /** @type {Stage} */ (deps.stage()), a = other?.() || null;
     const low = a && RANK[a.stage] < RANK[me.stage] ? a : me, making = Math.min(me.progress, a ? a.progress : 1) < 1 || !!me.label;   // (a stage is there once its picture is, not once it is worked out)
     const sides = a && a.stage !== me.stage ? `A ${stageName(a.stage)} · B ${stageName(me.stage)}` : stageName(low.stage) + (a ? ' · both' : '');
-    const label = making ? `${(me.progress < 1 && me.label) || nextName(low.progress < 1 ? low.stage : me.progress < 1 ? me.stage : low.stage) || stageName(low.stage)}…` : sides;   // (the graph names what it makes where the ladder's words do not: "Making the better copy")
+    const label = making ? `${me.label || nextName(low.progress < 1 ? low.stage : me.progress < 1 ? me.stage : low.stage) || stageName(low.stage)}…` : sides;   // (the graph names what it makes where the ladder's words do not: "Making the better copy")
     // fitted, the stage says nothing unless something is being made for the screen: the readout alone stands
     const show = zoomedIn || making || !!deps.making();
     stage.hidden = !show;
@@ -76,7 +76,7 @@ export function badge(parent, o) {
     el.dataset.stage = low.stage; stage.classList.toggle('busy', making);
     const prog = Math.max(0, Math.min(1, Math.min(me.progress, a ? a.progress : 1)));
     /** @type {SVGElement} */ (ring.lastChild).style.strokeDashoffset = String(making ? 1 - Math.max(0.04, prog) : 0);
-    const pt = making && prog > 0 ? `${Math.round(prog * 100)}%` : ''; if (pc.textContent !== pt) pc.textContent = pt;
+    const pt = making && prog > 0 && prog < 1 ? `${Math.round(prog * 100)}%` : ''; if (pc.textContent !== pt) pc.textContent = pt;
     const stops = o.stops(); CLOSER.forEach(([id], i) => keys[i].setAttribute('aria-checked', String(id === 'fit' ? !zoomedIn : zoomedIn && Math.abs((stops.find((x) => x.id === id)?.z || 0) - v.z) / v.z < 0.01)));
     const reason = ((zoomedIn && !making ? (a?.why || me.why) : '') || deps.pipelineNote()).replace(/Starfish/g, netName);   // (the engine still calls every network by the first one's name; a photo the graph could not draw says "Standard pipeline: …", fitted too)
     el.classList.toggle('fit', !zoomedIn); el.classList.toggle('idle', !show && !reason);   // (on a touch screen the key goes while the photo is fitted and still: a double tap or a pinch zooms, viewer.css)
