@@ -965,7 +965,8 @@ always open: the one thing its tab is for.
 
 **Find** (`ui/editor/find.js`; the key beside Edit's tabs, `/` on a keyboard) goes to any control, section or action by its name or by what
 people call it, with the control in hand; with nothing typed it lists what was changed on this photo. **Drag on the photo**
-(`ui/editor/target.js`; the round key at the photo's corner in Light and Color) moves the tone or the colours under the finger.
+(`ui/editor/target.js`; the round key at the photo's corner in Light and Color) moves the tone or the colours under the finger:
+one drag is one step for Undo, and a second finger gives back what the first had moved (`drop`, app/doc/open.js).
 
 Tapping a tab changes the sheet's content and keeps its height; tapping the active tab toggles peek ↔ half.
 **No swipe between sections or tabs.** Vertical drag on the sheet's grabber or header changes height (snaps to the

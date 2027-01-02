@@ -37,6 +37,7 @@ const recent = () => { try { return /** @type {string[]} */ (JSON.parse(localSto
 const plain = (/** @type {string} */ s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/colour/g, 'color').replace(/\bgrey/g, 'gray');
 /** A control's name on its own: its section said first where the name alone is another's too (Grain: Amount). @param {string} path @param {string} label */
 function named(path, label) {
+  if (path.startsWith('optics.defringe')) return label.replace(/^(Purple|Green) /, '$1 fringe ');
   const m = /^effects\.(\w+)\.(\w+)/.exec(path) || /^(?:color|detail)\.(mixer|bw\.mix|grading|sharpen|noise)\.(\w+)(?:\.(\w))?/.exec(path);
   if (!m) return label;
   const cap = (/** @type {string} */ s) => s[0].toUpperCase() + s.slice(1).replace(/([A-Z])/g, ' $1').toLowerCase();
@@ -64,7 +65,7 @@ function everything(more) {
     const name = named(c.id, c.label);
     if (seen.has(name) && c.type !== 'range') continue;
     seen.add(name);
-    out.push({ id: c.id, name, where: TAB_INFO[at[1]].title, tab: at[1], section: at[2], path: c.id, icon: c.type === 'range' ? '' : TAB_INFO[at[1]].icon, words: also(c.id) });
+    out.push({ id: c.id, name, where: TAB_INFO[at[1]].title, tab: at[1], section: at[2], path: c.id, icon: c.id.startsWith('color.bw.mix') ? 'circle-half' : c.type === 'range' ? '' : TAB_INFO[at[1]].icon, words: also(c.id) });
   }
   return out;
 }
