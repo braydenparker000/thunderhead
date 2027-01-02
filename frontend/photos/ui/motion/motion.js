@@ -26,6 +26,18 @@ export function curve(name) {
 export const D = { fast: 160, quick: 240, sheet: 380, page: 460, cross: 150 };
 
 const running = /** @type {WeakMap<Element, Animation>} */ (new WeakMap());
+/** Sees that a move's end is heard (`finished`, and all that waits for it). A move that ends out of sight (a sheet pulled below the
+ * screen) asks for no more frames, and Chrome 141 said it was over only with the next one, seconds later: the sheet was gone and
+ * what held it still lay over the screen and took every touch. Looked at once its time is up; one still on its way is let be.
+ * @param {Animation} a */
+function heard(a) {
+  const end = Number(a.effect?.getComputedTiming().endTime) || 0;
+  const look = () => {
+    if (a.playState === 'finished') { try { a.finish(); } catch { /* cancelled meanwhile */ } return; }
+    if (a.playState === 'running') setTimeout(look, Math.max(50, end - Number(a.currentTime || 0) + 50));
+  };
+  setTimeout(look, end + 50);
+}
 /** Plays keyframes on an element through the system. A move already running on it is stopped where it is and the new
  * one starts from there. Under reduced motion only opacity moves (150 ms) and every other property lands at once.
  * @param {Element} el @param {Keyframe[]} frames from and to @param {{ spring?: 'page' | 'pop' | 'fade' | 'lift', ms?: number, easing?: string, delay?: number, keep?: boolean }} [o]
@@ -55,6 +67,7 @@ export function play(el, frames, o = {}) {
     a = el.animate(frames, { duration: o.ms ?? c.ms, easing: o.easing ?? c.easing, delay: o.delay || 0, fill: 'both' });
   }
   running.set(el, a);
+  heard(a);
   // the final state stays on as a fill only while it runs; after, the element's own styles hold it (no fill leaks)
   a.finished.then(() => { if (running.get(el) === a && !o.keep) { a.cancel(); running.delete(el); } }, () => {});
   return a;
