@@ -8,16 +8,17 @@ import * as deps from './deps.js';
 import { createSheet, MODES, TABS, toolEvents, toolOf } from './sheet.js';
 import { tabRow } from './tabs.js';
 import { topbar } from './topbar.js';
-import { openMenu, openHistory, copy, paste, resetAll } from './menu.js';
+import { openMenu, openVersions, openView, historyRoom, copy, paste, resetAll } from './menu.js';
 import { openFind } from './find.js';
 import { openMore, closeMore, moreOpen } from './more.js';
 import { settle } from '../controls/slider.js';
 import { target } from './target.js';
 import { popRoot, popOpen, closeAll } from './pop.js';
-import { drawHistogram } from './info.js';
+import { cornerHistogram } from './hist.js';
 import { photoArea, stopPicking } from './pick.js';
 import { dial } from '../controls/dial.js';
 import { scheduleRefresh, active, activeEvents, refreshAll } from '../tools/kit.js';
+import { aiming } from '../tools/aimkey.js';
 import '../tools/light.js';
 import '../tools/color.js';
 import '../tools/detail.js';
@@ -32,34 +33,51 @@ export async function mountEditor(el, o = {}) {
   void deps.loadOtherTools();   // (their tabs fill in as they register: sheet.js redraws a shown tab)
   const root = h('div', { class: 't2-ed', dataset: { layout: 'portrait' } });
   const photo = h('div', { class: 't2-photo' });
-  const hist = h('canvas', { class: 't2-hist', width: '256', height: '96', hidden: true, 'aria-label': 'Histogram' });
   const status = h('div', { class: 't2-status', role: 'status', hidden: true });
-  photo.append(hist, status);
+  photo.append(status);
   const sheetEl = h('div', { class: 't2-sheet' });
   const dialSlot = h('div', { class: 't2-dial-slot', hidden: true });
-  let histOn = false;
   const undo = () => { settle(); const t = deps.doc().undo(); deps.say(t ? `Undid ${t}` : 'Nothing to undo'); if (t) deps.tick('end'); };
   const redo = () => { settle(); const t = deps.doc().redo(); deps.say(t ? `Redid ${t}` : 'Nothing to redo'); if (t) deps.tick('end'); };
   const bar = topbar({
     back: () => deps.back(),
     undo: () => undo(), redo: () => redo(),
-    history: openHistory,
-    compare: (on) => { const v = deps.viewer(); if (v?.holdBefore) v.holdBefore(on); else deps.doc().compare('*', on); root.classList.toggle('comparing', on); },   // (the viewer's before pane when it is there)
-    histogram: (on) => setHist(on),
-    menu: () => openMenu({ histogram: () => setHist(!histOn), find: () => find(), narrow: root.clientWidth < 420 }),
+    history: () => history(),
+    compare: () => compare(),
+    peek: (on) => { settle(); const v = deps.viewer(); if (v?.holdBefore) v.holdBefore(on); else deps.doc().compare('*', on); root.classList.toggle('comparing', on); corner?.place(); },   // (the viewer's before pane when it is there)
+    histogram: (on) => scopes(on),
+    menu: () => openMenu({ viewer: () => vw, compare: () => compare(), closer: () => closer(), view: () => view(), find: () => find(), history: () => history() }),
     exportIt: () => deps.openExport(),
   });
   const tabs = tabRow({ onPick: (id) => show(id), onAgain: () => sheet.close(), more: (id, word, held) => more(id, word, held), auto: () => auto() });
   const docked = () => root.dataset.layout === 'docked';
   const sheet = createSheet(sheetEl, {
     tabsEl: tabs.el, subsEl: tabs.subs, docked, start: () => (deps.setting('ui.sheetStart', 'peek') === 'peek' ? 'peek' : 'full'),
-    onOpen: (id) => show(id), undo: () => undo(), settle, reset: (paths, label) => deps.doc().reset(paths, label),
+    onOpen: (id) => show(id), undo: () => undo(), settle, reset: (paths, label) => deps.doc().reset(paths, label), edited: (paths) => paths.some((p) => deps.doc().edited(p)),
     layer: (id, close) => deps.overlay('sheet', `ed-room-${id}`, close),
-    onRoom: (id) => { root.dataset.room = id; root.classList.toggle('roomy', !!id); aim.sync(); syncDial(); },
+    onRoom: (id) => { root.dataset.room = id; root.classList.toggle('roomy', !!id); aim.sync(); corner?.place(); syncDial(); },
     onTab: (id) => { tabs.select(id); try { sessionStorage.setItem(TAB_KEY, id); } catch { /* not kept */ } },
   });
   sheetEl.append(dialSlot);
-  const aim = target({ tab: () => sheet.tab(), alone: () => sheet.alone() });
+  // (dragging on the photo is a room of its own over Light's or Color's strip, unless the curve or the mixer is open: then it is theirs)
+  const aim = target({ tab: () => sheet.tab(), alone: () => sheet.alone(), changed: (on) => {
+    root.classList.toggle('aiming', on); aiming(on);
+    if (on && !sheet.alone()) sheet.special({ id: 'aim', title: 'Drag on the photo', strip: true, closed: () => aim.stop() }); else if (!on && sheet.alone() === 'aim') sheet.close();
+  } });
+  /** Before and after: the comparison's own mode, its keys in the sheet where the sheet is under the photo. */
+  const compare = () => { settle(); closeMore(); aim.stop(); const v = deps.viewer(); if (v?.toggleCompare) v.toggleCompare(); };
+  const offKeys = { f: () => {} };
+  /** The history as a strip of film. */
+  const history = () => { let off = () => {}; root.classList.remove('bare'); sheet.special({ id: 'history', title: 'History', body: (el) => { off = historyRoom(el, deps.viewer()); }, closed: () => off() }); };
+  /** The photo as large as it can be, at its own pixels. */
+  const closer = () => {
+    const v = deps.viewer();
+    root.classList.remove('bare'); stopPicking(); aim.stop();
+    sheet.special({ id: 'closer', title: 'Look closer', undo: false, closed: () => { v?.closer?.(false); v?.zoomTo?.('fit'); } });
+    v?.closer?.(true); setTimeout(() => { if (sheet.alone() === 'closer') v?.zoomTo?.('100'); }, 340);   // (once the photo has its new room)
+  };
+  const view = () => openView(deps.viewer(), corner ? { on: corner.on, flip: () => { corner?.toggle(); } } : null);
+  let corner = /** @type {ReturnType<typeof cornerHistogram> | null} */ (null);
   /** What a tab has besides its strip, from its word: its larger tools, drag on the photo, and all its controls. @param {string} id @param {HTMLElement} word @param {boolean} held */
   const more = (id, word, held) => {
     settle();
@@ -88,9 +106,12 @@ export async function mountEditor(el, o = {}) {
     { id: 'target', name: 'Drag on the photo', where: 'Light, Color', icon: 'target', words: 'point pick tone part touch targeted', run: () => { if (!['light', 'color'].includes(sheet.tab())) show('light'); if (!aim.on()) aim.toggle(); } },
     { id: 'auto', name: 'Auto light', where: 'Edit', icon: 'magic-wand', words: 'automatic fix enhance', run: () => { if (!modeIsEdit()) show('light'); void auto(); } },
     { id: 'upright', name: 'Upright', where: 'Crop', icon: 'upright', words: 'straighten buildings perspective vertical lines crooked auto', run: () => { show('crop'); document.dispatchEvent(new CustomEvent('tools:upright')); } },
-    { id: 'compare', name: 'Before and after', where: 'View', icon: 'compare', words: 'compare original side by side', run: () => bar.toggleCompare() },
-    { id: 'scopes', name: 'Scopes', where: 'View', icon: 'chart-bar', words: 'histogram waveform vectorscope clipping', run: () => setHist(!histOn) },
-    { id: 'versions', name: 'Versions', where: 'Photo', icon: 'clock-counter-clockwise', words: 'history snapshot variant undo copy virtual', run: openHistory },
+    { id: 'compare', name: 'Before and after', where: 'View', icon: 'compare', words: 'compare original side by side', run: () => compare() },
+    { id: 'closer', name: 'Look closer', where: 'View', icon: 'zoom', words: 'zoom 100% 200% pixels full detail sharp', run: () => closer() },
+    { id: 'scopes', name: 'Scopes', where: 'View', icon: 'chart-bar', words: 'histogram waveform vectorscope clipping', run: () => scopes() },
+    { id: 'view', name: 'View', where: 'View', icon: 'chart-bar', words: 'histogram clipping grid focus peaking false color soft proof gamut', run: () => view() },
+    { id: 'history', name: 'History', where: 'Photo', icon: 'clock-counter-clockwise', words: 'steps undo back', run: () => history() },
+    { id: 'versions', name: 'Versions', where: 'Photo', icon: 'copy', words: 'snapshot variant copy virtual', run: () => openVersions() },
     { id: 'copy', name: 'Copy settings', where: 'Photo', icon: 'copy', words: 'sync batch', run: () => void copy(true) },
     { id: 'paste', name: 'Paste settings', where: 'Photo', icon: 'paste', words: 'sync batch', run: () => void paste(false) },
     { id: 'reset', name: 'Reset all', where: 'Photo', icon: 'arrow-counter-clockwise', words: 'start over clear original', run: () => void resetAll() },
@@ -100,21 +121,28 @@ export async function mountEditor(el, o = {}) {
   el.append(root);
   popRoot(root); photoArea(photo);
   const offViewer = await deps.mountViewer(photo);
-  const vw = deps.viewer(); if (vw?.compareKey) bar.slots.end.append(vw.compareKey());   // the viewer's compare in the bar's slot
+  const vw = deps.viewer();
+  if (vw?.onCompare) offKeys.f = vw.onCompare((/** @type {HTMLElement | null} */ keys) => {
+    root.classList.remove('bare'); stopPicking(); corner?.place();
+    if (!keys) { if (sheet.alone() === 'compare') sheet.close(); return false; }
+    if (docked()) return false;   // (beside the photo the sheet stays: an edit there shows in the comparison as it is made)
+    sheet.special({ id: 'compare', title: 'Before and after', body: (el) => el.append(keys), undo: false, own: true, done: () => vw.toggleCompare(), closed: () => { if (vw.comparing()) vw.toggleCompare(); } });
+    return true;
+  });
+  if (vw?.corner) corner = cornerHistogram({ viewer: vw, view: () => view(), allowed: () => !vw.comparing() && !root.classList.contains('comparing') && !vw.aidState()?.scope && !root.classList.contains('bare') && !['crop', 'retouch'].includes(sheet.tab()) && !['curves', 'levels', 'closer', 'compare'].includes(sheet.alone()) });
   // one tap on the photo: the bar and the sheet go and the photo takes their room; another brings them back (F by key)
-  const bare = (/** @type {boolean} */ on) => { closeMore(); settle(); root.classList.toggle('bare', on); if (!on) sheet.relayout(); };
-  const offTap = vw?.onTap ? vw.onTap(() => bare(!root.classList.contains('bare'))) : () => {};
-  const offAid = vw?.onAid ? vw.onAid((/** @type {any} */ st) => { histOn = !!st?.scope; hist.hidden = true; bar.histogram(histOn); }) : () => {};
-  if (vw?.aidState) { histOn = !!vw.aidState()?.scope; bar.histogram(histOn); }
-  photo.append(hist, status, aim.el);   // (over the photo; .t2-hist only shows when viewer is absent)
+  const bare = (/** @type {boolean} */ on) => { closeMore(); settle(); root.classList.toggle('bare', on); corner?.place(); if (!on) sheet.relayout(); };
+  const offTap = vw?.onTap ? vw.onTap(() => { if (corner?.shrink()) return; bare(!root.classList.contains('bare')); }) : () => {};
+  const offAid = vw?.onAid ? vw.onAid((/** @type {any} */ st) => { bar.histogram(!!st?.scope); corner?.place(); }) : () => {};
+  bar.histogram(!!vw?.aidState?.()?.scope);
+  photo.append(status);   // (over the photo)
+  const aimKey = () => aim.toggle();
+  document.addEventListener('tools:aim', aimKey);
 
   /** @param {string} id */
-  function show(id) { if (!TABS.includes(/** @type {any} */ (id))) return; closeMore(); stopPicking(); root.classList.remove('bare'); sheet.show(id); aim.sync(); deps.setRoute?.({ tool: id }); syncDial(); }
-  const setHist = (/** @type {boolean} */ on) => {
-    if (vw?.toggleAid) { vw.toggleAid('scope', on); histOn = !!vw.aidState?.()?.scope; hist.hidden = true; bar.histogram(histOn); return; }
-    histOn = on; hist.hidden = !on; bar.histogram(on); if (on) void paintHist();
-  };
-  const paintHist = async () => { if (histOn && !vw?.toggleAid && !deps.drafting()) drawHistogram(hist, await deps.engine.histogram()); };
+  function show(id) { if (!TABS.includes(/** @type {any} */ (id))) return; closeMore(); stopPicking(); root.classList.remove('bare'); sheet.show(id); aim.sync(); corner?.place(); deps.setRoute?.({ tool: id }); syncDial(); }
+  /** The scopes' panel (H). @param {boolean} [on] */
+  const scopes = (on) => { vw?.toggleAid?.('scope', on); };
 
   // the dial input mode (Settings › Interface › Adjust with): the dial at the sheet's foot drives the active control
   const d = dial({ onInput: (v, g) => { const p = active(sheet.tab()); if (p) deps.doc().input(p, v, g); }, onCommit: (v, g) => { const p = active(sheet.tab()); if (p) deps.doc().commit(p, v, g); } });
@@ -158,7 +186,7 @@ export async function mountEditor(el, o = {}) {
     // the sections' counts and the tabs' dots ask every control whether it has moved: with a finger down they follow a
     // moment behind (at most four times a second, and once more after the last change), so a slider's own frame is not spent on them
     if (drafting) { if (!dotsT) dotsT = window.setTimeout(dots, 250); } else { clearTimeout(dotsT); dotsT = 0; dots(); }
-    if (!drafting) void paintHist();
+    corner?.refresh();
     syncDial();
   };
   let docOff = deps.doc().onChange(changed), wasDocs = deps.onDocs();
@@ -193,13 +221,15 @@ export async function mountEditor(el, o = {}) {
     if (k === 'r' || k === 'm' || k === 'q') { done(); show(k === 'r' ? 'crop' : k === 'm' ? 'layers' : 'retouch'); return; }
     if (k === 'p' || k === 'x' || k === 'u') { done(); const flag = k === 'p' ? 'pick' : k === 'x' ? 'reject' : 'none'; void deps.markPhoto({ flag }); deps.say(flag === 'pick' ? 'Picked' : flag === 'reject' ? 'Rejected' : 'Unflagged'); return; }
     if (k === 'y' && vw?.toggleCompare) { done(); vw.toggleCompare(); return; }
-    if (e.key === '\\') { done(); bar.toggleCompare(); return; }
-    if (k === 'h') { done(); setHist(!histOn); return; }
+    if (e.key === '\\') { done(); if (!e.repeat) peekKey(); return; }
+    if (k === 'h') { done(); scopes(); return; }
     if (e.key === '/') { done(); find(); return; }
-    if (k === 't') { done(); if (!aim.el.hidden) aim.toggle(); return; }
+    if (k === 't') { done(); aim.toggle(); return; }
     if (k === 'f') { done(); bare(!root.classList.contains('bare')); return; }
     if ((k === 'z' || e.key === ' ') && !t.closest('button, [role=slider], [role=tab]')) { done(); void deps.zoomToggle(); return; }
   };
+  /** The backslash key: the photo as it was, while it is down. */
+  const peekKey = () => { const v = deps.viewer(), up = (/** @type {KeyboardEvent} */ e) => { if (e.key !== '\\') return; removeEventListener('keyup', up, true); v?.holdBefore?.(false); }; v?.holdBefore?.(true); addEventListener('keyup', up, true); };
   document.addEventListener('keydown', keys);
   const onZoom = () => void deps.zoomToggle(), onTab = (/** @type {Event} */ e) => show(/** @type {CustomEvent} */ (e).detail);
   document.addEventListener('tools:zoom', onZoom); document.addEventListener('tools:tab', onTab);
@@ -214,7 +244,7 @@ export async function mountEditor(el, o = {}) {
     route: (r) => { if (r.tool && r.tool !== sheet.tab()) show(r.tool); },
     tab: () => sheet.tab(), height: () => sheet.height(), setHeight: sheet.setHeight, room: () => sheet.alone(),
     unmount: () => {
-      closeAll(); closeMore(); settle(); stopPicking(); clearTimeout(dotsT); dotsT = 0; d.destroy(); aim.end();
+      closeAll(); closeMore(); settle(); stopPicking(); clearTimeout(dotsT); dotsT = 0; d.destroy(); aim.end(); offKeys.f(); corner?.remove(); corner = null; document.removeEventListener('tools:aim', aimKey);
       activeEvents.removeEventListener('active', syncDial);
       deps.settingEvents.removeEventListener('change', syncDial);
       document.removeEventListener('keydown', keys); document.removeEventListener('tools:zoom', onZoom); document.removeEventListener('tools:tab', onTab);

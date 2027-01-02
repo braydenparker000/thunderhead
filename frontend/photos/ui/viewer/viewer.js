@@ -54,6 +54,11 @@ export function transform() {
 export const toPicture = (clientX, clientY) => M.toShown(transform(), clientX, clientY);
 /** Shares of the shown picture as a page point. @param {number} u @param {number} v */
 export const fromPicture = (u, v) => M.toClient(transform(), u, v);
+/** The shown picture in the window's own pixels (W × H), and how many times its fitted size (`z`): nothing is measured. */
+export const place = () => { if (!root || !deps.Z) return null; const v = view(); return { left: v.f.ox + v.tx, top: v.f.oy + v.ty, width: v.f.w * v.z, height: v.f.h * v.z, W: v.f.W, H: v.f.H, z: v.z }; };
+/** Puts a small thing of the editor's over the photo, among the viewer's own keys (the corner histogram). @param {HTMLElement} el */
+export const corner = (el) => { chromeEl?.append(el); return () => el.remove(); };
+let chromeEl = /** @type {HTMLElement | null} */ (null);
 const taps = /** @type {Set<() => void>} */ (new Set());
 /** Hears one quiet tap on the photo (tap.js: not a double tap, a hold, a pan, a pinch or a tool's own); returns what stops it. @param {() => void} fn */
 export const onTap = (fn) => { taps.add(fn); return () => taps.delete(fn); };
@@ -87,7 +92,8 @@ export function zoomTo(to, cx, cy) {
   deps.Z.zoomTo(z, cx, cy, true);
 }
 /** Fit ⇄ 100 % (the Z key, the tools' 100 % key). */
-export function toggleZoom() { zoomTo(view().z > 1.02 ? 'fit' : '100'); }
+/** @param {number} [cx] @param {number} [cy] about a page point */
+export function toggleZoom(cx, cy) { zoomTo(view().z > 1.02 ? 'fit' : '100', cx, cy); }
 /** Whether the photo is zoomed past fit, and to what per cent of 100 %. */
 export const zoomed = () => { const v = view(); return { on: v.z > 1.02, pct: Math.round(M.percent(v) * 100), label: M.label(v) }; };
 
@@ -114,6 +120,7 @@ export function holdBefore(on) {
   if (!on) { beforePane?.show(false); return; }
   const st = before();
   if (!st) return;
+  cmp.edges(root, view());
   beforePane ||= cmp.pane(/** @type {HTMLElement} */ (root), 'before');
   beforePane.label('Before');
   void beforePane.set({ kind: 'original', id: 'before', name: 'Before' }, st).then(() => { if (beforeHeld) beforePane?.show(true); });
@@ -137,6 +144,17 @@ export const toggleCompare = () => cmp.toggle();
 export const toggleAid = (k, on) => { aidsNow?.toggle(k, on); };
 /** Current viewing aids state, or null when unmounted. */
 export const aidState = () => aidsNow?.state() || null;
+/** What the View menu holds, for whoever shows it: switches, and the grid's choices. */
+export const viewRows = () => aidsNow?.rows() || null;
+/** A place for compare's keys: `fn(el)` is given them as compare opens, `fn(null)` as it closes. @param {(el: HTMLElement | null) => void} fn */
+export const onCompare = (fn) => cmp.hostKeys(fn);
+/** Whether compare is on. */
+export const comparing = () => cmp.active();
+/** Look closer: the zoom's stops as keys over the photo. @param {boolean} on */
+export const closer = (on) => { if (root) root.toggleAttribute('data-closer', on); badgeNow?.draw(); };
+let badgeNow = /** @type {ReturnType<typeof makeBadge> | null} */ (null);
+/** The edit as it stood after a step of the history (0: as it was opened). @param {number} i */
+export const stateAt = (i) => deps.stateOf({ kind: 'step', id: String(i), name: '' });
 /** Hears changes to viewing aids (returns unsubscribe). @param {(a: any) => void} fn */
 export const onAid = (fn) => { aidFns.add(fn); return () => aidFns.delete(fn); };
 
@@ -149,13 +167,13 @@ export async function mount(el) {
   root = h('div', { class: 'vw', dataset: { mode: 'edit' } });
   slot = h('div', { class: 'vw-slot', dataset: { keep: 'photo', zoom: '' } });
   layer = h('div', { class: 'vw-layers' });
-  const chrome = h('div', { class: 'vw-chrome' });
+  const chrome = chromeEl = h('div', { class: 'vw-chrome' });
   root.append(slot, layer, chrome);
   for (const o of layers.values()) layer.append(o);   // overlays a tab laid before this mount (or the one before) made its layer
   el.append(root);
   document.documentElement.dataset.viewer = 'on';
   deps.Z.host(root);
-  const b = makeBadge(chrome, { pick: (id) => zoomTo(id), view, stops: () => M.stops(view()) });
+  const b = badgeNow = makeBadge(chrome, { pick: (id) => zoomTo(id), view, stops: () => M.stops(view()) });
   const map = makeMap(chrome, { view, centreOn: (u, v) => deps.Z.centreOn(view().z, u, v, false), picture: () => deps.S.jpeg() });
   const aids = makeAids({ root, layer: /** @type {HTMLElement} */ (layer), chrome, view, transform, toPicture, onAid: (st) => { for (const fn of aidFns) { try { fn(st); } catch { /* listener */ } } } });
   aidsNow = aids;
@@ -202,7 +220,12 @@ export async function mount(el) {
     else if (v.z > 1.02) deps.Z.panBy(-e.deltaX, -e.deltaY);
   };
   root.addEventListener('wheel', wheel, { passive: false });
-  root.addEventListener('pointerdown', () => measure(true), { capture: true, passive: true });
+  // (a finger on what a tool laid over the photo is the tool's: there two fingers zoom and move it, app/zoom.js. Until 2027-01-02 nothing
+  // said so, and the photo could not be zoomed under a mask, a spot or a drag on the photo)
+  root.addEventListener('pointerdown', (e) => {
+    measure(true);
+    if (slot && deps.fingers() <= 1) slot.dataset.zoom = e.target instanceof Element && e.target.closest('.vw-overlay:not([data-tool="none"]):not(.ly-crop)') ? 'tool' : '';
+  }, { capture: true, passive: true });
   offs.push(swipe(root, slot, view));   // one finger across the photo at fit: the next or previous photo (swipe.js)
   offs.push(quietTap(root, () => { for (const f of taps) f(); }));   // one tap: the editor hides or shows its controls
   const press = longPress(root, (on, e) => { if (aids.probing()) aids.probe(on ? e : null); else if (!cmp.hold(on) && !cmp.active()) holdBefore(on); });
@@ -253,7 +276,7 @@ export function unmount() {
   for (const f of offs) { try { f(); } catch (e) { console.error(e); } }
   offs = []; cmp.leave(true); beforePane?.remove(); beforePane = null; aidsNow = null;
   deps.Z.host(null); deps.releaseExtra();
-  root.remove(); root = slot = layer = host = null;
+  root.remove(); root = slot = layer = host = chromeEl = null;
   delete document.documentElement.dataset.viewer;
 }
 /** The element the viewer is mounted in, and its own (tests). */

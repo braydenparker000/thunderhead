@@ -10,6 +10,8 @@
 /* the one solid key: white, drawn a little smaller than the finger's room */
 .t2-done,.t2-primary{position:relative;isolation:isolate;height:44px;padding:0 17px;color:var(--ed-paper-ink)!important;font-size:var(--ed-fs-small);font-weight:500;white-space:nowrap}
 .t2-primary{height:52px;font-size:var(--ed-fs-input)}
+.t2-done:focus-visible,.t2-primary:focus-visible{outline:0!important}
+.t2-done:focus-visible::before,.t2-primary:focus-visible::before{outline:var(--ed-focus);outline-offset:2px}
 .t2-done::before,.t2-primary::before{content:'';position:absolute;inset:5px 0;z-index:-1;border-radius:7px;background:var(--ed-primary)}
 .t2-primary::before{inset:3px 0;border-radius:var(--ed-r-s)}
 .t2-done:active::before,.t2-primary:active::before{background:#d6d5d1}
@@ -34,12 +36,44 @@
 .t2-photo{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;background:#000}
 .t2-photo-slot{position:absolute;inset:0;overflow:hidden;display:grid;place-items:center}
 .t2-photo-slot>canvas,.t2-photo-slot>img{max-width:100%;max-height:100%;object-fit:contain}
-.t2-hist{position:absolute;right:10px;top:10px;width:168px;height:64px;border-radius:7px;background:rgba(8,8,9,.58);z-index:3;pointer-events:none}
 /* (a name on the photo: dark glass, small words) */
 .t2-status{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 24px);pointer-events:none;font-size:var(--ed-fs-label);line-height:26px;padding:0 9px;border-radius:6px;background:rgba(8,8,9,.66);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);z-index:3}
 .t2-ed.comparing:not(:has(.vw)) .t2-photo::after{content:'Before';position:absolute;left:50%;bottom:10px;transform:translateX(-50%);padding:0 9px;border-radius:6px;background:rgba(8,8,9,.66);font-size:var(--ed-fs-label);line-height:26px;z-index:3}
-.t2-pick-layer{position:absolute;inset:0;z-index:5;cursor:crosshair}
-.t2-aim-layer{position:absolute;inset:0;z-index:3;cursor:ns-resize;touch-action:none}
+/* a small thing over the photo: one glass, one corner, 26 px */
+.t2-ed{--glass:rgba(8,8,9,.66)}
+/* the histogram at the photo's corner (hist.js); a tap opens it */
+.t2-hg{position:absolute;right:0;top:0;z-index:2;border-radius:7px;background:rgba(8,8,9,.58);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);overflow:hidden;transition:opacity 180ms}
+.t2-hg.away{opacity:0;pointer-events:none;visibility:hidden}
+.t2-hg-face{display:block}
+.t2-hg canvas{display:block;transform-origin:100% 0}
+.t2-hg-more{display:flex;border-top:var(--ed-hl) solid var(--ed-line)}
+.t2-hg-k{position:relative;flex:1;height:44px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:var(--ed-fs-label);color:var(--ed-ink-3)}
+.t2-hg-k+.t2-hg-k{border-left:var(--ed-hl) solid var(--ed-line)}
+.t2-hg-k[aria-checked=true]{color:var(--ed-ink)}
+.t2-hg-k[aria-checked=true]::after{content:'';position:absolute;left:0;right:0;bottom:0;height:1.5px;background:var(--ed-red)}
+html[data-drafting] .t2-hg{-webkit-backdrop-filter:none;backdrop-filter:none}
+/* what a finger on the photo picks: a ring of that colour, its numbers over it */
+.t2-pick-layer{position:absolute;inset:0;cursor:crosshair;touch-action:none;outline:0}
+.t2-eye{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
+.t2-eye>i{position:absolute;left:-15px;top:-15px;width:30px;height:30px;border-radius:50%;box-shadow:0 0 0 1.5px #fff,0 0 10px rgba(0,0,0,.5)}
+:is(.t2-eye-tag,.t2-eye-ask,.t2-aim-tag){position:absolute;height:26px;display:flex;align-items:center;gap:7px;padding:0 9px;border-radius:6px;background:var(--glass);font-size:var(--ed-fs-label);white-space:pre;color:var(--ed-ink)}
+.t2-eye-tag{bottom:30px;left:0;transform:translateX(-50%)}.t2-eye.under .t2-eye-tag{bottom:auto;top:30px}
+.t2-eye-tag em{width:14px;height:14px;border-radius:50%;box-shadow:0 0 0 1px rgba(255,255,255,.4)}
+.t2-eye-tag b{font-weight:500}
+.t2-eye-ask{left:50%;bottom:12px;transform:translateX(-50%)}
+/* drag on the photo: a ring where the finger went down, a hair beside it with how far, a tag with what */
+.t2-aim-layer{position:absolute;inset:0;cursor:ns-resize;touch-action:none}
+.t2-aim-spot{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;transition:opacity 220ms}
+.t2-aim-spot.bye{opacity:0}
+.t2-aim-ring{position:absolute;left:-11px;top:-11px;width:22px;height:22px;border-radius:50%;box-shadow:0 0 0 1.25px #fff,0 0 6px rgba(0,0,0,.5)}
+.t2-aim-ring::after{content:'';position:absolute;left:10px;top:10px;width:2px;height:2px;border-radius:50%;background:#fff}
+.t2-aim-bar{position:absolute;left:44px;top:-58px;width:1px;height:116px;background:rgba(255,255,255,.75);box-shadow:0 0 4px rgba(0,0,0,.6)}
+.t2-aim-fill{position:absolute;left:-.5px;top:0;width:2px;height:116px;background:var(--ed-red);transform-origin:0 0;transform:scaleY(0)}
+.t2-aim-mark{position:absolute;left:-6px;top:57.25px;width:13px;height:1.5px;background:#fff}
+.t2-aim-tag{left:58px;top:-13px}
+.t2-aim-tag b{font-size:var(--ed-fs-body);font-weight:500}
+.t2-aim-sw{width:10px;height:10px;border-radius:50%}
+.t2-aim-spot.left .t2-aim-bar{left:-44px}.t2-aim-spot.left .t2-aim-tag{left:auto;right:58px}
 .t2-range-view{position:absolute;z-index:2;pointer-events:none;image-rendering:auto}
 
 /* one tap on the photo: the bar and the tools go, and the photo takes their room (another tap brings them back) */
@@ -144,6 +178,38 @@
 .t2-ed.dial-mode[data-layout="portrait"] .t2-peek{display:none}
 .t2-dial-slot{flex:none;order:8;border-top:1px solid var(--ed-line)}
 
+/* a table of signs: the ⋯ menu, what to copy */
+.t2-tb{display:grid;grid-template-columns:repeat(3,1fr);border:var(--ed-hl) solid var(--ed-line);border-radius:var(--ed-r-l);overflow:hidden;margin-bottom:6px}
+.t2-tb.four{grid-template-columns:repeat(4,1fr)}
+.t2-tb button{position:relative;height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-size:var(--ed-fs-label);box-shadow:calc(-1*var(--ed-hl)) calc(-1*var(--ed-hl)) 0 var(--ed-line)}
+.t2-tb button:active{background:rgba(255,255,255,.05)}
+.t2-tb button:focus-visible{outline-offset:-3px;border-radius:10px}
+.t2-tb.four button{color:var(--ed-ink-3);transition:color 150ms}
+.t2-tb.four button[aria-pressed=true]{color:var(--ed-ink);background:rgba(255,255,255,.035)}
+.t2-tb.four button[aria-disabled=true]{opacity:.32}
+.t2-tb button>i{position:absolute;right:7px;top:7px;opacity:0;transition:opacity 150ms}
+.t2-tb button[aria-pressed=true]>i{opacity:1}
+.t2-pop-foot{display:flex;justify-content:flex-end;padding:14px 0 4px}
+.t2-prow-pick{justify-content:space-between;padding-right:0}
+.t2-prow-pick>span{flex:none;font-size:var(--ed-fs-body)}
+
+/* the history as a strip of film (menu.js historyRoom) */
+.t2-fs{position:relative;display:flex;overflow-x:auto;scrollbar-width:none;padding:13px 16px 0;gap:3px;overscroll-behavior-x:contain}
+.t2-fs::-webkit-scrollbar{display:none}
+.t2-fs button{position:relative;flex:none;width:var(--w,74px);text-align:center;font-size:var(--ed-fs-micro);color:var(--ed-ink-3)}
+.t2-fs button>i{display:block;height:74px;background:var(--ed-surface-2);transition:opacity 200ms}
+.t2-fs img{display:block;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 220ms}
+.t2-fs img.on{opacity:1}
+.t2-fs button::before,.t2-fs button::after{content:'';position:absolute;left:0;right:-3px;height:3px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.3) 0 4px,transparent 4px 10px)}
+.t2-fs button::before{top:-7px}.t2-fs button::after{top:78px}
+.t2-fs span{display:block;padding:14px 3px 6px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2-fs .later>i{opacity:.3}
+.t2-fs [aria-selected=true]{color:var(--ed-ink)}
+.t2-fs [aria-selected=true]>i{position:relative;z-index:1;box-shadow:0 0 0 1.25px var(--ed-ink)}
+.t2-fs-ks{display:flex;justify-content:space-between;padding:0 16px}
+.t2-fs-k{height:44px;display:flex;align-items:center;gap:7px;font-size:var(--ed-fs-small);color:var(--ed-ink-3)}
+.t2-fs-k:active{color:var(--ed-ink)}
+
 /* ---- sheets over the editor (the ⋯ menu and its pages) ---- */
 .t2-pop-layer{position:absolute;inset:0;z-index:var(--ed-z-ghost);display:flex;align-items:flex-end;justify-content:center}
 .t2-pop-dim{position:absolute;inset:0;background:var(--ed-scrim);animation:t2-fade 200ms ease both}
@@ -174,13 +240,18 @@
 .t2-prow-act:active{color:var(--ed-ink)}
 .t2-prow-act.danger{color:var(--ed-red-ink)}
 .t2-prow-act:disabled{opacity:.3;cursor:default}
-.t2-plist,.t2-checks{display:flex;flex-direction:column}
-.t2-checks{margin:4px 0 8px}
+.t2-plist{display:flex;flex-direction:column}
 .t2-checkrow{display:flex;align-items:center;gap:14px;min-height:50px;border-top:var(--ed-hl) solid var(--ed-line);font-size:var(--ed-fs-body)}
 .t2-checkrow:first-child{border-top:0}
-.t2-facts{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:4px 0 12px;font-size:var(--ed-fs-small)}
-.t2-facts dt{color:var(--ed-ink-3)}.t2-facts dd{margin:0;text-align:right}
-.t2-info-hist{display:block;width:100%;height:120px;margin:0 0 8px}
+.t2-big{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin:0 0 8px;border:var(--ed-hl) solid var(--ed-line);border-radius:var(--ed-r-l)}
+.t2-big>div{padding:13px 0 12px 15px}.t2-big>div+div{border-left:var(--ed-hl) solid var(--ed-line)}
+.t2-big dd{margin:0;font-size:29px;line-height:32px;font-weight:var(--ed-w-num)}
+.t2-big dt{font-size:var(--ed-fs-label);color:var(--ed-ink-3)}
+.t2-dl{margin:0}
+.t2-dl>div{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:45px;border-top:var(--ed-hl) solid var(--ed-line)}
+.t2-dl>div:first-child{border-top:0}
+.t2-dl dt{flex:none;font-size:var(--ed-fs-body);color:var(--ed-ink-3)}
+.t2-dl dd{margin:0;min-width:0;font-size:var(--ed-fs-small);text-align:right;overflow-wrap:anywhere}
 .t2-keys{display:grid;grid-template-columns:auto 1fr;gap:10px 16px;margin:6px 0;font-size:var(--ed-fs-small)}
 .t2-keys dd{margin:0;color:var(--ed-ink-3)}
 .t2-keys kbd{font:inherit;font-weight:500;padding:2px 6px;border-radius:var(--ed-r-pic);box-shadow:inset 0 0 0 var(--ed-hl) var(--ed-line-strong)}

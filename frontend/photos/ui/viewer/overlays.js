@@ -21,7 +21,7 @@ import { panel, need, onSource, source, stale } from './scopes.js';
 
 /** @typedef {{ scope: boolean, kind: import('./scopes.js').Kind, log: boolean, at: [number, number] | null, clip: boolean, perChannel: boolean, gamut: boolean, proof: boolean, focus: boolean, falseColor: boolean, grid: string, gridN: number, gridM: number, probe: boolean }} Aids */
 const NAMES = /** @type {Record<string, string>} */ ({ scope: 'Scopes', clip: 'Clipping', falseColor: 'False color', gamut: 'Gamut', proof: 'Proof sRGB', focus: 'Focus', grid: 'Grid', probe: 'Probe' });
-const GRIDS = [['none', 'None'], ['thirds', 'Thirds'], ['golden', 'Golden'], ['diagonal', 'Diagonal'], ['square', 'Square'], ['grid', 'Grid n × m']];
+const GRIDS = [['none', 'None'], ['thirds', 'Thirds'], ['golden', 'Golden'], ['diagonal', 'Diagonal'], ['square', 'Square'], ['grid', 'Cells']];
 const SVGNS = 'http://www.w3.org/2000/svg';
 
 /** The aids over the viewer. @param {{ root: HTMLElement, layer: HTMLElement, chrome: HTMLElement, view: () => M.View, transform: () => any, toPicture: (x: number, y: number) => { u: number, v: number }, onAid?: (a: Aids) => void }} o */
@@ -132,26 +132,27 @@ export function aids(o) {
   const esc = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Escape' && menuEl) { e.preventDefault(); e.stopPropagation(); closeMenu(); viewKey.focus(); } };
   const closeMenu = () => { menuEl?.remove(); menuEl = null; removeEventListener('pointerdown', away, { capture: true }); removeEventListener('keydown', esc, { capture: true }); };
   const away = (/** @type {Event} */ e) => { if (menuEl && !menuEl.contains(/** @type {Node} */ (e.target)) && !viewKey.contains(/** @type {Node} */ (e.target))) closeMenu(); };
+  /** What the View menu holds: each switch, and the grid's choices. */
+  const rows = () => {
+    const sw = (/** @type {string} */ id, /** @type {string} */ label, /** @type {string} */ key = '') => ({ id, label, key, on: () => !!(/** @type {any} */ (a)[id]), flip: () => toggle(id) });
+    const choose = (/** @type {() => void} */ f) => { f(); keep(); apply(); stale(); };
+    return {
+      switches: [sw('scope', 'Scopes', 'H'), sw('clip', 'Clipping', 'J'), ...(a.clip ? [{ id: 'perChannel', label: 'Clipping by channel', key: '', on: () => a.perChannel, flip: () => choose(() => { a.perChannel = !a.perChannel; }) }] : []),
+        sw('falseColor', 'False color'), sw('gamut', 'Gamut warning'), sw('proof', 'Soft proof, sRGB'), sw('focus', 'Focus mask'), sw('probe', 'Probe on hold')],
+      grid: { label: 'Grid', options: GRIDS, now: a.grid, set: (/** @type {string} */ v) => choose(() => { a.grid = v; }) },
+      cells: a.grid === 'grid' || a.grid === 'square' ? { label: 'Cells', options: [['2', '2'], ['3', '3'], ['4', '4'], ['6', '6'], ['8', '8']], now: String(a.gridN), set: (/** @type {string} */ v) => choose(() => { a.gridN = a.gridM = Number(v); }) } : null,
+    };
+  };
   function openMenu() {
     closeMenu();
-    const m = h('div', { class: 'vw-menu vw-view-menu', role: 'menu', 'aria-label': 'View' });
-    const row = (/** @type {string} */ label, /** @type {boolean} */ on, /** @type {() => void} */ run, /** @type {string} */ hint = '') => { const b = h('button', { type: 'button', role: 'menuitemcheckbox', 'aria-checked': String(on), class: 'vw-menu-row' }, h('span', {}, label), hint ? h('small', {}, hint) : null); b.addEventListener('click', () => { run(); openMenu(); }); m.append(b); };
-    const seg = (/** @type {string} */ label, /** @type {string[][]} */ opts, /** @type {string} */ now, /** @type {(v: string) => void} */ set) => {
-      const g = h('div', { class: 'vw-seg', role: 'radiogroup', 'aria-label': label });
-      for (const [id, name] of opts) { const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(id === now) }, name); b.addEventListener('click', () => { set(id); keep(); apply(); stale(); openMenu(); }); g.append(b); }
-      m.append(h('div', { class: 'vw-menu-sub' }, label), g);
-    };
-    const keys = !matchMedia('(pointer: coarse)').matches;   // (a key's letter is named only where there are keys)
-    row('Scopes', a.scope, () => toggle('scope'), `Histogram, waveform, vectorscope${keys ? ' · H' : ''}`);
-    row('Clipping', a.clip, () => toggle('clip'), `Lost highlights and shadows${keys ? ' · J' : ''}`);
-    if (a.clip) row('Per channel', a.perChannel, () => { a.perChannel = !a.perChannel; keep(); apply(); });
-    row('False color', a.falseColor, () => toggle('falseColor'), 'Exposure by zone');
-    row('Gamut warning', a.gamut, () => toggle('gamut'), 'Colors outside sRGB');
-    row('Soft proof', a.proof, () => toggle('proof'), 'As an sRGB file shows it');
-    row('Focus mask', a.focus, () => toggle('focus'), 'What is sharp, in green');
-    row('Probe', a.probe, () => toggle('probe'), 'Press and hold the photo');
-    seg('Grid', GRIDS, a.grid, (v) => { a.grid = v; });
-    if (a.grid === 'grid' || a.grid === 'square') seg('Cells', [['2', '2'], ['3', '3'], ['4', '4'], ['6', '6'], ['8', '8']], String(a.gridN), (v) => { a.gridN = a.gridM = Number(v); });
+    const m = h('div', { class: 'vw-menu vw-view-menu', role: 'menu', 'aria-label': 'View' }), r = rows(), keys = !matchMedia('(pointer: coarse)').matches;   // (a key's letter is named only where there are keys)
+    for (const s of r.switches) { const b = h('button', { type: 'button', role: 'menuitemcheckbox', 'aria-checked': String(s.on()), class: 'vw-menu-row' }, h('span', {}, s.label), keys && s.key ? h('small', {}, s.key) : null); b.addEventListener('click', () => { s.flip(); openMenu(); }); m.append(b); }
+    for (const s of [r.grid, r.cells]) {
+      if (!s) continue;
+      const g = h('div', { class: 'vw-seg', role: 'radiogroup', 'aria-label': s.label });
+      for (const [id, name] of s.options) { const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(id === s.now) }, name); b.addEventListener('click', () => { s.set(id); openMenu(); }); g.append(b); }
+      m.append(h('div', { class: 'vw-menu-sub' }, s.label), g);
+    }
     o.chrome.append(m); menuEl = m; pop(m);
     setTimeout(() => addEventListener('pointerdown', away, { capture: true }), 0);
     addEventListener('keydown', esc, { capture: true });
@@ -178,7 +179,7 @@ export function aids(o) {
       apply();
       if (sync || key === 'ui.clipThreshold') stale();
     },
-    toggle, probe, probing: () => a.probe,
+    toggle, rows, probe, probing: () => a.probe,
     state: () => ({ ...a }),
     remove() { closeMenu(); offSrc(); offStamp(); needOff?.(); scopeP?.remove(); glue.remove(); head.remove(); probeTip.remove(); },
   };

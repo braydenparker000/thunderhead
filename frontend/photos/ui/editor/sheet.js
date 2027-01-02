@@ -71,7 +71,7 @@ const ALL = '*';
 /** The tools in `host`. `start` 'full': a tab opens with all its controls (Settings › Tools open with).
  * @param {HTMLElement} host @param {{ start?: () => string, onHeight?: (h: Height, px: number) => void, onTab?: (tab: string) => void,
  *   docked?: () => boolean, tabsEl: HTMLElement, subsEl?: HTMLElement, onOpen?: (tab: string) => void, onRoom?: (id: string) => void, undo?: () => void,
- *   reset?: (paths: string[], label: string) => void, layer?: (id: string, close: () => void) => (() => void) | null, settle?: () => void }} o `onOpen`: a section asked for in another
+ *   reset?: (paths: string[], label: string) => void, edited?: (paths: string[]) => boolean, layer?: (id: string, close: () => void) => (() => void) | null, settle?: () => void }} o `onOpen`: a section asked for in another
  *   tab: that tab is shown first; `onRoom`: a room opened ('' as it closes); `layer`: puts a room on the back ladder and gives what takes it off; `settle`: ends what still moves by itself */
 export function createSheet(host, o) {
   const body = h('div', { class: 't2-sheet-body' });
@@ -82,9 +82,13 @@ export function createSheet(host, o) {
   host.append(o.tabsEl, peekEl, ...(o.subsEl ? [o.subsEl] : []), body, foot);   // (the modes stand last on a phone by CSS order: the keyboard meets them first either way)
   /** @type {Map<string, { el: HTMLElement, built: Set<string>, heads: Map<string, HTMLElement>, open: Map<string, () => void> }>} */
   const panes = new Map();
-  let solo = /** @type {null | { id: string, drop: (() => void) | null }} */ (null);   // (the room that is open)
+  /** A room that is no part of a tab (compare, history, look closer, drag on the photo). `strip`: the tab's strip stays; `body` fills it; `paths`: what its Reset puts back; `reset`: or what it does; `undo` false: no Undo;
+   * `done`: what Done does instead of closing it; `closed`: it is over; `own`: it is on the back ladder by itself.
+   * @typedef {{ id: string, title: string, strip?: boolean, body?: (el: HTMLElement) => void, paths?: () => string[], reset?: () => void, undo?: boolean, done?: () => void, closed?: () => void, own?: boolean }} Special */
+  let solo = /** @type {null | { id: string, drop: (() => void) | null, sp?: Special }} */ (null);   // (the room that is open)
+  const spEl = h('div', { class: 't2-pane t2-special', hidden: true });
   let tab = '', unpeek = /** @type {(() => void) | void} */ (undefined);
-  const alone = () => (solo && solo.id !== ALL ? solo.id : '');
+  const alone = () => (solo && solo.id !== ALL ? solo.sp?.id || solo.id : '');
   const height = () => /** @type {Height} */ (solo ? 'full' : 'peek');
 
   /** How tall the tools stand now: what is laid out, a room no taller than leaves the photo its share. */
@@ -92,7 +96,7 @@ export function createSheet(host, o) {
     const H = host.parentElement?.clientHeight || innerHeight;
     const round = [...host.children].reduce((n, c) => n + (c === body ? 0 : /** @type {HTMLElement} */ (c).offsetHeight), 0);
     if (body.hidden) return round;
-    const pane = panes.get(tab)?.el, cs = pane ? getComputedStyle(body) : null, need = (pane?.offsetHeight || 0) + (cs ? parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) : 0);
+    const pane = solo?.sp ? spEl : panes.get(tab)?.el, cs = pane ? getComputedStyle(body) : null, need = (pane?.offsetHeight || 0) + (cs ? parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) : 0);
     return Math.min(Math.round(H * (alone() ? 0.68 : 0.62)), round + Math.ceil(need));
   };
   let stood = 0;
@@ -106,14 +110,17 @@ export function createSheet(host, o) {
     o.onHeight?.(height(), n);
   };
   const grown = new ResizeObserver(fit);
-  for (const el of [peekEl, foot, o.tabsEl, ...(o.subsEl ? [o.subsEl] : [])]) grown.observe(el);
+  for (const el of [peekEl, foot, o.tabsEl, ...(o.subsEl ? [o.subsEl] : []), spEl]) grown.observe(el);
+  body.append(spEl);
   /** Lays out the tool in hand or the room, whichever it is now. */
   function lay() {
     const docked = !!o.docked?.();
     host.dataset.height = height();
+    const sp = solo?.sp;
     host.classList.toggle('room', !!solo); host.classList.toggle('solo', !!alone());
     foot.hidden = !solo;
-    peekEl.hidden = !!solo || docked; body.hidden = !solo && !docked;
+    peekEl.hidden = (!!solo && !sp?.strip) || docked; body.hidden = sp ? !sp.body && !docked : !solo && !docked;
+    spEl.hidden = !sp?.body; if (tab) paneOf(tab).el.hidden = !!sp?.body;
     fillPeek(); drawFoot();
     fit();
   }
@@ -130,7 +137,7 @@ export function createSheet(host, o) {
     if (solo?.id === id) return;
     if (id === ALL && o.docked?.()) return;
     o.settle?.();
-    const drop = solo ? solo.drop : o.layer?.(tab, () => { if (solo) { solo.drop = null; closeRoom(); } }) || null;
+    const drop = endSpecial() ?? (solo ? solo.drop : o.layer?.(tab, () => { if (solo) { solo.drop = null; closeRoom(); } }) || null);
     solo = { id, drop };
     drawPane(tab);
     const p = paneOf(tab), sec = s ? /** @type {HTMLElement | null} */ (p.heads.get(id)?.parentElement || null) : null;
@@ -144,10 +151,32 @@ export function createSheet(host, o) {
     o.onRoom?.(id === ALL ? 'all' : id);
     doneK.focus({ preventScroll: true });
   }
+  /** Ends a room that is no part of a tab, when one is open; its place on the back ladder, for the room that follows it. */
+  function endSpecial() {
+    const was = solo;
+    if (!was?.sp) return null;
+    solo = { id: '', drop: was.drop }; spEl.replaceChildren(); was.sp.closed?.();
+    return was.drop;
+  }
+  /** Opens a room that is no part of a tab. @param {Special} sp */
+  function special(sp) {
+    if (solo?.sp?.id === sp.id) return;
+    o.settle?.();
+    if (sp.own) closeRoom();
+    const drop = sp.own ? null : endSpecial() ?? (solo ? solo.drop : o.layer?.(sp.id, () => { if (solo) { solo.drop = null; closeRoom(); } }) || null);
+    solo = { id: `!${sp.id}`, drop, sp };
+    spEl.replaceChildren(); sp.body?.(spEl);
+    titleK.textContent = sp.title; titleK.setAttribute('aria-label', sp.title);
+    lay();
+    body.scrollTop = 0;
+    o.onRoom?.(sp.id);
+    doneK.focus({ preventScroll: true });
+  }
   /** Back to the strip, every section in its place again. */
   function closeRoom() {
     if (!solo) return;
     o.settle?.();
+    const sp = solo.sp; if (sp) { const drop = endSpecial(); solo = null; drop?.(); lay(); o.onRoom?.(''); return; }
     const was = solo, sec = panes.get(tab)?.heads.get(was.id)?.parentElement, s = toolOf(tab)?.sections.find((x) => x.id === was.id);
     solo = null;
     was.drop?.();
@@ -156,13 +185,18 @@ export function createSheet(host, o) {
     lay();
     o.onRoom?.('');
   }
-  const inRoom = () => { const l = toolOf(tab)?.sections.filter((x) => !x.hidden?.()) || []; return alone() ? l.filter((x) => x.id === alone()) : l; };
+  const inRoom = () => { if (solo?.sp) return []; const l = toolOf(tab)?.sections.filter((x) => !x.hidden?.()) || []; return alone() ? l.filter((x) => x.id === alone()) : l; };
   const count = (/** @type {Section[]} */ l) => l.reduce((n, x) => { try { return n + x.edited(); } catch { return n; } }, 0);
-  function drawFoot() { if (solo) resetK.disabled = !count(inRoom()); }
+  function drawFoot() {
+    if (!solo) return;
+    const sp = solo.sp; undoK.hidden = sp?.undo === false; resetK.hidden = !!sp && !sp.paths && !sp.reset;
+    resetK.disabled = sp ? !!sp.paths && !o.edited?.(sp.paths()) : !count(inRoom());
+  }
   undoK.addEventListener('click', () => o.undo?.());
-  doneK.addEventListener('click', closeRoom);
+  doneK.addEventListener('click', () => { if (solo?.sp?.done) solo.sp.done(); else closeRoom(); });
   resetK.addEventListener('click', () => {
     o.settle?.();
+    if (solo?.sp) { if (solo.sp.reset) solo.sp.reset(); else if (solo.sp.paths) o.reset?.(solo.sp.paths(), `${solo.sp.title} reset`); drawFoot(); return; }
     const l = inRoom().filter((x) => count([x]));
     if (l.length === 1 || !o.reset) { l.forEach((x) => x.reset()); } else {
       const paths = l.flatMap((x) => x.paths?.() || []);
@@ -171,7 +205,7 @@ export function createSheet(host, o) {
     }
     refreshHeads(tab);
   });
-  holdKey(titleK, (on) => { const s = alone() && inRoom()[0]; if (s) { s.beforeAfter(on); titleK.classList.toggle('on', on); } });
+  holdKey(titleK, (on) => { const s = alone() && !solo?.sp && inRoom()[0]; if (s) { s.beforeAfter(on); titleK.classList.toggle('on', on); } });
 
   /** The tab's peek, drawn while that height shows and taken away when it does not (nothing of it is there twice). */
   let peeked = '';
@@ -283,6 +317,7 @@ export function createSheet(host, o) {
     solo = null; tab = ''; peeked = '';
     show(id);
     if (!was || solo) return;
+    if (was.sp) { solo = was; lay(); return; }
     solo = { id: '', drop: was.drop }; openRoom(was.id); body.scrollTop = at;
     if (!/** @type {any} */ (solo).id) { solo = null; was.drop?.(); lay(); o.onRoom?.(''); }
   });
@@ -302,7 +337,7 @@ export function createSheet(host, o) {
     relayout: () => { stood = 0; if (o.docked?.()) { if (solo?.id === ALL) closeRoom(); if (tab) drawPane(tab); host.style.removeProperty('--t2-sheet-h'); } lay(); },
     /** All the tab's controls, in a room of their own. */
     all: () => openRoom(ALL),
-    close: closeRoom,
+    close: closeRoom, special,
     /** Whether there is anything to take back (the room's own Undo). @param {boolean} u */
     can: (u) => { undoK.disabled = !u; },
     /** The section shown alone, or ''. */

@@ -1,6 +1,6 @@
 // @ts-check
-// The top bar's ⋯ menu (docs/design/EDITOR-ARCHITECTURE.md §4.4) and the sheets it opens: History (each change by name,
-// a tap goes to that state), Snapshots (named states: today's versions), Variants, Copy (the group picker),
+// The top bar's ⋯ menu (docs/design/EDITOR-ARCHITECTURE.md §4.4): nine signs in a table, and what they open: the history as a
+// strip of film (a tap goes to that state), Versions (snapshots and variants), View (what lies over the photo), Copy edits (the group picker),
 // Paste, Paste some of it, Styles (the Looks tab's), Match another photo, Import XMP settings, Save XMP sidecar (files.js), Info, Reset all (the global adjustments; layers, retouch and the
 // crop only when ticked), Keyboard shortcuts, Settings. Copy and paste work on the edit document's groups
 // (doc/groups.js through deps): a paste is one step, named for where it came from and what it laid.
@@ -8,7 +8,7 @@ import { h } from '../controls/h.js';
 import { icon } from '../controls/icons.js';
 import { segmented } from '../controls/basic.js';
 import * as deps from './deps.js';
-import { pop, row, pickGroups } from './pop.js';
+import { pop, row, pickGroups, table } from './pop.js';
 import { openInfo } from './info.js';
 import { openMatch, importXmp, saveXmp } from './files.js';
 
@@ -25,6 +25,11 @@ export async function copy(ask) {
   if (!e) return;
   const groups = ask ? await pickGroups({ title: 'Copy settings', groups: GROUPS(), chosen: chosen(), action: 'Copy' }) : chosen();
   if (!groups?.length) return;
+  take(groups);
+}
+/** @param {string[]} groups */
+function take(groups) {
+  const e = deps.doc().edit();
   const from = deps.photo()?.name?.replace(/\.(RAF|JPE?G)$/i, '') || 'a photo';
   const c = deps.clipboard.copy({ name: from, groups });
   if (!c) { deps.clipboard.remember(groups); memClip = { edit: deps.groups.pick(e, groups), groups, from: { name: from } }; }
@@ -60,23 +65,11 @@ export async function resetAll() {
   deps.say('Reset all');
 }
 
-const ago = (/** @type {number} */ t) => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? 'Just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
 /** Small icon action button inside a Variants/Snapshots row (44×44 touch target). @param {string} label @param {string} ic @param {() => void} run @param {{ danger?: boolean, disabled?: boolean }} [o] */
 function actKey(label, ic, run, o = {}) {
   const b = h('button', { type: 'button', class: `t2-prow-act${o.danger ? ' danger' : ''}`, 'aria-label': label, disabled: !!o.disabled }, icon(ic, 18));
   b.addEventListener('click', run);
   return b;
-}
-
-/** Renders the History list into `box`. @param {HTMLElement} box @param {() => void} close */
-function fillHistory(box, close) {
-  const x = deps.doc().history();
-  const list = h('div', { class: 't2-plist' });
-  list.append(row({ label: x.base || 'Opened', on: x.at === 0, run: () => { deps.doc().goto(0); close(); } }));
-  x.items.forEach((it, i) => list.append(row({ label: it.label, line: i + 1 > x.at ? 'Undone' : it.t ? ago(it.t) : '', on: i + 1 === x.at, run: () => { deps.doc().goto(i + 1); close(); } })));
-  if (!x.items.length) list.append(h('p', { class: 't2-empty' }, 'No changes yet'));
-  box.replaceChildren(list);
-  requestAnimationFrame(() => list.querySelector('.on')?.scrollIntoView({ block: 'center' }));
 }
 
 /** Renders the Snapshots list into `box`. @param {HTMLElement} box @param {() => void} close */
@@ -122,47 +115,86 @@ function fillVariants(box, close) {
   draw();
 }
 
-/** Single tabbed Versions sheet (History, Snapshots, Variants) plus Reset all… at the bottom. @param {'history' | 'snapshots' | 'variants'} [start] */
-export function openVersions(start = 'history') {
+/** The Versions sheet: kept states of this edit, and other edits of the same photo. @param {'snapshots' | 'variants'} [start] */
+export function openVersions(start = 'snapshots') {
   pop({
     title: 'Versions',
     body: (el, close) => {
       let tab = start;
       const slot = h('div', { class: 't2-ver-slot' });
-      const draw = () => {
-        if (tab === 'snapshots') fillSnapshots(slot, close);
-        else if (tab === 'variants') fillVariants(slot, close);
-        else fillHistory(slot, close);
-      };
-      const seg = segmented({ label: 'Versions', options: [['history', 'History'], ['snapshots', 'Snapshots'], ['variants', 'Variants']], value: tab, small: true, onChange: (v) => { tab = /** @type {any} */ (v); draw(); } });
-      const reset = row({ label: 'Reset all', icon: 'arrow-counter-clockwise', danger: true, run: () => { close(); void resetAll(); } });
-      el.append(seg.el, slot, reset);
+      const draw = () => { if (tab === 'variants') fillVariants(slot, close); else fillSnapshots(slot, close); };
+      const seg = segmented({ label: 'Versions', options: [['snapshots', 'Snapshots'], ['variants', 'Variants']], value: tab, small: true, onChange: (v) => { tab = /** @type {any} */ (v); draw(); } });
+      el.append(seg.el, slot);
       draw();
     },
   });
 }
 
-/** Quick sheet on Undo/Redo long-press: History and Reset all… right under the thumb. */
-export function openHistory() {
-  openVersions('history');
+/** The history as a strip of film: the photo after each change, the change's name under it; what was undone is dim. A tap goes there.
+ * @param {HTMLElement} el @param {any} viewer */
+export function historyRoom(el, viewer) {
+  const film = h('div', { class: 't2-fs', role: 'listbox', 'aria-label': 'History' }), seen = new Map();
+  const keep = h('button', { type: 'button', class: 't2-fs-k' }, icon('plus', 18), 'Keep this version'), all = h('button', { type: 'button', class: 't2-fs-k' }, 'Versions', icon('caret-right', 14));
+  keep.addEventListener('click', () => { const n = deps.doc().snapshots().length + 1; deps.doc().snapshot(`Snapshot ${n}`); deps.tick('done'); deps.say(`Kept as Snapshot ${n}`); });
+  all.addEventListener('click', () => openVersions());
+  el.append(film, h('div', { class: 't2-fs-ks' }, keep, all));
+  let sig = '', lastAt = -1;
+  const w = () => { const p = viewer.place?.(); return Math.round(Math.max(50, Math.min(112, 74 * (p ? p.width / p.height : 1.5)))); };
+  /** A step's picture, made only once it comes into sight. */
+  const sight = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { const b = /** @type {HTMLElement} */ (e.target); sight.unobserve(b); picture(b); } }, { root: film, rootMargin: '0px 120px' });
+  const picture = (/** @type {HTMLElement} */ b) => { const key = `step:${deps.photo()?.id || ''}:${b.dataset.i}:${b.dataset.k}`; seen.set(key, b); const url = deps.engine.tile(key, () => viewer.stateAt(Number(b.dataset.i)), Math.round(w() * Math.min(3, devicePixelRatio || 1))); if (url) show(key, url); };
+  const show = (/** @type {string} */ key, /** @type {string} */ url) => { const im = /** @type {HTMLImageElement | null} */ (seen.get(key)?.querySelector('img')); if (im && url) { im.src = url; im.classList.add('on'); } };
+  const draw = () => {
+    const x = deps.doc().history(), steps = [{ label: x.base || 'Opened', t: 0 }, ...x.items], now = steps.map((s) => `${s.label}${s.t}`).join('|');
+    film.style.setProperty('--w', `${w()}px`);
+    if (now !== sig) {
+      sig = now; seen.clear(); sight.disconnect();
+      film.replaceChildren(...steps.map((s, i) => {
+        const b = h('button', { type: 'button', role: 'option', dataset: { i: String(i), k: String(s.t || 0) } }, h('i', {}, h('img', { alt: '' })), h('span', {}, s.label));
+        b.addEventListener('click', () => { deps.tick('detent'); deps.doc().goto(i); });
+        sight.observe(b);
+        return b;
+      }));
+    }
+    [...film.children].forEach((b, i) => { b.setAttribute('aria-selected', String(i === x.at)); b.classList.toggle('later', i > x.at); });
+    if (x.at !== lastAt) { const first = lastAt < 0; lastAt = x.at; requestAnimationFrame(() => { const b = /** @type {HTMLElement | undefined} */ (film.children[x.at]); if (b) film.scrollTo({ left: b.offsetLeft - (film.clientWidth - b.offsetWidth) / 2, behavior: first ? 'auto' : 'smooth' }); }); }
+  };
+  const offTile = deps.onTile(show), offDoc = deps.doc().onChange(draw);
+  draw();
+  return () => { offTile?.(); offDoc?.(); sight.disconnect(); };
 }
-export function openSnapshots() { openVersions('snapshots'); }
-export function openVariants() { openVersions('variants'); }
 
-/** Copy, paste and match sheet. */
-export function openCopyMatch() {
+/** Copy edits: which parts, and what else can be done with another photo's edit. */
+export async function openCopyMatch() {
+  const e = deps.doc().edit();
+  if (!e) return;
+  const c = heldClip(), f = deps.fuji();
+  const groups = await pickGroups({ title: 'Copy edits', groups: GROUPS(), chosen: chosen(), action: 'Copy', rows: (close) => {
+    const go = (/** @type {() => void} */ run) => () => { close(); run(); };
+    return [
+      ...(c ? [row({ label: 'Paste', line: c.from?.name?.replace(/\.(RAF|JPE?G)$/i, '') || 'a photo', icon: 'clipboard-text', run: go(() => void paste(false)) }), row({ label: 'Paste some of it', icon: 'clipboard-text', run: go(() => void paste(true)) })] : []),
+      row({ label: 'Match another photo', icon: 'arrows-left-right', run: go(openMatch) }),
+      ...(f ? [row({ label: 'Match the camera’s recipe', line: f.filmSimulation || '', icon: 'film-strip', run: go(() => { void deps.matchCameraRecipe(); }) })] : []),
+    ];
+  } });
+  if (groups?.length) take(groups);
+}
+
+/** What lies over the photo while you look: the scopes, the warnings, the grid. @param {any} viewer @param {null | { on: () => boolean, flip: () => void }} [hist] the histogram at the photo's corner */
+export function openView(viewer, hist) {
   pop({
-    title: 'Copy and match',
-    body: (el, close) => {
-      const go = (/** @type {() => void} */ f) => () => { close(); f(); };
-      const c = heldClip(), f = deps.fuji();
-      el.append(
-        row({ label: 'Copy', icon: 'copy', run: go(() => void copy(true)) }),
-        ...(c ? [row({ label: 'Paste', line: `From ${c.from?.name || 'a photo'}`, icon: 'clipboard-text', run: go(() => void paste(false)) }),
-          row({ label: 'Paste some of it', icon: 'clipboard-text', run: go(() => void paste(true)) })] : []),
-        row({ label: 'Match another photo', icon: 'arrows-left-right', run: go(openMatch) }),
-        ...(f ? [row({ label: 'Match the camera’s recipe', line: f.filmSimulation || '', icon: 'sliders-horizontal', run: go(() => { void deps.matchCameraRecipe(); }) })] : []),
-      );
+    title: 'View',
+    body: (el) => {
+      const draw = () => {
+        const r = viewer.viewRows?.();
+        if (!r) return;
+        el.replaceChildren(h('div', { class: 't2-plist' }, ...[...(hist ? [{ id: 'corner', label: 'Histogram', ...hist }] : []), ...r.switches].map((/** @type {any} */ s) => {
+          const b = h('button', { type: 'button', role: 'switch', class: 't2-prow', 'aria-checked': String(s.on()) }, h('span', { class: 't2-prow-l' }, s.label), h('em', { class: 't2-switch' }, h('em', { class: 't2-switch-knob' })));
+          b.addEventListener('click', () => { deps.tick('detent'); const many = s.id === 'clip'; s.flip(); if (many) draw(); else b.setAttribute('aria-checked', String(s.on())); });
+          return b;
+        })), ...[r.grid, r.cells].filter(Boolean).map((/** @type {any} */ g) => h('div', { class: 't2-prow t2-prow-pick' }, h('span', {}, g.label), segmented({ label: g.label, options: g.options, value: g.now, small: true, onChange: (/** @type {string} */ v) => { g.set(v); if (g === r.grid) draw(); } }).el)));
+      };
+      draw();
     },
   });
 }
@@ -195,21 +227,17 @@ export function openKeys() {
   pop({ title: 'Keyboard shortcuts', body: (el) => el.append(h('dl', { class: 't2-keys' }, ...KEYS.flatMap(([k, v]) => [h('dt', {}, h('kbd', {}, k)), h('dd', {}, v)]))) });
 }
 
-/** The menu: five rows, and on a narrow bar the two keys it has no room for (compare, the scopes). @param {{ histogram: () => void, narrow: boolean }} o */
+/** The menu: nine things to do with the photo. @param {{ viewer: () => any, compare: () => void, closer: () => void, view: () => void, find: () => void, history: () => void }} o */
 export function openMenu(o) {
   pop({
     title: deps.photo()?.name?.replace(/\.(RAF|JPE?G)$/i, '') || 'Photo',
     body: (el, close) => {
       const go = (/** @type {() => void} */ f) => () => { close(); f(); };
-      el.append(
-        ...(o.narrow ? [row({ label: 'Compare side by side', icon: 'columns', run: go(() => deps.viewer()?.toggleCompare?.()) }),
-          row({ label: 'Scopes', icon: 'chart-bar', run: go(o.histogram) })] : []),
-        row({ label: 'Copy and match', icon: 'copy', run: go(openCopyMatch) }),
-        row({ label: 'Versions', icon: 'clock-counter-clockwise', run: go(() => openVersions('history')) }),
-        row({ label: 'Presets', icon: 'sliders-horizontal', run: go(openPresetsXmp) }),
-        row({ label: 'Info', icon: 'info', run: go(() => openInfo({ openKeys })) }),
-        row({ label: 'Settings', icon: 'gear-six', run: go(deps.openSettings) }),
-      );
+      el.append(table([
+        { id: 'compare', label: 'Compare', icon: 'compare', run: go(o.compare) }, { id: 'closer', label: 'Look closer', icon: 'zoom', run: go(o.closer) }, { id: 'view', label: 'View', icon: 'chart-bar', run: go(o.view) },
+        { id: 'find', label: 'Find a tool', icon: 'search', run: go(o.find) }, { id: 'history', label: 'History', icon: 'clock-counter-clockwise', run: go(o.history) }, { id: 'copy', label: 'Copy edits', icon: 'copy', run: go(() => void openCopyMatch()) },
+        { id: 'presets', label: 'Presets', icon: 'film-strip', run: go(openPresetsXmp) }, { id: 'info', label: 'Info', icon: 'info', run: go(() => openInfo({ openKeys })) }, { id: 'settings', label: 'Settings', icon: 'gear-six', run: go(deps.openSettings) },
+      ]));
     },
   });
 }

@@ -7,6 +7,7 @@
 // Advanced and Skin tone wait for WP3's kernels: they show only when the engine draws them (or with `?wip=1`).
 import { h } from '../controls/h.js';
 import * as deps from '../editor/deps.js';
+import { aimKey } from './aimkey.js';
 import { pickFromPhoto, photoEl } from '../editor/pick.js';
 import { bindSlider, key, note, wip, onRefresh, refreshAll, BAND_HUE } from './kit.js';
 import { boardFor } from './board.js';
@@ -37,6 +38,7 @@ export function basicSection() {
       const edited = (/** @type {string} */ b) => ['h', 's', 'l'].some((a) => deps.doc().edited(`color.mixer.${b}.${a}`));
       const dots = BANDS.map((b) => { const k = h('button', { type: 'button', role: 'radio', class: 't2-mx-b', 'aria-label': cap(b), 'aria-checked': 'false' }, h('i', {})); k.style.setProperty('--c', `hsl(${BAND_HUE[b]} 85% 60%)`); k.addEventListener('click', () => setMixerBand(b)); return k; });
       const row = h('div', { class: 't2-mx', role: 'radiogroup', 'aria-label': 'Color' }, ...dots), lines = h('div', { class: 't2-lines' });
+      const photo = aimKey({ cls: 't2-mx-k', label: 'Pick and move a color in the photo', size: 22 });
       let shown = '';
       const wear = () => dots.forEach((k, i) => { k.setAttribute('aria-checked', String(BANDS[i] === band)); k.classList.toggle('set', edited(BANDS[i])); });
       const draw = () => {
@@ -45,7 +47,7 @@ export function basicSection() {
         shown = band;
         lines.replaceChildren(...['h', 's', 'l'].map((a) => { const s = bindSlider(`color.mixer.${band}.${a}`, { label: ATTR[a], sign: a === 'h' ? 'hue' : a === 's' ? 'saturation' : 'brightness', fling: true }); s.el.addEventListener('pointerdown', () => { by = a; }, true); return s.el; }));
       };
-      el.append(row, lines); draw();
+      el.append(h('div', { class: 't2-mx-row' }, row, photo), lines); draw();
       mixerHeard.add(draw);
       onRefresh(() => { if (row.isConnected) wear(); else mixerHeard.delete(draw); });
     },

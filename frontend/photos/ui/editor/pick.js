@@ -4,8 +4,8 @@
 // panning. A thin layer over the photo takes that one tap (the viewer's own gestures are untouched otherwise); Escape or
 // the tool's key again puts it away. The colour is read from the fitted picture's pixels (deps.engine.pixels()), averaged
 // over a 5 × 5 patch so a single noisy pixel does not decide it.
-import { h } from '../controls/h.js';
-import { engine, photo, say, viewer } from './deps.js';
+import { h, env } from '../controls/h.js';
+import { engine, photo, viewer } from './deps.js';
 
 let area = /** @type {HTMLElement | null} */ (null), layer = /** @type {HTMLElement | null} */ (null), cancel = () => {};
 /** The editor screen tells where the photo is. @param {HTMLElement | null} el */
@@ -25,34 +25,47 @@ export function colourAt(im, u, v) {
   return n ? [r / n / 255, g / n / 255, b / n / 255] : [0, 0, 0];
 }
 
-/** Arms the picker: resolves with the colour (sRGB 0..1) and place (u, v) tapped, or null when put away.
+/** Arms the picker: resolves with the colour (sRGB 0..1) and place (u, v) the finger lifted from, or null when put away. The finger
+ * can slide: a ring shows the colour under it. Two fingers zoom the photo meanwhile.
  * @param {string} ask what the line over the photo says @returns {Promise<null | { rgb: number[], u: number, v: number }>} */
 export function pickFromPhoto(ask) {
   cancel();
-  if (!area) return Promise.resolve(null);
-  const host = area, pid = photo()?.id || '';
+  const vw = viewer(), host = area;
+  if (!host || !vw?.overlay) return Promise.resolve(null);
+  const pid = photo()?.id || '';
   return new Promise((res) => {
-    const l = h('div', { class: 't2-pick-layer', role: 'button', 'aria-label': ask, tabindex: '0' });
-    host.append(l); layer = l; say(ask); l.focus({ preventScroll: true });
-    const done = (/** @type {any} */ v) => { l.remove(); if (layer === l) layer = null; cancel = () => {}; document.removeEventListener('keydown', esc, true); res(v); };
+    const hex = h('b'), ring = h('div', { class: 't2-eye', hidden: true }, h('i'), h('span', { class: 't2-eye-tag' }, h('em'), hex)), note = h('div', { class: 't2-eye-ask' }, ask);
+    const l = h('div', { class: 't2-pick-layer', role: 'button', 'aria-label': ask, tabindex: '0' }, ring, note);
+    const drop = vw.overlay('pick', l); layer = l; l.focus({ preventScroll: true });
+    let im = /** @type {ImageData | null} */ (null);
+    const pixels = engine.pixels().then((x) => { im = x; return x; });
+    const done = (/** @type {any} */ v) => { drop(); if (layer === l) layer = null; cancel = () => {}; document.removeEventListener('keydown', esc, true); res(v); };
     const esc = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } };
     document.addEventListener('keydown', esc, true);
     cancel = () => done(null);
-    l.addEventListener('click', async (e) => {
-      const vw = viewer();
-      let u = NaN, v = NaN;
-      if (vw && typeof vw.toPicture === 'function') {
-        const pt = vw.toPicture(e.clientX, e.clientY);
-        u = pt.u; v = pt.v;
-      } else {
-        const pic = /** @type {HTMLElement | null} */ (host.querySelector('canvas, img'));
-        const r = (pic || host).getBoundingClientRect();
-        u = (e.clientX - r.left) / r.width; v = (e.clientY - r.top) / r.height;
-      }
-      if (!Number.isFinite(u) || !Number.isFinite(v) || u < 0 || u > 1 || v < 0 || v > 1) return;
-      const im = await engine.pixels();
+    /** @type {null | { id: number, r: DOMRect, u: number, v: number, in: boolean }} */
+    let g = null;
+    const show = (/** @type {PointerEvent} */ e) => {
+      if (!g) return;
+      const p = vw.toPicture(e.clientX, e.clientY), y = e.clientY - g.r.top;
+      g.u = p.u; g.v = p.v; g.in = p.u >= 0 && p.u <= 1 && p.v >= 0 && p.v <= 1;
+      ring.hidden = !g.in; if (!g.in) return;
+      ring.style.transform = `translate(${(e.clientX - g.r.left).toFixed(1)}px, ${y.toFixed(1)}px)`; ring.classList.toggle('under', y < 74);
+      if (!im) return;
+      const c = colourAt(im, p.u, p.v).map((v) => Math.round(v * 255));
+      /** @type {HTMLElement} */ (ring.querySelector('em')).style.background = `rgb(${c.join(' ')})`; hex.textContent = c.join('  ');
+    };
+    l.addEventListener('pointerdown', (e) => { if (g) { g = null; ring.hidden = true; return; } if (e.pointerType === 'mouse' && e.button !== 0) return; g = { id: e.pointerId, r: l.getBoundingClientRect(), u: NaN, v: NaN, in: false }; note.hidden = true; show(e); });
+    l.addEventListener('pointermove', (e) => { if (g && e.pointerId === g.id) show(e); });
+    l.addEventListener('pointercancel', () => { g = null; ring.hidden = true; });
+    l.addEventListener('pointerup', async (e) => {
+      if (!g || e.pointerId !== g.id) return;
+      const q = g; g = null;
+      if (!q.in) { ring.hidden = true; return; }
+      env.tick('done');
+      const px = im || (await pixels);
       if ((photo()?.id || '') !== pid) { done(null); return; }
-      done(im ? { rgb: colourAt(im, u, v), u, v } : null);
+      done(px ? { rgb: colourAt(px, q.u, q.v), u: q.u, v: q.v } : null);
     });
   });
 }

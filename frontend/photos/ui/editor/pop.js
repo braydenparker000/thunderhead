@@ -6,6 +6,7 @@
 // ladder.
 import { h } from '../controls/h.js';
 import { icon } from '../controls/icons.js';
+import { sign } from '../controls/signs.js';
 import * as deps from './deps.js';
 
 let root = /** @type {HTMLElement | null} */ (null);
@@ -60,8 +61,18 @@ export function row(o) {
   return b;
 }
 
-/** The group picker (copy, paste selected, style partial apply: §2.7): a checkbox per group, All/None, the action. Resolves
- * with the ticked ids, or null. @param {{ title: string, groups: { id: string, label: string }[], chosen: string[], action: string, disabled?: string[] }} o
+/** Things to choose by their signs, three or four across in one table of hair lines. @param {{ id: string, label: string, icon?: string, sign?: string, run: (b: HTMLButtonElement) => void, on?: boolean }[]} list @param {4 | 3} [across] */
+export const table = (list, across = 3) => h('div', { class: `t2-tb${across === 4 ? ' four' : ''}` }, ...list.map((t) => {
+  const b = h('button', { type: 'button', 'aria-pressed': t.on === undefined ? null : String(t.on), dataset: { id: t.id } }, (t.sign && sign(t.sign, 24).el) || icon(t.icon || 'sliders-horizontal', 24), h('span', {}, t.label), t.on === undefined ? null : h('i', {}, icon('check', 12)));
+  b.addEventListener('click', () => t.run(b));
+  return b;
+}));
+/** What each group of an edit is called here, and its sign. */
+const GROUP = /** @type {Record<string, [string, string]>} */ ({ wb: ['White balance', ':temp'], light: ['Light', 'sun'], presence: ['Presence', 'sparkle'], color: ['Color', 'palette'], sharpen: ['Sharpness', 'crosshair'], noise: ['Noise', 'grain'], optics: ['Lens', 'aperture'],
+  geometry: ['Crop', 'crop'], effects: ['Effects', ':vignette'], look: ['Look', 'cassette'], layers: ['Masks', 'mask'], retouch: ['Heal', 'bandaids'], global: ['Adjustments', 'sliders-horizontal'] });
+
+/** The group picker (copy, paste selected, style partial apply: §2.7): a tile for each group, and the action with how many. Resolves
+ * with the chosen ids, or null. `rows`: what else the sheet offers, under it. @param {{ title: string, groups: { id: string, label: string }[], chosen: string[], action: string, disabled?: string[], rows?: (close: () => void) => HTMLElement[] }} o
  * @returns {Promise<string[] | null>} */
 export function pickGroups(o) {
   return new Promise((res) => {
@@ -70,18 +81,17 @@ export function pickGroups(o) {
       title: o.title,
       onClose: () => { if (!done) res(null); },
       body: (el, close) => {
-        const want = new Set(o.chosen);
-        const boxes = o.groups.map((g) => {
-          const cb = h('input', { type: 'checkbox', class: 't2-check', checked: want.has(g.id), disabled: o.disabled?.includes(g.id) });
-          cb.addEventListener('change', () => { if (cb.checked) want.add(g.id); else want.delete(g.id); go.disabled = !want.size; });
-          return h('label', { class: 't2-checkrow' }, cb, h('span', {}, g.label));
-        });
-        const all = h('button', { type: 'button', class: 't2-key' }, 'All'), none = h('button', { type: 'button', class: 't2-key' }, 'None');
-        const set = (/** @type {boolean} */ v) => { o.groups.forEach((g, i) => { const cb = /** @type {HTMLInputElement} */ (boxes[i].firstChild); if (cb.disabled) return; cb.checked = v; if (v) want.add(g.id); else want.delete(g.id); }); go.disabled = !want.size; };
-        all.addEventListener('click', () => set(true)); none.addEventListener('click', () => set(false));
-        const go = h('button', { type: 'button', class: 't2-key t2-primary', disabled: !want.size }, o.action);
+        const want = new Set(o.chosen), go = h('button', { type: 'button', class: 't2-primary' });
+        const say = () => { const n = o.groups.filter((g) => want.has(g.id)).length; go.disabled = !n; go.textContent = o.groups.length < 5 ? o.action : n ? `${o.action} ${n}` : 'Nothing chosen'; };
+        const t = table(o.groups.map((g) => ({ id: g.id, label: GROUP[g.id]?.[0] || g.label, ...((k) => (k[0] === ':' ? { sign: k.slice(1) } : { icon: k }))(GROUP[g.id]?.[1] || 'sliders-horizontal'), on: want.has(g.id), run: (b) => {
+          if (o.disabled?.includes(g.id)) return;
+          if (want.has(g.id)) want.delete(g.id); else want.add(g.id);
+          b.setAttribute('aria-pressed', String(want.has(g.id))); deps.tick('detent'); say();
+        } })), 4);
+        for (const b of t.children) if (o.disabled?.includes(/** @type {HTMLElement} */ (b).dataset.id || '')) b.setAttribute('aria-disabled', 'true');
         go.addEventListener('click', () => { done = true; close(); res(o.groups.map((g) => g.id).filter((id) => want.has(id))); });
-        el.append(h('div', { class: 't2-row' }, all, none), h('div', { class: 't2-checks' }, ...boxes), h('div', { class: 't2-row t2-row-end' }, go));
+        el.append(t, ...(o.rows?.(close) || []), h('div', { class: 't2-pop-foot' }, go));
+        say();
       },
     });
   });

@@ -8,7 +8,7 @@ import { h } from '../controls/h.js';
 import { segmented } from '../controls/basic.js';
 import { registerTool } from '../editor/sheet.js';
 import * as deps from '../editor/deps.js';
-import { controlSection, sliders, onRefresh } from './kit.js';
+import { active, controlSection, sliders, onRefresh } from './kit.js';
 import { boardFor, door } from './board.js';
 import { CHANNELS, curvesSection } from './curves.js';
 import { LEVELS, levelsSection } from './levels.js';
@@ -39,7 +39,7 @@ registerTool('light', {
     curvesSection(),
     levelsSection(),
   ],
-  peek: boardFor('light', () => [EXPOSURE.filter((p) => p !== 'light.brightness')]),
+  peek: boardFor('light', () => [EXPOSURE.filter((p) => p !== 'light.brightness' || active('light') === p || deps.doc().edited(p))]),
   doors: () => [
     door('curves', 'Curve', { mini: 'curve', says: () => CHANNELS.filter((c) => deps.doc().edited(`curves.${c}`)).map((c) => ({ rgb: 'RGB', luma: 'Luma', r: 'Red', g: 'Green', b: 'Blue' })[c]).join(', ') }),
     door('levels', 'Levels', { mini: 'levels', says: () => (LEVELS.some((p) => deps.doc().edited(p)) ? ['levels.black', 'levels.gamma', 'levels.white'].map((p) => String(deps.controlAt(p)?.format?.(Number(deps.doc().get(p))) ?? '')).join('  ') : '') }),

@@ -9,8 +9,8 @@ import { curveEditor, LINEAR, PRESETS, isLinear, tangents, through } from '../co
 import { segmented } from '../controls/basic.js';
 import { icon } from '../controls/icons.js';
 import { ink, sheetOf } from '../controls/pen.js';
+import { aimKey } from './aimkey.js';
 import * as deps from '../editor/deps.js';
-import { pickFromPhoto } from '../editor/pick.js';
 import { onRefresh } from './kit.js';
 
 export const CHANNELS = /** @type {const} */ (['rgb', 'luma', 'r', 'g', 'b']);
@@ -48,18 +48,13 @@ export function curvesSection() {
       const chans = segmented({ label: 'Channel', options: CHANNELS.map((c) => [c, NAMES[c]]), value: channel, small: true, onChange: (c) => { channel = c; ed.set(deps.doc().get(path()), c); wear(); } });
       chans.el.classList.add('t2-chans');
       [...chans.el.children].forEach((b, i) => { if (i > 1) b.prepend(h('i', { class: `t2-ch-${CHANNELS[i]}` })); });
-      const dropper = async () => {
-        const got = await pickFromPhoto('Tap a tone in the photo');
-        if (got) ed.addAt(channel === 'r' ? got.rgb[0] : channel === 'g' ? got.rgb[1] : channel === 'b' ? got.rgb[2] : lumaOf(got.rgb));
-      };
-      // the curve's ready shapes, each drawn as what it is, and the eyedropper
+      // the curve's ready shapes, each drawn as what it is, and the key for moving it from the photo
       const tiles = Object.entries(PRESETS).map(([k, p]) => {
         const b = h('button', { type: 'button', class: 't2-act', 'aria-pressed': 'false', 'aria-label': k === 'Linear' ? `Reset the curve: ${k}` : k }, shapeOf(p), h('span', {}, SHORT[k] || k));
         b.addEventListener('click', () => { deps.doc().commit(path(), isLinear(p) ? null : p, '', isLinear(p) ? `${say()} reset` : `Curve · ${k}`); ed.set(p, channel); });
         return /** @type {[string, HTMLButtonElement]} */ ([k, b]);
       });
-      const pick = h('button', { type: 'button', class: 't2-act', 'aria-label': 'Put a point at a tone picked in the photo' }, icon('eyedropper', 23), h('span', {}, 'Pick'));
-      pick.addEventListener('click', () => void dropper());
+      const pick = aimKey({ cls: 't2-act', label: 'Move the curve from the photo', word: 'Photo' });
       const wear = () => {
         const d = deps.doc(), at = presetOf(d.get(path()));
         for (const [k, b] of tiles) b.setAttribute('aria-pressed', String(k === at));

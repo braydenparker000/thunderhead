@@ -30,6 +30,10 @@ let shownA = /** @type {Source | null} */ (null), shownB = /** @type {Source | n
 let offs = /** @type {(() => void)[]} */ ([]);
 const LAYOUTS = /** @type {[Layout, string, string][]} */ ([['split-v', 'Split', 'split-v'], ['split-h', 'Split across', 'split-h'], ['side', 'Side by side', 'beside'], ['flip', 'Hold to flip', 'circle-half']]);
 
+/** Where compare's keys go instead of over the photo (the editor's sheet on a phone): given the bar as compare opens, null as it ends. */
+let keysTo = /** @type {null | ((el: HTMLElement | null) => boolean | void)} */ (null);
+/** @param {(el: HTMLElement | null) => boolean | void} fn true: it took them @returns {() => void} */
+export const hostKeys = (fn) => { keysTo = fn; return () => { if (keysTo === fn) keysTo = null; }; };
 /** The viewer hands over its parts once mounted. @param {Ctx} c */
 export function init(c) { ctx = c; }
 /** Whether compare is on. */
@@ -89,8 +93,10 @@ async function setSides() {
   const sa = deps.stateOf(a), sb = deps.stateOf(b);
   await A.set(a, sa);
   if (b.kind === 'current') B.show(false); else await B.set(b, sb);
-  A.label(blind ? 'A' : `A · ${a.name}`); B.label(blind ? 'B' : `B · ${b.name}`);
-  ctx?.root.style.setProperty('--vw-b-label', JSON.stringify(blind ? 'B' : `B · ${b.name}`));
+  // (the edit beside the photo as it was: Before and After, as anyone says it; any other two by their names)
+  const plain = a.kind === 'original' && b.kind === 'current', na = blind ? 'A' : plain ? 'Before' : a.name, nb = blind ? 'B' : plain ? 'After' : b.name;
+  A.label(na); B.label(nb);
+  ctx?.root.style.setProperty('--vw-b-label', JSON.stringify(nb));
   if (bar) drawBar();
 }
 
@@ -105,11 +111,22 @@ function layout() {
   else if (L === 'split-h') A.clip(`inset(0 0 ${((1 - at) * 100).toFixed(3)}% 0)`);
   else A.clip('');
   if (divider) { divider.hidden = !L.startsWith('split'); divider.dataset.dir = L === 'split-h' ? 'h' : 'v'; divider.style.transform = ''; divider.style.left = L === 'split-h' ? '0' : `${at * 100}%`; divider.style.top = L === 'split-h' ? `${at * 100}%` : '0'; }
+  nearer();
   if (L !== savedLayout) { savedLayout = L; deps.setSetting('viewer.compareLayout', L); }
   requestAnimationFrame(() => { ctx?.measure(); moved(); });
 }
 /** Every move of the zoom: each side follows, by transform alone. */
-export function moved() { if (!spec || !ctx) return; const v = ctx.view(); A?.sync(v); B?.sync(v); }
+export function moved() {
+  if (!spec || !ctx) return;
+  const v = ctx.view(); A?.sync(v); B?.sync(v); edges(ctx.root, v);
+}
+/** The shown picture's own edges, from the window's: what stands on the photo (names, the divider's line) keeps to them. @param {HTMLElement} root @param {M.View} v */
+export function edges(root, v) {
+  const l = v.f.ox + v.tx, t = v.f.oy + v.ty, px = (/** @type {number} */ n) => `${Math.max(0, n).toFixed(1)}px`;
+  root.style.setProperty('--pl', px(l)); root.style.setProperty('--pt', px(t)); root.style.setProperty('--pr', px(v.f.W - l - v.f.w * v.z)); root.style.setProperty('--pb', px(v.f.H - t - v.f.h * v.z));
+}
+/** A name goes as the divider comes near it. */
+const nearer = () => { if (ctx) ctx.root.dataset.side = !spec?.layout.startsWith('split') ? '' : at < 0.2 ? 'b' : at > 0.82 ? 'a' : ''; };
 /** Hold-to-flip (and the long press in flip): A while held. True when compare took the press. @param {boolean} on */
 export function hold(on) { if (!spec || spec.layout !== 'flip') return false; flipped = on; A?.show(on); redraw(); return true; }
 
@@ -119,11 +136,13 @@ export function leave(quiet = false) {
   spec = null; shownA = shownB = null; local = false; flipped = false; blind = false; diff = false; hists = false; savedLayout = '';
   for (const f of offs) f(); offs = [];
   closeMenu?.(); closeMenu = null;
+  const held = !!bar?.classList.contains('in-room');
   A?.remove(); B?.remove(); A = B = null; bar?.remove(); divider?.remove(); bar = divider = null; menuEl?.remove(); menuEl = null;
   ctx?.root.querySelectorAll('.vw-cmp-hist').forEach((e) => e.remove());
   setOther(null); deps.releaseExtra();
   if (ctx) { ctx.root.classList.remove('vw-diff'); ctx.root.dataset.mode = 'edit'; delete ctx.root.dataset.layout; ctx.root.style.removeProperty('--vw-b-label'); if (!quiet) ctx.options(); }
   redraw();
+  if (held) keysTo?.(null);
 }
 
 /** Changes the sources or the layout: the router's place is patched (it is not a new place), or the mode's own. @param {Partial<Spec>} patch */
@@ -138,13 +157,13 @@ function change(patch) {
 function buildBar() {
   if (!ctx) return;
   bar = h('div', { class: 'vw-cmp-bar', role: 'toolbar', 'aria-label': 'Compare' });
-  ctx.chrome.append(bar);
+  if (keysTo?.(bar)) bar.classList.add('in-room'); else ctx.chrome.append(bar);
   drawBar();
 }
 function drawBar() {
   if (!bar || !spec) return;
   const side = (/** @type {'a' | 'b'} */ k) => {
-    const s = /** @type {Spec} */ (spec)[k], b = h('button', { type: 'button', class: `vw-cmp-src vw-cmp-${k}`, 'aria-haspopup': 'menu', 'aria-label': `${k.toUpperCase()}: ${s.name}. Choose` }, h('b', {}, k.toUpperCase()), h('span', {}, blind ? '?' : s.name));
+    const s = /** @type {Spec} */ (spec)[k], b = h('button', { type: 'button', class: `vw-cmp-src vw-cmp-${k}`, 'aria-haspopup': 'menu', 'aria-label': `${k.toUpperCase()}: ${s.name}. Choose` }, h('b', {}, k.toUpperCase()), h('span', {}, blind ? '?' : s.name), icon('caret-down', 14));
     b.addEventListener('click', () => pick(k, b));
     return b;
   };
@@ -215,7 +234,7 @@ function moreMenu() {
 // ---- the divider: 44 px to grab, a 1 px line; drag moves it, a double tap centres it -----------------------------------
 function buildDivider() {
   if (!ctx) return;
-  divider = h('div', { class: 'vw-divider', role: 'slider', tabindex: '0', 'aria-label': 'Divider between A and B', 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('span', { class: 'vw-divider-line' }), h('span', { class: 'vw-divider-grip' }, icon('caret-left', 12), icon('caret-right', 12)));
+  divider = h('div', { class: 'vw-divider', role: 'slider', tabindex: '0', 'aria-label': 'Divider between A and B', 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('span', { class: 'vw-divider-line' }), h('span', { class: 'vw-divider-grip' }, icon('arrows-left-right', 18)));
   ctx.layer.after(divider);
   let g = /** @type {null | { id: number, r: DOMRect }} */ (null), tapT = 0;
   divider.addEventListener('pointerdown', (e) => {

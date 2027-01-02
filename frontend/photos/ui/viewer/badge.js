@@ -38,23 +38,35 @@ export const setOther = (fn) => { other = fn; };
 export const redraw = () => { for (const d of draws) d(); };
 const draws = /** @type {Set<() => void>} */ (new Set());
 
+/** The stops of Look closer. */
+const CLOSER = /** @type {[string, string][]} */ ([['fit', 'Fit'], ['100', '100%'], ['200', '200%']]);
+/** A ring of 14 px that fills as a picture is made. */
+function ringOf() {
+  const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg');
+  s.setAttribute('viewBox', '0 0 14 14'); s.setAttribute('class', 'vw-ring'); s.setAttribute('aria-hidden', 'true');
+  for (const k of ['to', 'done']) { const c = document.createElementNS(NS, 'circle'); c.setAttribute('class', k); c.setAttribute('cx', '7'); c.setAttribute('cy', '7'); c.setAttribute('r', '6'); c.setAttribute('pathLength', '1'); s.append(c); }
+  return s;
+}
 /** The badge in `parent`: `pick(id)` zooms to a stop, `view()` is where the zoom stands, `stops()` the stops there.
  * @param {HTMLElement} parent @param {{ pick: (id: string) => void, view: () => any, stops: () => { id: string, label: string, z: number }[] }} o */
 export function badge(parent, o) {
   const pct = h('button', { type: 'button', class: 'vw-pct', 'aria-label': 'Zoom', 'aria-haspopup': 'menu' });
-  const dot = h('span', { class: 'vw-dot', 'aria-hidden': 'true' }), name = h('span', { class: 'vw-stage-name' });
-  const bar = h('span', { class: 'vw-stage-bar', 'aria-hidden': 'true' }, h('i', {})), why = h('span', { class: 'vw-stage-why' });
-  const stage = h('button', { type: 'button', class: 'vw-stage', 'aria-live': 'polite' }, dot, name, bar);
+  const ring = ringOf(), name = h('span', { class: 'vw-stage-name' }), pc = h('b', { class: 'vw-stage-pc' });
+  const why = h('span', { class: 'vw-stage-why' });
+  const stage = h('button', { type: 'button', class: 'vw-stage', 'aria-live': 'polite' }, ring, name, pc);
   const el = h('div', { class: 'vw-badge' }, h('div', { class: 'vw-badge-row' }, stage, pct), why);
-  parent.append(el);
+  // look closer: the stops in a row, over the photo's foot
+  const keys = CLOSER.map(([id, label]) => { const b = h('button', { type: 'button', role: 'radio', 'aria-checked': 'false' }, label); b.addEventListener('click', () => o.pick(id)); return b; });
+  const row = h('div', { class: 'vw-closer', role: 'radiogroup', 'aria-label': 'Zoom' }, ...keys);
+  parent.append(el, row);
   let shown = '';
   const draw = () => {
     if (!el.isConnected) return;
     const v = o.view(), zoomedIn = v.z > 1.02, p = v.z / v.full;
-    const txt = !zoomedIn ? 'Fit' : `${p < 0.1 ? (p * 100).toFixed(1) : Math.round(p * 100)} %`;
+    const txt = !zoomedIn ? 'Fit' : `${p < 0.1 ? (p * 100).toFixed(1) : Math.round(p * 100)}%`;
     if (pct.textContent !== txt) pct.textContent = txt;
     const me = /** @type {Stage} */ (deps.stage()), a = other?.() || null;
-    const low = a && RANK[a.stage] < RANK[me.stage] ? a : me, making = Math.min(me.progress, a ? a.progress : 1) < 1;
+    const low = a && RANK[a.stage] < RANK[me.stage] ? a : me, making = Math.min(me.progress, a ? a.progress : 1) < 1 || !!me.label;   // (a stage is there once its picture is, not once it is worked out)
     const sides = a && a.stage !== me.stage ? `A ${stageName(a.stage)} · B ${stageName(me.stage)}` : stageName(low.stage) + (a ? ' · both' : '');
     const label = making ? `${(me.progress < 1 && me.label) || nextName(low.progress < 1 ? low.stage : me.progress < 1 ? me.stage : low.stage) || stageName(low.stage)}…` : sides;   // (the graph names what it makes where the ladder's words do not: "Making the better copy")
     // fitted, the stage says nothing unless something is being made for the screen: the readout alone stands
@@ -63,7 +75,9 @@ export function badge(parent, o) {
     if (name.textContent !== label) name.textContent = label;
     el.dataset.stage = low.stage; stage.classList.toggle('busy', making);
     const prog = Math.max(0, Math.min(1, Math.min(me.progress, a ? a.progress : 1)));
-    /** @type {HTMLElement} */ (bar.firstChild).style.transform = `scaleX(${making ? Math.max(0.04, prog) : 0})`;
+    /** @type {SVGElement} */ (ring.lastChild).style.strokeDashoffset = String(making ? 1 - Math.max(0.04, prog) : 0);
+    const pt = making && prog > 0 ? `${Math.round(prog * 100)}%` : ''; if (pc.textContent !== pt) pc.textContent = pt;
+    const stops = o.stops(); CLOSER.forEach(([id], i) => keys[i].setAttribute('aria-checked', String(id === 'fit' ? !zoomedIn : zoomedIn && Math.abs((stops.find((x) => x.id === id)?.z || 0) - v.z) / v.z < 0.01)));
     const reason = ((zoomedIn && !making ? (a?.why || me.why) : '') || deps.pipelineNote()).replace(/Starfish/g, netName);   // (the engine still calls every network by the first one's name; a photo the graph could not draw says "Standard pipeline: …", fitted too)
     el.classList.toggle('fit', !zoomedIn); el.classList.toggle('idle', !show && !reason);   // (on a touch screen the key goes while the photo is fitted and still: a double tap or a pinch zooms, viewer.css)
     why.hidden = !reason; if (why.textContent !== reason) why.textContent = reason;
@@ -103,6 +117,6 @@ export function badge(parent, o) {
   draws.add(draw); draw();
   return {
     el, draw,
-    remove: () => { closeMenu(); draws.delete(draw); deps.stageEvents.removeEventListener('stage', onStage); offMaking?.(); el.remove(); },
+    remove: () => { closeMenu(); draws.delete(draw); deps.stageEvents.removeEventListener('stage', onStage); offMaking?.(); el.remove(); row.remove(); },
   };
 }
