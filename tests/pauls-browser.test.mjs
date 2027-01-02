@@ -190,6 +190,20 @@ test('held, the button is the ring of apps; a swipe from it is the menu or the B
   await context.close();
 });
 
+test('while the church’s page has only begun to come, what lies over it opens without an error', opts, async () => {
+  const { context, page, errors, ready, swipe } = await phone();
+  await ready();
+  await page.evaluate(() => {
+    const frame = [...document.querySelectorAll('iframe')].find((f) => /pauls\/church/.test(f.src));
+    if (!frame?.contentDocument) throw new Error('no church');
+    frame.contentDocument.documentElement.remove(); // as a page is before its first line is read
+  });
+  await swipe(-180);
+  await page.waitForFunction(() => document.querySelector('#side')?.hasAttribute('inert') === false);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('a Settings page lies over the church, without what does nothing there; another look chosen, the church is gone', opts, async () => {
   const { context, page, errors, ready, hushed } = await phone();
   await ready();

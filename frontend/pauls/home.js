@@ -139,8 +139,8 @@ async function start() {
       // (an app put away is marked on <body> first, and as `parked` only when it has sunk: island.js)
       (!document.body.dataset.island && Boolean(document.querySelector('.th-app-shell:not(.parked)')));
     church()?.HUSH?.(over);
-    // and its small line does not stand under home's date
-    church()?.document.documentElement.toggleAttribute('data-under', over);
+    // and its small line does not stand under home's date (a page that has only begun to come has no root yet; it is told again when it stands)
+    church()?.document?.documentElement?.toggleAttribute('data-under', over);
   }
   const watch = new MutationObserver(cover);
   watch.observe(app, { childList: true });
