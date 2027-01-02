@@ -9,7 +9,7 @@ import { h, env, gestureId } from '../controls/h.js';
 import { addPoint, movePoint, LINEAR } from '../controls/curve.js';
 import { BAND_HUE } from '../tools/kit.js';
 import * as deps from './deps.js';
-import { colourAt, stopPicking } from './pick.js';
+import { colourAt, seenAt, stopPicking } from './pick.js';
 import { bandsAt, toneAt } from './part.js';
 import { setActive } from '../tools/kit.js';
 import { curveChannel, lumaOf } from '../tools/curves.js';
@@ -22,7 +22,7 @@ const FAR = 200;
 
 /** @param {{ tab: () => string, alone: () => string, changed: (on: boolean) => void }} sheet what is up now */
 export function target(sheet) {
-  let layer = /** @type {HTMLElement | null} */ (null), gone = () => {}, im = /** @type {ImageData | null} */ (null), stamp = -1;
+  let layer = /** @type {HTMLElement | null} */ (null), gone = () => {}, im = /** @type {ImageData | null} */ (null), seen = /** @type {import('./pick.js').Seen | null} */ (null), stamp = -1;
   const fits = () => ['light', 'color'].includes(sheet.tab()) && ['', 'aim', 'curves', 'mixer', 'bw'].includes(sheet.alone());
   /** The photo's pixels as shown now, read ahead so a finger does not wait for them; one reading at a time (a second one asked for
    * beside it can come back with nothing), asked again when it does: a few times by itself, over a photo still being drawn. @type {Promise<ImageData | null> | null} */
@@ -31,8 +31,10 @@ export function target(sheet) {
   const read = () => (reading ||= deps.engine.pixels().catch(() => null).then((x) => { reading = null; if (x && layer) { im = x; misses = 0; layer.dataset.ready = ''; } else if (!x) { stamp = -1; clearTimeout(again); if (layer && ++misses < 20) again = window.setTimeout(look, 300); } return x; }));
   const look = () => { if (!layer || deps.drafting() || stamp === deps.engine.stamp()) return; stamp = deps.engine.stamp(); void read(); };
   const pixels = async () => { for (let i = 0; i < 3 && layer; i++) { const x = await read(); if (x) return x; } return null; };
+  /** What is on the screen: it will do until the whole frame has come (behind other work that took seconds). */
+  const glance = () => { const l = layer; return deps.engine.near().then((x) => { if (x && l && layer === l) { seen = x; l.dataset.ready = ''; } }); };
   const off = deps.onSession(look);
-  const stop = () => { if (!layer) return; gone(); gone = () => {}; layer = null; im = null; stamp = -1; misses = 0; clearTimeout(again); sheet.changed(false); };
+  const stop = () => { if (!layer) return; gone(); gone = () => {}; layer = null; im = seen = null; stamp = -1; misses = 0; clearTimeout(again); sheet.changed(false); };
 
   /** What a drag from a colour moves: `set(d)` lays a change of d (−100..100) and says what it came to.
    * @param {number[]} rgb @returns {null | Held} */
@@ -69,7 +71,7 @@ export function target(sheet) {
     const name = h('span'), val = h('b'), sw = h('i', { class: 't2-aim-sw' }), fill = h('i', { class: 't2-aim-fill' }), mark = h('i', { class: 't2-aim-mark' });
     const spot = h('div', { class: 't2-aim-spot', hidden: true }, h('i', { class: 't2-aim-ring' }), h('div', { class: 't2-aim-bar' }, fill, mark), h('div', { class: 't2-aim-tag' }, sw, name, val));
     const l = h('div', { class: 't2-aim-layer', role: 'application', 'aria-label': 'Drag up or down on a part of the photo' }, spot);
-    layer = l; gone = vw.overlay('aim', l); look(); sheet.changed(true);
+    layer = l; gone = vw.overlay('aim', l); look(); sheet.changed(true); void glance();
     /** @typedef {null | { id: number, x: number, y: number, x0: number, y0: number, axis: '' | 'x' | 'y', g: string, w: Held | null, got: Promise<unknown>, n: number, last: number, raf: number, box: DOMRect }} G */
     let g = /** @type {G} */ (null), tap = { t: -1e9, x: 0, y: 0 }, hide = 0;
     const words = (/** @type {Said | null} */ s) => {
@@ -90,12 +92,12 @@ export function target(sheet) {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       const pt = vw.toPicture(e.clientX, e.clientY);
       if (!pt || !(pt.u >= 0 && pt.u <= 1 && pt.v >= 0 && pt.v <= 1)) return;
-      const id = gestureId(), take = (/** @type {ImageData | null} */ x) => { if (x) { im = x; me.w = held(colourAt(x, pt.u, pt.v)); } };
+      const id = gestureId(), take = () => { if (layer !== l) return false; const rgb = im ? colourAt(im, pt.u, pt.v) : seenAt(seen, pt.u, pt.v); if (rgb) me.w = held(rgb); return !!rgb; };
       const me = /** @type {NonNullable<G>} */ ({ id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, axis: '', g: id, w: null, n: 0, last: 0, raf: 0, got: Promise.resolve(), box: l.getBoundingClientRect() });
       g = me;
-      if (im) take(im);
-      else me.got = pixels().then((x) => { take(x); if (g === me && me.w) words(me.w.set(Math.round(me.n), id, false)); });   // (opened this moment, and the photo is still being read, which waits for a finger to lift: the drag then counts from where it began)
-      if (me.w || !im) { place(); words(me.w ? me.w.set(0, id, false) : null); env.tick('detent'); }
+      const had = take();
+      if (!had) me.got = glance().then(async () => { if (!take()) { im = (await pixels()) || im; take(); } }).then(() => { if (g === me && me.w) words(me.w.set(Math.round(me.n), id, false)); });   // (opened this moment, and the photo is still being read, which waits for a finger to lift: the drag then counts from where it began)
+      if (me.w || !had) { place(); words(me.w ? me.w.set(0, id, false) : null); env.tick('detent'); }
     });
     l.addEventListener('pointermove', (e) => {
       if (!g || e.pointerId !== g.id) return;

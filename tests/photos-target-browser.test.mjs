@@ -25,7 +25,7 @@ test('its line in the menu can be pressed, a drag on the photo changes that part
   const steps = () => page.evaluate(async (S) => (await import(S)).history().steps.length, SESSION);
   await rest();
   // (the photo's pixels are not there the first two times, as over a photo still being drawn: they are asked for again)
-  await page.evaluate(async () => { const { engine } = await import('/photos/ui/editor/deps.js'), real = engine.pixels; let none = 2; engine.pixels = async () => (none-- > 0 ? null : real()); });
+  await page.evaluate(async () => { const { engine } = await import('/photos/ui/editor/deps.js'), real = engine.pixels, near = engine.near; let none = 2; engine.pixels = async () => { await globalThis.held_; return none-- > 0 ? null : real(); }; engine.near = async () => (globalThis.held_ ? near() : null); });
   await page.click('#t2-tab-light', { timeout: 10_000 });   // real presses, the word again and the line in its menu: whatever lies over them would take them
   await page.click('.t2-more [data-door="aim"]', { timeout: 10_000 });
   await page.waitForSelector('.t2-ed.aiming');
@@ -57,9 +57,20 @@ test('its line in the menu can be pressed, a drag on the photo changes that part
   assert.equal(await steps(), n0 + 1, 'nor is there a step for it');
 
   // in Color, where two colours meet: both faders move, and it is still one step
+  // (the whole frame is kept back, as behind other work on a slow phone: what is on the screen is enough to begin)
+  await page.evaluate(() => { globalThis.held_ = new Promise((r) => { globalThis.go_ = r; }); });
   await page.evaluate(() => document.dispatchEvent(new CustomEvent('tools:tab', { detail: 'color' })));
   await page.click('#t2-tab-color', { timeout: 10_000 }); await page.click('.t2-more [data-door="aim"]', { timeout: 10_000 });
   await page.waitForSelector('.t2-aim-layer[data-ready]');
+  await page.evaluate(() => globalThis.go_()); await rest();
+  // (zoomed in by those two fingers, the screen holds a part of the photo: a place of it has the colour the whole frame has there)
+  const off = await page.evaluate(async () => {
+    const { engine } = await import('/photos/ui/editor/deps.js'), { colourAt, seenAt } = await import('/photos/ui/editor/pick.js'), s = await engine.near(), im = await engine.pixels();
+    const at = [0.2, 0.35, 0.5, 0.65, 0.8].flatMap((a) => [0.25, 0.5, 0.75].map((b) => [s.x + a * s.w, s.y + b * s.h])), by = at.map(([u, v]) => { const p = seenAt(s, u, v), q = colourAt(im, u, v); return Math.max(...p.map((c, i) => Math.abs(c - q[i]))); });
+    return { part: s.w, beyond: seenAt(s, s.x - 0.01, 0.5), worst: by.sort((a, b) => a - b)[Math.floor(by.length * 0.8)] };
+  });
+  assert.ok(off.part < 1 && off.beyond === null, `a part of the photo, and nothing said beyond it (${JSON.stringify(off)})`);
+  assert.ok(off.worst < 0.04, `the same colours (${JSON.stringify(off)})`);
   const [u, v] = await page.evaluate(async () => {
     const im = await (await import('/photos/ui/editor/deps.js')).engine.pixels(), { bandsAt } = await import('/photos/ui/editor/part.js'), { colourAt } = await import('/photos/ui/editor/pick.js');
     for (let u = 0.1; u < 0.9; u += 0.01) for (const v of [0.45, 0.5, 0.55]) if (bandsAt(colourAt(im, u, v)).length === 2) return [u, v];

@@ -43,7 +43,7 @@ canvas.setAttribute('aria-label', 'The photo being edited'); img.alt = 'The phot
 for (const el of [canvas, img]) el.style.cssText = 'max-width: 100%; max-height: 100%; display: block';
 // boards mark where the photo goes with data-keep="photo" (dc.js leaves its insides alone); a slot that is also
 // data-zoom is filled by zoom.js, which puts itself here
-export const hooks = { fill: /** @type {null | ((slot: HTMLElement, el: HTMLElement) => void)} */ (null), away: /** @type {null | (() => void)} */ (null), busy: /** @type {null | (() => boolean)} */ (null), pixels: /** @type {null | ((edit: any) => Promise<ImageData | null>)} */ (null) };   // busy/pixels: the graph's viewport state & settled L1 readback (graph-draw.js)
+export const hooks = { fill: /** @type {null | ((slot: HTMLElement, el: HTMLElement) => void)} */ (null), away: /** @type {null | (() => void)} */ (null), busy: /** @type {null | (() => boolean)} */ (null), pixels: /** @type {null | ((edit: any) => Promise<ImageData | null>)} */ (null), near: /** @type {null | (() => Promise<null | { im: ImageData, x: number, y: number, w: number, h: number, r: number }>)} */ (null) };   // busy/pixels/near: the graph's viewport state, settled L1 readback & what is on the screen now (graph-draw.js)
 let baseSlot = /** @type {HTMLElement | null} */ (null), basePaintGen = 0, basePainted = /** @type {[any, any]} */ ([null, null]);
 function paintBaseGraph() {
   if (!G || !base || !baseSlot?.isConnected || !cur) return;

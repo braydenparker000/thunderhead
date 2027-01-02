@@ -316,6 +316,14 @@ function make(P, editNow, own) {
           if (l.rect.x !== 0 || l.rect.y !== 0 || l.rect.w !== w1 || l.rect.h !== h1) return null;
           return /** @type {ImageData} */ (await vp.readback());
         };
+        S.hooks.near = async () => {   // (what is on the screen, however far it has come: its colours are there long before the whole photo's full frame, which waits its turn. `x`, `y`, `w`, `h`: the part of the photo it is, in shares; `r`: how far round a place to take the mean, the same patch of the photo at every level)
+          const l = !paused && vp?.layer, e = l && editNow();
+          if (!l || aids() || (present && hdrView && D.setting('render.hdrPreview', false) === true && hdrView.screenIsHdr())) return null;
+          const [w, h] = P.size(e, l.level), q = l.rect, at = { x: q.x / w, y: q.y / h, w: q.w / w, h: q.h / h, r: [7, 2][l.level] ?? 1 };
+          if (l.edit !== e && JSON.stringify(l.edit?.geometry) !== JSON.stringify(e.geometry)) return null;
+          const im = /** @type {ImageData} */ (await vp.readback());
+          return im.width === q.w && im.height === q.h ? { im, ...at } : null;   // (another layer came meanwhile)
+        };
         if (!paused) watch(S.watchMs?.() || 25000);
       }
       if (present) cvs.hidden = false;
@@ -331,7 +339,7 @@ function make(P, editNow, own) {
       const offLift = D.onLift(() => { dragOver(); settled = false; clearTimeout(stillT); stillT = 0; if (!paused) vp?.draft(false); });
       if (typeof offLift === 'function') offs.push(offLift);
       if (!paused) d.moved(true);
-      return () => { clearTimeout(dog); dog = 0; clearTimeout(stillT); stillT = 0; clearTimeout(warmT); warmT = 0; clearTimeout(baseT); baseT = 0; baseOf = null; clearErr(); if (own && S?.hooks) { S.hooks.busy = null; S.hooks.pixels = null; } for (const f of offs.splice(0)) f(); vp?.dispose(); vp = null; box?.remove(); box = wrap = cvs = baseCvs = errBar = null; view = null; laid = null; paused = false; if (made?.d === d) made = null; };
+      return () => { clearTimeout(dog); dog = 0; clearTimeout(stillT); stillT = 0; clearTimeout(warmT); warmT = 0; clearTimeout(baseT); baseT = 0; baseOf = null; clearErr(); if (own && S?.hooks) { S.hooks.busy = null; S.hooks.pixels = null; S.hooks.near = null; } for (const f of offs.splice(0)) f(); vp?.dispose(); vp = null; box?.remove(); box = wrap = cvs = baseCvs = errBar = null; view = null; laid = null; paused = false; if (made?.d === d) made = null; };
     },
     moved(resting) {
       if (paused || !vp || !view) return;

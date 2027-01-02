@@ -167,6 +167,7 @@ export const engine = {
   jpeg: () => S?.jpeg() || '',
   /** The photo's histogram: 256 bins of R, G and B (null until made). */ histogram: async () => { try { return await S?.histogram(); } catch { return null; } },
   /** The fitted photo's pixels (the colour picker and the range view read them). @returns {Promise<ImageData | null>} */ pixels: async () => { try { return await S?.pixels(); } catch { return null; } },
+  /** What is on the screen now, maybe not at its full quality yet: there at once, where `pixels` may have to wait for a whole frame. Zoomed in, it is the part of the photo that shows (pick.js `seenAt` reads a place of it); null with a mask over it. @returns {Promise<null | import('./pick.js').Seen>} */ near: async () => { try { return await S?.hooks?.near?.() || null; } catch { return null; } },
   /** Shows a ColorRange reach mask on the GPU (−1: off). @param {number} i */ showRange: (i) => S?.showRange?.(i),
   /** Whether a frame is being drawn (tests wait on it). */ busy: () => !!S?.busy(),
   stamp: () => S?.stamp?.() || 0,
