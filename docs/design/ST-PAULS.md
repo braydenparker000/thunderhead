@@ -56,6 +56,10 @@ standing alike: nothing is searched for far about, which smeared. At rest a narr
 It needs WebGL2 and ASTC textures, which every phone like the owner's has. Without them, without the files, or after the
 phone took the graphics away twice, home is as it was, with one line that says so.
 
+Candle stands keep their fine form to 14 m, chandeliers to 9 m; by night iron out of reach of its own candles is dark.
+`main.js` can also lay parts of the church whose light is baked onto their own surfaces (`corner=`, with `corner.js`); none of
+them is in the release yet, and without that word nothing of it is asked for.
+
 ## Its files
 
 Release `pauls-2027-01-01`: 193 files, 267 MB, by candlelight. Never in the repository or a release of the site: they live in the
