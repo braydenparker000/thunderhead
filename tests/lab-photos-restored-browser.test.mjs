@@ -86,6 +86,8 @@ test('White balance: Auto and the eyedropper in Color', opts, async () => {
   await shown(page, '.t2-sheet-body .t2-act[aria-label="Auto"]').tap();
   await until(page, async ([n0]) => { const x = (await import('/photos/app/doc/open.js')).history(); return x.at > n0 && /^White balance · Auto/.test(x.items[x.at - 1].label); }, [n0]);
   // the eyedropper: armed, a tap on the photo picks the white there
+  // (its pixels not there the first two times, as over a photo still being drawn: they are asked for again)
+  await page.evaluate(async () => { const { engine } = await import('/photos/ui/editor/deps.js'), real = engine.pixels; let none = 2; engine.pixels = async () => { if (none-- > 0) return null; engine.pixels = real; return real(); }; });
   await shown(page, '.t2-sheet-body [aria-label^="Pick white balance from the photo"]').tap();
   await page.waitForSelector('.t2-pick-layer');
   // (on the picture itself, once it lies still: it moves up as the sheet comes, and a tap beside it picks nothing)

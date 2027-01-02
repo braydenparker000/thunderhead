@@ -38,7 +38,7 @@ export function pickFromPhoto(ask, { place = false } = {}) {
     const l = h('div', { class: 't2-pick-layer', role: 'button', 'aria-label': ask, tabindex: '0' }, ring, note);
     const drop = vw.overlay('pick', l); layer = l; l.focus({ preventScroll: true });
     let im = /** @type {ImageData | null} */ (null);
-    const pixels = engine.pixels().then((x) => { im = x; return x; });
+    const pixels = (async () => { for (let i = 0; i < 20 && layer === l; i++) { const x = await engine.pixels(); if (x) { im = x; return x; } await new Promise((r) => setTimeout(r, 300)); } return null; })();   // (asked again while there are none yet: over a photo still being drawn a tap picked nothing)
     const done = (/** @type {any} */ v) => { drop(); if (layer === l) layer = null; cancel = () => {}; document.removeEventListener('keydown', esc, true); res(v); };
     const esc = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } };
     document.addEventListener('keydown', esc, true);
