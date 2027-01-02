@@ -86,8 +86,6 @@
 /* (the Looks' recipe sets still stand in a row of keys) */
 
 /* ---- keys, rows, fields ---- */
-.t2-row{display:flex;align-items:center;gap:8px;padding:4px 12px;flex-wrap:wrap}
-.t2-row-end{justify-content:flex-end}
 .t2-key{height:44px;min-width:44px;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:var(--ed-hl) solid var(--ed-line);border-radius:var(--ed-key-radius);color:var(--ed-ink-key);font-size:var(--ed-fs-small);font-weight:500}
 .t2-key:active:not(:disabled){background:var(--ed-key-on)}
 .t2-key:disabled{opacity:.32}
@@ -107,16 +105,6 @@
 .t2-seg-b::after{content:'';position:absolute;left:11px;right:11px;bottom:7px;height:1.5px;background:var(--ed-red);transform:scaleX(0);transition:transform 320ms cubic-bezier(.3,1.4,.5,1)}
 .t2-seg-b[aria-checked="true"]{color:var(--ed-ink)}
 .t2-seg-b[aria-checked="true"]::after{transform:none}
-.t2-sel-wrap{margin:2px 12px}
-.t2-sel{width:100%;height:48px;display:flex;align-items:center;gap:10px;padding:0 12px 0 4px;border-radius:var(--ed-r-m)}
-.t2-sel-l{font-size:var(--ed-fs-small);color:var(--ed-ink-key)}
-.t2-sel-v{margin-left:auto;font-size:var(--ed-fs-small);font-weight:var(--ed-w-value);color:var(--ed-ink-on)}
-.t2-sel.bare .t2-sel-v{margin-left:0;margin-right:auto;font-weight:500}
-.t2-sel-list{margin:0 0 6px;padding:4px;border-radius:var(--ed-r-m);background:var(--ed-window-fill);box-shadow:var(--ed-window-shadow)}
-.t2-sel-o{width:100%;height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;border-radius:var(--ed-r-pic);font-size:var(--ed-fs-small)}
-.t2-sel-o[aria-selected="true"]{background:rgba(255,255,255,0.1);color:var(--ed-ink-on);font-weight:500}
-.t2-sel-side{font-size:var(--ed-fs-micro);color:var(--ed-ink-3)}
-.t2-row .t2-sel-wrap{flex:1;margin:0}
 .t2-toggle{width:100%;min-height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;text-align:left}
 .t2-toggle[hidden]{display:none}
 .t2-toggle-l{display:flex;flex-direction:column;font-size:var(--ed-fs-small);color:var(--ed-ink)}
@@ -125,10 +113,6 @@
 .t2-switch-knob{position:absolute;left:4px;top:4px;width:14px;height:14px;border-radius:50%;background:var(--ed-ink-3);transition:transform 300ms cubic-bezier(.3,1.5,.5,1),background 180ms}
 [aria-checked="true"]>.t2-switch{background:var(--ed-paper);box-shadow:none}
 [aria-checked="true"]>.t2-switch .t2-switch-knob{transform:translateX(16px);background:var(--ed-paper-ink)}
-.t2-stepper{flex:1;height:48px;padding:0 2px 0 12px;display:flex;align-items:center;gap:2px;border-radius:var(--ed-r-m);background:var(--ed-tile)}
-.t2-step-l{font-size:var(--ed-fs-small);font-weight:500;color:var(--ed-ink-3);margin-right:auto}
-.t2-step-k{width:36px;height:44px;display:grid;place-items:center;color:var(--ed-ink-off)}
-.t2-step-in{width:40px;height:40px;padding:0;border:0;border-radius:var(--ed-r-pic);background:none;color:var(--ed-ink-on);font:500 20px/1 var(--ed-font);text-align:center}
 
 /* ---- lists of lines ---- */
 .t2-lines{display:flex;flex-direction:column;padding:0 16px}

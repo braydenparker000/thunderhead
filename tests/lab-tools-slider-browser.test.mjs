@@ -132,6 +132,7 @@ test('an edit made with a slider is kept: back to the Library, opened again, and
     await waitUntil(() => page.evaluate(async ([S, id]) => { const p = await import(S); return p.current()?.id === id && p.ready; }, [SESSION, id]), { message: 'the photo open again' });
   };
   // back to the Library with the bar's back key, and the photo opened again from its tile
+  await page.locator('.t2-done:visible').click();   // (the room first: it stands in the bar's place)
   await page.click('.t2-bar-back');
   await reopen();
   assert.equal(await value(page, 'Exposure'), v, 'kept on going back and opening it again');
@@ -147,7 +148,7 @@ test('an edit made with a slider is kept: back to the Library, opened again, and
 });
 
 test('a slow finger, typing, the ± keys and the keyboard', opts, async () => {
-  const { context, page } = await tools();
+  const { context, page } = await tools({ context: { hasTouch: false } });   // (a mouse: the − and + keys are its own)
   const { row, box, travel } = await exposureRow(page);
   const y = box.y + box.height - 8, x0 = box.x + box.width * 0.5;
   // held still first changes nothing now (no fine mode); dragged slowly, a quarter of the travel moves 0.3 of it
@@ -167,7 +168,8 @@ test('a slow finger, typing, the ± keys and the keyboard', opts, async () => {
   await row.locator('.t2-sl-value').click();
   await row.locator('input').fill('−1.2'); await row.locator('input').press('Enter'); await rest(page);
   assert.equal(await value(page, 'Exposure'), -1.2);
-  // the ± keys: one step each
+  // the − and + keys, a mouse's over the row: one step each
+  await row.hover();
   await row.locator('.t2-sl-step[data-by="1"]').click(); await rest(page);
   assert.equal(await value(page, 'Exposure'), -1.19);
   // the keyboard on the focused slider
@@ -180,37 +182,32 @@ test('a slow finger, typing, the ± keys and the keyboard', opts, async () => {
   await context.close();
 });
 
-test('tabs change by a tap only; the sheet’s heights are kept per tab', opts, async () => {
+test('tabs change by a tap only; a second tap opens the tab’s menu, its rooms open from there and Done ends them', opts, async () => {
   const { context, page } = await tools();
-  const tab = () => page.evaluate(async () => (await import('/photos/ui/editor/screen.js')).editorNow().tab());
-  const height = () => page.evaluate(async () => (await import('/photos/ui/editor/screen.js')).editorNow().height());
-  await page.click('#t2-tab-light'); await page.click('#t2-tab-light');   // (a tap on the active tab: peek ↔ half)
-  await page.locator('#t2-tab-light').click();
-  const h0 = await height();
-  // a sideways swipe over the sheet's body and over the tab row changes no tab
+  const now = (/** @type {string} */ what) => page.evaluate(async (w) => (await import('/photos/ui/editor/screen.js')).editorNow()[w](), what);
+  // a sideways swipe over the strip and over the tab row changes no tab
   const sheet = await page.locator('.t2-sheet').boundingBox();
   for (const yy of [sheet.y + 40, sheet.y + sheet.height - 30]) { await page.mouse.move(sheet.x + sheet.width - 20, yy); await page.mouse.down(); await page.mouse.move(sheet.x + 20, yy, { steps: 8 }); await page.mouse.up(); }
-  assert.equal(await tab(), 'light', 'a swipe changes no tab');
+  assert.equal(await now('tab'), 'light', 'a swipe changes no tab');
   await page.click('#t2-tab-color');
-  assert.equal(await tab(), 'color');
+  assert.equal(await now('tab'), 'color');
   assert.equal(await page.locator('#t2-tab-color').getAttribute('aria-selected'), 'true');
-  // the grabber: tapped it steps up; Color at full, Light kept its own
-  await page.evaluate(async () => (await import('/photos/ui/editor/screen.js')).editorNow().setHeight('full'));
-  await page.click('#t2-tab-light'); assert.equal(await height(), h0, 'Light kept its height');
-  await page.click('#t2-tab-color'); assert.equal(await height(), 'full', 'Color kept its height');
-  await waitUntil(async () => ((await page.locator('.t2-sheet').boundingBox())?.height ?? 0) > 915 * 0.7, { message: 'the sheet reached full height' });
+  // the tab that is up, tapped again: its menu; a room from it, as tall as its tools are, up to 74 %
+  await page.click('#t2-tab-color');
+  await page.locator('.t2-more [data-door="all"]').click();
+  await waitUntil(async () => (await now('height')) === 'full' && ((await page.locator('.t2-sheet').boundingBox())?.height ?? 0) > 915 * 0.5, { message: 'all of Color opened' });
+  await rest(page);
   const full = (await page.locator('.t2-sheet').boundingBox()).height;
-  assert.ok(full > 915 * 0.7 && full < 915 * 0.76, `full is as tall as Color's tools, up to 74 % (${full})`);
-  await page.locator('.t2-grab').click();
-  await waitUntil(async () => (await height()) === 'peek' && ((await page.locator('.t2-sheet').boundingBox())?.height ?? 999) <= 270, { message: 'the sheet came down to peek' });
-  assert.equal(await height(), 'peek');
+  assert.ok(full > 915 * 0.5 && full < 915 * 0.76, `a room is as tall as its tools, up to 74 % (${full})`);
+  assert.equal(await page.locator('.t2-foot-n').textContent(), 'All color controls');
+  await page.locator('.t2-done:visible').click();
+  await waitUntil(async () => (await now('height')) === 'peek' && ((await page.locator('.t2-sheet').boundingBox())?.height ?? 999) <= 270, { message: 'the strip again' });
   const peek = (await page.locator('.t2-sheet').boundingBox()).height;
-  assert.ok(peek >= 240 && peek <= 270, `peek (${peek})`);
+  assert.ok(peek >= 200 && peek <= 270, `the strip (${peek})`);
   const photo = await page.locator('.t2-photo').boundingBox();
   assert.ok(photo.y + photo.height <= (await page.locator('.t2-sheet').boundingBox()).y + 1, 'the photo stands above the sheet, never under it');
   // the keyboard's digits
-  await page.locator('.t2-bar-name').click();
-  await page.keyboard.press('3'); assert.equal(await tab(), 'detail');
+  await page.keyboard.press('3'); assert.equal(await now('tab'), 'detail');
   await context.close();
 });
 

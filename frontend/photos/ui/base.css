@@ -14,16 +14,10 @@ header button:active,[role=option]:active{opacity:0.6}
 [role=dialog] :focus-visible:not(:where(textarea)):not(:where(input:not([type=range]))){outline:var(--ed-focus)!important;outline-offset:2px}
 @keyframes enter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .busy::after{content:'';display:inline-block;width:5px;height:5px;margin:0 0 1px 7px;border-radius:50%;background:var(--ed-red,#f0193c);animation:beat 900ms ease-in-out infinite}@keyframes beat{0%,100%{opacity:0.25}50%{opacity:1}}
-/* Photos' own drawings (ui/controls/glyphs.js): the second tone, red on what is on */
+/* Photos' own drawings (ui/controls/glyphs.js): the second tone, full on what is on */
 .gl{overflow:visible}
 .gl-b{opacity:0.5}
 .on>.gl .gl-b,.on>.t2-tab-i>.gl .gl-b,[aria-pressed=true]>.gl .gl-b{opacity:1}
-/* a box to tick, the same on every screen: round-cornered, light once ticked */
-.t2-check,.ly-check input,.lib-check-row input{appearance:none;-webkit-appearance:none;flex:none;position:relative;width:24px;height:24px;margin:0;border-radius:var(--ed-r-pic);background:transparent;box-shadow:inset 0 0 0 2px var(--ed-edge);cursor:pointer;transition:background-color var(--ed-d-fast),box-shadow var(--ed-d-fast)}
-.t2-check:checked,.ly-check input:checked,.lib-check-row input:checked{background:var(--ed-paper);box-shadow:none}
-.t2-check::after,.ly-check input::after,.lib-check-row input::after{content:'';position:absolute;left:8.5px;top:4px;width:5px;height:10px;border:solid var(--ed-paper-ink);border-width:0 2.5px 2.5px 0;border-radius:1px;transform:rotate(43deg) scale(0);transition:transform var(--ed-d-quick) var(--ed-pop)}
-.t2-check:checked::after,.ly-check input:checked::after,.lib-check-row input:checked::after{transform:rotate(43deg)}
-.t2-check:disabled,.ly-check input:disabled{opacity:.4}
 .fillphoto>canvas,.fillphoto>img{width:100%;height:100%}
 /* zoom.js's sharper layers fade in over the softer picture rather than popping; from 200 % a sensor pixel shows as a crisp square, below it smoothly (as GIMP and Gwenview do) */
 .zl{transition:opacity 180ms ease-out}@starting-style{.zl{opacity:0}}[data-px] .zl{image-rendering:pixelated}

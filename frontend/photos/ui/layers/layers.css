@@ -68,7 +68,7 @@
 .ly-eye,.ly-more{width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--ed-ink);flex:none}
 .ly-eye.off{color:var(--ed-ink-off)}
 .ly-more{color:var(--ed-ink-3)}
-.ly-rename{flex:1;min-width:0;font:inherit;font-size:var(--ed-fs-input);color:var(--ed-ink-on);background:var(--ed-surface-0);border:1px solid var(--ed-red);border-radius:var(--ed-r-pic);padding:4px 8px}
+.ly-rename{flex:1;min-width:0;font:inherit;font-size:var(--ed-fs-input);color:var(--ed-ink-on);background:var(--ed-surface-0);border:0;border-bottom:1px solid var(--ed-ink-2);border-radius:0;padding:4px 2px}
 .ly-pop{position:fixed;z-index:100;min-width:220px;max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:contain;padding:4px 0;border-radius:var(--ed-r-menu);background:rgba(17,17,18,.94);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);box-shadow:inset 0 0 0 var(--ed-hl) var(--ed-line-strong),0 18px 50px rgba(0,0,0,.7)}
 .ly-pop-item{width:100%;display:flex;align-items:center;gap:14px;height:50px;padding:0 16px;color:var(--ed-ink);font-size:var(--ed-fs-body);text-align:left}
 .ly-pop-item+.ly-pop-item{border-top:var(--ed-hl) solid rgba(255,255,255,.08)}

@@ -1,8 +1,8 @@
 // @ts-check
 // Photos' own icons for everything that is not a control (docs/design/EDITOR.md "Photos' own drawings"; the controls' are
 // signs.js): the tools, the ways to go, what a photo is given, the masks. All of one pen (pen.js): one line weight on a
-// 24 px square, straight lines and quarter turns, a second tone for what the icon is about (`.gl-b`: red where the tool is
-// in hand, each screen's CSS).
+// 24 px square, straight lines and quarter turns, a second tone for what the icon is about (`.gl-b`: at half
+// strength, full where the tool is on: base.css).
 import { at, arc, bend, box, ink, ln, n, poly, ring, sheetOf, turns } from './pen.js';
 
 /** @typedef {import('./pen.js').Shape} Shape */

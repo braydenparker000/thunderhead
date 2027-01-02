@@ -199,8 +199,6 @@
 .lib-switch::after{content:'';position:absolute;left:4px;top:4px;width:14px;height:14px;border-radius:50%;background:var(--ed-ink-3);transition:transform 300ms var(--ed-spring),background 180ms}
 [aria-checked=true]>.lib-switch{background:var(--ed-paper);box-shadow:none}
 [aria-checked=true]>.lib-switch::after{transform:translateX(16px);background:var(--ed-paper-ink)}
-.lib-slider-row{display:flex;align-items:center;gap:14px;min-height:52px;font-size:var(--ed-fs-body)}
-.lib-slider-row .ed-slide{flex:1}
 
 /* ---- the filter: a word, then what it may be; the one in use stands on a red line ---- */
 .lib-fsec{display:flex;align-items:center;min-height:50px;border-bottom:var(--ed-hl) solid var(--ed-line)}
