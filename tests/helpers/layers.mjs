@@ -16,10 +16,8 @@ export async function opened(browser, base, o = {}) {
   const ed = await openEditor(browser, base, { query: o.query ?? '?readback', viewport: o.viewport, context: { deviceScaleFactor: SHOTS ? 2 : 1 } });
   const [id] = await addDrawn(ed.page, [o.photo || { name: 'IMG_0101.jpg', w: 1200, h: 800 }]);
   await openPhoto(ed.page, id, o.tab || 'layers');
-  const pane = ed.page.locator(`.t2-ed .t2-pane[data-tab="${o.tab || 'layers'}"]`);
-  await pane.waitFor({ state: 'attached' });
-  if (!(await pane.isVisible())) await ed.page.click('.t2-grab');   // (Mask and Heal open at the strip: their lists are a pull up)
-  await pane.waitFor();
+  await ed.page.locator(`.t2-ed .t2-tabs .on[data-tab="${o.tab || 'layers'}"]`).waitFor();
+  await ed.page.locator('.t2-ed :is(.ly-kinds, .ly-ml, .t2-act):visible').first().waitFor();
   await settled(ed.page);
   return { ...ed, id, cdp: await ed.context.newCDPSession(ed.page) };
 }
@@ -40,16 +38,24 @@ export async function sample(page, at) {
 export const lum = (c) => (c[0] + c[1] + c[2]) / 3;
 /** The photo's rectangle on screen (client pixels). @param {any} page */
 export const photoRect = (page) => page.evaluate(async () => (await import('/photos/ui/layers/deps.js')).viewer.transform());
-/** Opens the closed sections of the tab on screen. @param {any} page */
-export const openSections = (page) => page.evaluate(() => { for (const t of document.querySelectorAll('.t2-pane:not([hidden]) .t2-sec:not([hidden]) .t2-sec-toggle[aria-expanded="false"]')) /** @type {HTMLElement} */ (t).click(); });
+/** Opens a tool's room, which stands in the strip's place: one section, or `*`, all of the tab's. @param {any} page @param {string} tab @param {string} section */
+export async function room(page, tab, section) {
+  await page.evaluate(async ([tab, section]) => { (await import('/photos/ui/editor/sheet.js')).toolEvents.dispatchEvent(new CustomEvent('open', { detail: { tab, section } })); }, [tab, section]);
+  await page.locator('.t2-done:visible').waitFor();
+  await page.evaluate(() => { for (const t of document.querySelectorAll('.t2-pane:not([hidden]) .t2-sec:not([hidden]) .t2-sec-toggle[aria-expanded="false"]')) /** @type {HTMLElement} */ (t).click(); });
+  await settled(page);
+}
+/** Back to the strip. @param {any} page */
+export const leave = async (page) => { const d = page.locator('.t2-done:visible'); if (await d.count()) { await d.click(); await d.waitFor({ state: 'hidden' }); } };
 /** Types a value into a slider by its control id (either package's slider: its value key opens a field). @param {any} page @param {string} id @param {number} v */
 export async function typeValue(page, id, v) {
-  if (!(await page.locator(`[data-control="${id}"]`).count())) await openSections(page);   // (a closed section is not built yet)
-  const row = page.locator(`[data-control="${id}"]`).first();
+  const row = page.locator(`[data-control="${id}"]:visible`).first(), here = await row.count();
+  if (!here) await room(page, await page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('.t2-tabs .on[data-tab]'))?.dataset.tab || 'layers'), '*');   // (the strip has the one in hand open; the room has them all)
   await row.scrollIntoViewIfNeeded();
   await row.locator('button[class$="-value"]').click();
   const f = row.locator('input');
   await f.fill(String(v)); await f.press('Enter');
+  if (!here) await leave(page);
   await settled(page);
 }
 /** A one-finger touch along client points (CDP: pointer events of the touch kind). @param {any} cdp @param {number[][]} pts */
@@ -80,8 +86,8 @@ export const undo = (page) => page.click('.t2-ed [aria-label^="Undo"]').then(() 
 export const redo = (page) => page.click('.t2-ed [aria-label^="Redo"]').then(() => settled(page));
 /** Adds a mask by its tile (behind New mask once there is one). @param {any} page @param {keyof typeof TILE} words */
 export async function addLayer(page, words) {
-  if (!(await page.locator('.ly-tile').count())) await page.click('.ly-add');
-  await page.click(`.ly-tile[data-kind="${TILE[words]}"]`);
+  if (await page.locator('.ly-plus:visible').count()) await page.click('.ly-plus');
+  await page.click(`.ly-kinds [data-kind="${TILE[words]}"]:visible`);
   // a gradient is drawn on the photo with one drag (onphoto.js `drawNew`): a radial one from the middle out a quarter of
   // the picture's width, a linear one down from full effect near the top to none at the middle
   const how = DRAWN[words];
@@ -93,5 +99,5 @@ export async function addLayer(page, words) {
   }
   await settled(page);
 }
-const TILE = { Brush: 'brush', 'Radial gradient': 'radial', 'Linear gradient': 'linear', 'Luminance range': 'luma', Sky: 'sky' };
+const TILE = { Brush: 'brush', 'Radial gradient': 'radial', 'Linear gradient': 'linear', 'Brightness range': 'luma', Sky: 'sky' };
 const DRAWN = /** @type {Record<string, number[][]>} */ ({ 'Radial gradient': [[0.5, 0.5], [0.75, 0.5]], 'Linear gradient': [[0.5, 0.15], [0.5, 0.5]] });

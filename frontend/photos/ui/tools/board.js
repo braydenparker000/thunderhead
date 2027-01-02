@@ -157,7 +157,7 @@ export function boardFor(tab, rows, labels = {}, listen = onRefresh) {
       const W = board.clientWidth;
       if (!W) return;
       for (const r of /** @type {HTMLElement[]} */ ([...board.children])) {
-        const n = r.children.length, has = r.classList.contains('has'), sml = !has ? W / n : n > 4 ? Math.max(36, Math.min(42, (W - 148) / (n - 1))) : n > 3 ? 54 : 72;
+        const n = r.children.length, has = r.classList.contains('has'), sml = !has ? W / n : n > 4 ? Math.max(36, Math.min(44, (W - 138) / (n - 1))) : n > 3 ? 54 : 72;
         r.style.setProperty('--sml', `${sml.toFixed(2)}px`); r.style.setProperty('--big', `${(has ? W - 2 - sml * (n - 1) : W / n).toFixed(2)}px`);
       }
     };

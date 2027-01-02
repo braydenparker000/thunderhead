@@ -153,6 +153,7 @@
 .ly-ang :is(.t2-sl-sign,.t2-sl-label,.t2-sl-step,.t2-sl-rail,.t2-sl-fill,.t2-sl-ticks,.t2-sl-thumbbox){display:none!important}
 .ly-ang .t2-sl-num{justify-content:center;margin:0}
 .ly-ang .t2-sl-value,.ly-ang.edited .t2-sl-value{display:block;min-width:88px;height:36px;margin:0;padding:0 0 0 7px;font-size:23px;font-weight:300;line-height:36px;text-align:center;color:var(--ed-ink)}
+.ly-ang .t2-sl-value{position:relative}.ly-ang .t2-sl-value::before{content:'';position:absolute;inset:-10px 0 0}
 .ly-ang .t2-sl-track{inset:auto 0 0;height:30px;background:none}
 .ly-ang .t2-sl-fine{position:absolute;right:4px;top:10px}
 .ly-ang .t2-sl-input{width:84px;margin:0 auto;font:300 20px/1 var(--ed-font)}
@@ -160,7 +161,7 @@
 /* the shapes, as words between two hairs, and what opens the frame's room */
 .ly-shapes{display:flex;height:44px;margin-top:10px;border-block:var(--ed-hl) solid var(--ed-line)}
 .ly-shapes .t2-seg{flex:1;min-width:0;margin:0;padding-left:5px;touch-action:pan-x}
-.ly-shapes .t2-seg-b{min-width:0;height:44px;padding:0 10px}.ly-shapes .t2-seg-b::after{left:10px;right:10px;bottom:-.5px}
+.ly-shapes .t2-seg-b{min-width:44px;height:44px;padding:0 10px}.ly-shapes .t2-seg-b::after{left:10px;right:10px;bottom:-.5px}
 .ly-shape-k{flex:none;width:52px;display:grid;place-items:center;color:var(--ed-ink-3);border-left:var(--ed-hl) solid var(--ed-line)}
 .ly-shape-k:active{color:var(--ed-ink)}
 /* the frame's room: a line for each */

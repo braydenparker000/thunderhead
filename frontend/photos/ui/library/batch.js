@@ -49,12 +49,12 @@ function flagSheet() {
 }
 function labelSheet() {
   const s = sheet({ title: `Label ${count(S.sel.size, 'photo')}`, body: h('div.lib-labels', null, ...[...LABELS, 'none'].map((l) =>
-    h('button.lib-label', { 'aria-label': l === 'none' ? 'No label' : l, onclick: () => { s.close(); mark({ label: /** @type {any} */ (l) }, l === 'none' ? 'Labels taken off' : `Labelled ${l}`); } }, h('i', { style: { background: l === 'none' ? 'transparent' : LABEL_INK[/** @type {import('./model.js').Label} */ (l)] } }), h('span', null, l === 'none' ? 'None' : l[0].toUpperCase() + l.slice(1))))) });
+    h('button.lib-label', { 'aria-label': l === 'none' ? 'No label' : l, onclick: () => { s.close(); mark({ label: /** @type {any} */ (l) }, l === 'none' ? 'Labels taken off' : `Labeled ${l}`); } }, h('i', { style: { background: l === 'none' ? 'transparent' : LABEL_INK[/** @type {import('./model.js').Label} */ (l)] } }), h('span', null, l === 'none' ? 'None' : l[0].toUpperCase() + l.slice(1))))) });
 }
 
 function addSheet() {
   const ids = selection(), here = S.filter.collection ? cols.get(S.filter.collection) : null, manual = cols.list().filter((c) => c.kind === 'manual');
-  const name = /** @type {HTMLInputElement} */ (h('input.lib-input', { placeholder: 'New collection’s name', 'aria-label': 'New collection’s name', maxlength: '60' }));
+  const name = /** @type {HTMLInputElement} */ (h('input.lib-input', { placeholder: 'New album’s name', 'aria-label': 'New album’s name', maxlength: '60' }));
   const s = sheet({ title: `Add ${count(ids.length, 'photo')} to`, body: h('div.lib-list', null,
     ...manual.map((c) => h('button.lib-row', { onclick: async () => { s.close(); await cols.add(c.id, ids); snack(`Added to ${c.name}`, { action: 'Undo', run: () => cols.take(c.id, ids) }); } }, icon('album', 20), h('span.lib-row-name', null, c.name), h('span.lib-row-n', null, String(c.ids?.length || 0)))),
     here?.kind === 'manual' ? h('button.lib-row', { onclick: async () => { s.close(); await cols.take(here.id, ids); snack(`Taken out of ${here.name}`, { action: 'Undo', run: () => cols.add(here.id, ids) }); } }, icon('x', 20), h('span.lib-row-name', null, `Take out of ${here.name}`)) : null,

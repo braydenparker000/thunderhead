@@ -21,7 +21,6 @@ before(async () => {
 after(async () => { await browser?.close(); server?.close(); });
 
 const tiles = (page) => page.evaluate(() => [...document.querySelectorAll('.lib-tile')].filter((t) => t.dataset.id).map((t) => t.dataset.id));
-const sortKey = (page, by) => page.getByRole('button', { name: `Sort: ${by}`, exact: true });
 const firstTile = (page) => page.evaluate(() => { const top = document.querySelector('.lib-scroll').getBoundingClientRect().top; return [...document.querySelectorAll('.lib-tile')].filter((t) => t.dataset.id).map((t) => [t.dataset.id, t.getBoundingClientRect()]).filter(([, r]) => r.bottom > top + 44).sort((a, b) => a[1].top - b[1].top || a[1].left - b[1].left)[0]?.[0]; });
 
 test('5,000 photos: a bounded page, a scroll without long tasks, the last photo reached by the scrubber', opts, async () => {
@@ -59,37 +58,24 @@ test('sorts both ways, tile size remembered, Find and the chips', opts, async ()
   const { context, page, errors } = await openLibrary(browser, base, { viewport: PHONES.small });
   await seed(page, 240);
   assert.equal(await firstTile(page), 'p0', 'newest first');
-  // capture time, oldest first
-  await sortKey(page, 'Capture time').click();
-  await page.getByRole('button', { name: 'Oldest first' }).click();
-  await page.keyboard.press('Escape');
+  // (the order is in the ⋯ menu: what by, and which way)
+  const order = async (/** @type {string[]} */ ...words) => { await page.getByRole('button', { name: 'Menu' }).click(); for (const w of words) await page.locator('.lib-menu').getByRole('button', { name: w, exact: true }).click(); await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('.lib-sheet')); };
+  await order('Oldest first');
   assert.equal(await firstTile(page), 'p239');
   // by name, A to Z / Z to A
-  await sortKey(page, 'Capture time').click();
-  await page.getByRole('button', { name: 'File name' }).click();
+  await order('Name', 'A to Z');
   assert.equal(await firstTile(page), 'p0', 'DSCF1000 first, A to Z');
-  await sortKey(page, 'Name').click();
-  await page.getByRole('button', { name: 'Z to A' }).click();
-  await page.keyboard.press('Escape');
+  await order('Z to A');
   assert.equal(await firstTile(page), 'p239');
   // rating: most stars first, sections by stars
-  await sortKey(page, 'Name').click();
-  await page.getByRole('button', { name: 'Rating', exact: true }).click();
-  await sortKey(page, 'Rating').click();
-  await page.getByRole('button', { name: 'Most stars first' }).click();
-  await page.keyboard.press('Escape');
+  await order('Stars', 'Most first');
   const top = await firstTile(page);
   assert.equal(Number(top.slice(1)) % 6, 5, 'a five-star photo first');
   assert.match(await page.textContent('.lib-head'), /★★★★★/);
   // import time
-  await sortKey(page, 'Rating').click();
-  await page.getByRole('button', { name: 'Import time' }).click();
+  await order('Imported');
   assert.match(await page.textContent('.lib-head'), /^Imported/);
-  await sortKey(page, 'Import time').click();
-  await page.getByRole('button', { name: 'Capture time', exact: true }).click();
-  await sortKey(page, 'Capture time').click();
-  await page.getByRole('button', { name: 'Newest first' }).click();
-  await page.keyboard.press('Escape');
+  await order('Taken', 'Newest first');
   // tile size: the slider in the menu, remembered over a reload
   const width = () => page.evaluate(() => document.querySelector('.lib-tile').getBoundingClientRect().width);
   const w0 = await width();
@@ -145,7 +131,7 @@ test('a change to one photo repaints its tile alone; a missing original shows an
   // the missing one: filtered, its info says so and removes it (recoverable)
   await page.getByRole('button', { name: /^Filters/ }).click();
   await page.getByRole('button', { name: 'Original missing' }).click();
-  await page.getByRole('button', { name: /^Show 1$/ }).click();
+  await page.getByRole('button', { name: /^Show 1 photo$/ }).click();
   assert.deepEqual(await tiles(page), ['p2']);
   await page.evaluate(() => import('/photos/ui/library/info.js').then((m) => m.infoSheet('p2')));
   await page.getByRole('button', { name: 'Remove from the Library' }).click();

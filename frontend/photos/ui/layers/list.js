@@ -67,11 +67,12 @@ export function renderList(el) {
     }
   };
 
+  const paint = (/** @type {HTMLElement} */ pic, /** @type {M.Layer} */ l) => { const url = deps.maskPicture(l); if (url) { pic.style.backgroundImage = `url("${url}")`; pic.classList.add('made'); } };
   /** A layer's row. @param {M.Layer} l @param {number} at its place, bottom 0 @param {boolean} on chosen */
   const row = (l, at, on) => {
     const kind = l.mask.items[0]?.kind || 'linear', why = M.renders(l, deps.caps(), store.segmentation());
-    const pic = h('span', { class: 'ly-pic', 'aria-hidden': 'true' }, icon(kindIcon(kind), 20)), url = deps.maskPicture(l);
-    if (url) { pic.style.backgroundImage = `url("${url}")`; pic.classList.add('made'); }
+    const pic = h('span', { class: 'ly-pic', 'aria-hidden': 'true' }, icon(kindIcon(kind), 20));
+    paint(pic, l);
     const name = h('span', { class: 'ly-row-name' }, l.name);
     const sub = h('span', { class: 'ly-row-sub' }, subTextOf(l));
     const grip = h('span', { class: 'ly-grip', role: 'button', 'aria-label': `Move ${l.name}: hold and drag`, tabindex: '-1' }, icon('dots-six-vertical', 18));
@@ -110,7 +111,8 @@ export function renderList(el) {
     void at;
   };
   draw();
-  const offPic = deps.onPicture((key) => { if (key.startsWith('mask:') && rows.isConnected && !drag) { lastListKey = ''; draw(); } });
+  // (a picture that comes goes in its own place: the rows stay, and with them a tap half made)
+  const offPic = deps.onPicture((key) => { if (key.startsWith('mask:') && rows.isConnected) for (const l of store.layers()) { const pic = /** @type {HTMLElement | null} */ (rows.querySelector(`.ly-row[data-id="${l.id}"] .ly-pic`)); if (pic) paint(pic, l); } });
   const off = store.listen(() => { if (el.isConnected) draw(); else { off(); offPic(); } });
 }
 

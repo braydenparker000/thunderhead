@@ -52,8 +52,9 @@ test('sync and paste take the groups chosen; export saves each photo’s files a
   await page.click(`.lib-tile[data-id="${a}"]`); await page.click(`.lib-tile[data-id="${b}"]`);
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('button', { name: /^Sync from the first/ }).click();
-  assert.equal(await page.isChecked('label:has-text("Light") input'), true);
-  assert.equal(await page.isChecked('label:has-text("Presence") input'), false, 'the groups last chosen');
+  const group = (/** @type {string} */ name) => page.getByRole('switch', { name, exact: true });
+  assert.equal(await group('Light').getAttribute('aria-checked'), 'true');
+  assert.equal(await group('Presence').getAttribute('aria-checked'), 'false', 'the groups last chosen');
   await page.getByRole('button', { name: 'Sync', exact: true }).click();
   assert.match(await finished(page), /^Synced 1 photo$/);
   let e = await edit(page, b);
@@ -63,7 +64,7 @@ test('sync and paste take the groups chosen; export saves each photo’s files a
   // copy A's Presence alone, paste it on B
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('button', { name: /^Copy edit/ }).click();
-  await page.click('label:has-text("Light") input'); await page.click('label:has-text("Presence") input');
+  await group('Light').click(); await group('Presence').click();
   await page.getByRole('button', { name: 'Copy', exact: true }).click();
   await page.waitForSelector('.lib-snack:has-text("Edit copied")');
   await page.click(`.lib-tile[data-id="${a}"]`);   // B alone

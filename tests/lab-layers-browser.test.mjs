@@ -6,7 +6,7 @@
 // opens again exactly; and with the switch off the old Masks board is unchanged.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { start, opened, sample, lum, photoRect, typeValue, swipe, tap, pinch, saved, shot, layersNow, undo, redo, addLayer, settled, until, openSections } from './helpers/layers.mjs';
+import { start, opened, sample, lum, photoRect, typeValue, swipe, tap, pinch, saved, shot, layersNow, undo, redo, addLayer, settled, until, room, leave } from './helpers/layers.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 600_000 };
 let env;
@@ -34,9 +34,11 @@ test('radial, linear, opacity, on/off, reorder and undo on the real engine', opt
   assert.ok(lum(half[0]) > lum(before0[0]) + 5 && lum(half[0]) < lum(radial[0]) - 5, `half: ${lum(before0[0])} < ${lum(half[0])} < ${lum(radial[0])}`);
 
   // hidden: as before; shown: as it was
+  await room(page, 'layers', 'layers');
   await page.click('.ly-row .ly-eye'); await settled(page);
   assert.ok(Math.abs(lum((await sample(page, [C]))[0]) - lum(before0[0])) < 1.5, 'hidden draws nothing');
   await page.click('.ly-row .ly-eye'); await settled(page);
+  await leave(page);
   assert.ok(Math.abs(lum((await sample(page, [C]))[0]) - lum(half[0])) < 1.5, 'shown again draws the same');
 
   // a linear gradient: darker at the top, the bottom untouched
@@ -62,6 +64,7 @@ test('radial, linear, opacity, on/off, reorder and undo on the real engine', opt
   void r;
 
   // reorder by the handle: the top row (Linear) dragged below the Radial
+  await room(page, 'layers', 'layers');
   const rows = page.locator('.ly-row');
   await rows.nth(1).scrollIntoViewIfNeeded();
   const g0 = await rows.nth(0).locator('.ly-grip').boundingBox(), h = (await rows.nth(0).boundingBox()).height;
@@ -118,7 +121,7 @@ test('a brush stroke paints only where it went, is one step, and two fingers nev
 
 test('a luminance range picks the brightness under a tap; mask display modes draw', opts, async () => {
   const { page, errors, cdp } = await opened(env.browser, env.base, { photo: { name: 'IMG_0102.jpg', w: 1200, h: 800 } });
-  await addLayer(page, 'Luminance range');
+  await addLayer(page, 'Brightness range');
   const r = await photoRect(page);
   // the chequer's light and dark cells: find one of each along a row, then pick the light one
   const pts = Array.from({ length: 30 }, (_, i) => [0.05 + i * 0.03, 0.5]), s0 = await sample(page, pts);
@@ -130,10 +133,10 @@ test('a luminance range picks the brightness under a tap; mask display modes dra
   const s1 = await sample(page, [pts[hi], pts[lo]]);
   assert.ok(lum(s1[0]) < li[hi] - 15, `the picked brightness changed: ${li[hi]} → ${lum(s1[0])}`);
   assert.ok(lum(s1[1]) > lum(s1[0]) - 60 && Math.abs(lum(s1[1]) - li[lo]) < Math.abs(lum(s1[0]) - li[hi]), 'the far brightness changed less');
-  await openSections(page);
+  await room(page, 'layers', 'mask');
   const modes = [];
   for (const mode of ['Mask', 'Edges', 'Overlay']) {
-    await page.click(`.ly-display .ly-seg-key:has-text("${mode}")`); await settled(page);
+    await page.click(`.t2-pane:not([hidden]) .t2-seg-b:text-is("${mode}")`); await settled(page);
     await shot(page, `layers-display-${mode.toLowerCase()}`);
     modes.push(await page.evaluate(async () => {
       const s = await import('/photos/app/session.js');

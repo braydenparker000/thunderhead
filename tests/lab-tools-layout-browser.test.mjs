@@ -37,7 +37,8 @@ test('390 × 844: nothing clipped, every target 44 px or more, the five tools an
   assert.deepEqual(await page.locator('.t2-sub-tab').evaluateAll((els) => els.map((e) => e.dataset.tab)), ['light', 'color', 'detail', 'effects', 'optics']);
   const small = [], clipped = [];
   for (const tab of ['light', 'color', 'detail', 'effects', 'optics', 'crop', 'layers', 'retouch', 'looks']) {
-    await screen(page, `(s) => { s.route({ tool: '${tab}' }); s.setHeight('${tab === 'light' ? 'peek' : 'full'}'); }`);
+    for (const height of ['peek', 'full']) {   // (the strip, then every control of the tab)
+    await screen(page, `(s) => { s.route({ tool: '${tab}' }); s.setHeight('${height}'); }`);
     await page.waitForTimeout(500);
     const r = await page.evaluate(() => {
       const W = innerWidth, out = { small: [], clipped: [] };
@@ -53,12 +54,13 @@ test('390 × 844: nothing clipped, every target 44 px or more, the five tools an
         const cx = box.x + box.width / 2, cy = box.y + box.height / 2, run = (/** @type {number} */ dx, /** @type {number} */ dy) => { let n = 0; while (n < 60 && el.contains(document.elementFromPoint(cx + dx * (n + 1), cy + dy * (n + 1)))) n++; return n; };
         const has = () => run(1, 0) + run(-1, 0) >= 43 && run(0, 1) + run(0, -1) >= 43;
         if ((box.height < 43.5 || box.width < 43.5) && !has()) out.small.push(`${el.className || el.tagName} ${el.getAttribute('aria-label') || el.textContent.trim().slice(0, 20)} ${Math.round(box.width)}×${Math.round(box.height)}`);
-        const inStrip = el.closest('.t2-chips, .t2-strip, .t2-bands, .ly-chips, .t2-acts.scroll, .t2-shelf');   // (rows that scroll sideways on purpose)
+        const inStrip = el.closest('.t2-seg, .t2-acts.scroll, .t2-bands, .t2-strip, .t2-more, .t2-fs, .ly-rail, .ly-shapes');   // (rows that scroll sideways on purpose)
         if (!inStrip && (b.right > W + 0.5 || b.left < -0.5)) out.clipped.push(`${el.className} ${Math.round(b.left)}..${Math.round(b.right)}`);
       }
       return out;
     });
-    small.push(...r.small.map((x) => `${tab}: ${x}`)); clipped.push(...r.clipped.map((x) => `${tab}: ${x}`));
+    small.push(...r.small.map((x) => `${tab} ${height}: ${x}`)); clipped.push(...r.clipped.map((x) => `${tab} ${height}: ${x}`));
+    }
   }
   assert.deepEqual(clipped, []);
   assert.deepEqual(small, []);

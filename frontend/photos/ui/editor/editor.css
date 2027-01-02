@@ -114,6 +114,7 @@ html[data-drafting] .t2-hg{-webkit-backdrop-filter:none;backdrop-filter:none}
 .t2-auto .t2-i{transition:transform 620ms var(--ed-ease-out)}
 .t2-auto:active .t2-i{transform:rotate(-24deg);transition-duration:0ms}
 .t2-subs-list{position:relative;flex:1;min-width:0;height:46px;box-sizing:border-box;display:flex;padding:0 2px;border:var(--ed-hl) solid var(--ed-line);border-radius:var(--ed-r-s);touch-action:none}
+.t2-sub-k{flex:none;width:44px;height:46px;margin-left:-8px;display:grid;place-items:center}.t2-sub-k:last-child{margin-right:-10px}
 .t2-sub-tab{flex:1 1 auto;min-width:0;padding:0 7px;position:relative;display:flex;align-items:center;justify-content:center;color:var(--ed-ink-3);transition:color 180ms;touch-action:none}
 .t2-sub-tab .t2-tab-l{font-size:var(--ed-fs-caps);font-weight:500;letter-spacing:var(--ed-track-caps);text-transform:uppercase;white-space:nowrap}
 .t2-sub-tab.on{color:var(--ed-ink-on)}

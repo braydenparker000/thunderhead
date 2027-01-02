@@ -110,7 +110,7 @@ export function wbSection() {
         b.addEventListener('click', () => { if (m === 'auto') deps.engine.autoWb(); else deps.engine.setWb(m); deps.tick('detent'); });
         return { m, b };
       });
-      const drop = h('button', { type: 'button', class: 't2-act', 'aria-pressed': 'false', 'aria-label': 'Pick white balance from the photo: tap something white or grey' }, icon('eyedropper', 23), h('span', {}, 'Pick'));
+      const drop = h('button', { type: 'button', class: 't2-wb-key', 'aria-pressed': 'false', 'aria-label': 'Pick white balance from the photo: tap something white or grey' }, icon('eyedropper', 23), h('span', {}, 'Pick'));
       drop.addEventListener('click', async () => {
         if (picking()) { stopPicking(); return; }
         deps.engine.pickWhite(true); drop.setAttribute('aria-pressed', 'true');
@@ -121,10 +121,10 @@ export function wbSection() {
         }
         drop.setAttribute('aria-pressed', 'false');
       });
-      const lights = h('div', { class: 't2-acts', role: 'group', 'aria-label': 'White balance' }, ...tiles.map((t) => t.b), drop);
+      const lights = h('div', { class: 't2-acts', role: 'group', 'aria-label': 'White balance' }, ...tiles.map((t) => t.b));
       const g = shiftGrid(), key = h('button', { type: 'button', class: 't2-wb-key', 'aria-label': 'Shift grid' }, icon('grid-key', 24), h('span', {}, 'Shift'));
       const lines = h('div', { class: 't2-lines' }, ...WB.filter((p) => deps.renders(p)).map((p) => bindSlider(p, { tab: 'color', label: p === 'wb.temp' ? 'Warmth' : undefined, fling: true }).el));
-      el.append(lights, g.el, h('div', { class: 't2-wb-row' }, lines, key));
+      el.append(lights, g.el, h('div', { class: 't2-wb-row' }, lines, h('div', { class: 't2-wb-keys' }, drop, key)));
       const face = () => { lights.hidden = grid; g.el.hidden = !grid; key.setAttribute('aria-pressed', String(grid)); };
       key.addEventListener('click', () => { grid = !grid; face(); g.sync(); });
       const sync = () => { const at = String(deps.doc().get('wb.mode') || 'shot'); baseNow(); for (const t of tiles) t.b.setAttribute('aria-checked', String(t.m === at)); if (grid) g.sync(); };

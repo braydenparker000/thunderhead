@@ -34,15 +34,15 @@ test('settings: defaults, set, kept across loads, refused, clamped, reset; the s
   await page.goto(`${base}${EDITOR_URL}?readback`, { waitUntil: 'load' });
   const first = await page.evaluate(async (SET) => {
     const s = await import(SET); await s.ready;
-    return { tap: s.setting('ui.doubleTap'), auto: s.setting('defaults.autoTone'), starfish: s.setting('render.starfish'), grid: s.setting('ui.grid'), recipes: s.setting('export.recipes').length };
+    return { tap: s.setting('ui.doubleTap'), auto: s.setting('defaults.autoTone'), grid: s.setting('ui.grid'), recipes: s.setting('export.recipes').length };
   }, SET);
-  assert.deepEqual(first, { tap: '200', auto: true, starfish: 'off', grid: 'none', recipes: 2 }, 'the migration took the shell\'s choices; the rest are defaults');
+  assert.deepEqual(first, { tap: '200', auto: true, grid: 'none', recipes: 2 }, 'the migration took the shell\'s choices; the rest are defaults');
   const checks = await page.evaluate(async (SET) => {
     const s = await import(SET), out = {};
     const told = []; s.watch('*', (v) => told.push(v));
     out.kept = await s.set('ui.sliderSensitivity', 1.73);
     out.clamped = await s.set('storage.binDays', 99);
-    for (const [k, v] of [['ui.grid', 'spiral'], ['ui.haptics', 'yes'], ['render.starfish', 'on'], ['no.such', 1]]) { try { await s.set(k, v); out[k] = 'taken'; } catch (e) { out[k] = e.name; } }
+    for (const [k, v] of [['ui.grid', 'spiral'], ['ui.haptics', 'yes'], ['ui.sheetStart', 'dial'], ['no.such', 1]]) { try { await s.set(k, v); out[k] = 'taken'; } catch (e) { out[k] = e.name; } }
     await s.set('ui.haptics', false);
     out.mirror = localStorage.getItem('th.s.photos.haptics');
     await s.set('ui.grid', 'thirds');
@@ -52,7 +52,7 @@ test('settings: defaults, set, kept across loads, refused, clamped, reset; the s
   }, SET);
   assert.equal(checks.kept, 1.7, 'a number goes on its step');
   assert.equal(checks.clamped, 30, 'and within its range');
-  for (const k of ['ui.grid', 'ui.haptics', 'render.starfish', 'no.such']) assert.equal(checks[k], 'RangeError', `${k}: a wrong value is refused`);   // (Starfish 'On' acted as Auto: it is no choice any more)
+  for (const k of ['ui.grid', 'ui.haptics', 'ui.sheetStart', 'no.such']) assert.equal(checks[k], 'RangeError', `${k}: a wrong value is refused`);
   assert.equal(checks.mirror, 'false', 'a twin of the shell\'s is mirrored to th.s.*');
   assert.deepEqual(checks.told, [1.7, 30, false, 'thirds', 4]);
   // a new page load reads what was kept; the migration does not run again (the shell's value now differs from what it had)
@@ -101,8 +101,8 @@ test('the Settings screen draws every key of the catalogue; search; Reset this p
       if (shown.keys.includes(d.key)) seen.add(d.key);
       else if (shown.text.includes(d.kind === 'recipes' ? 'Add a recipe' : d.label)) seen.add(d.key);   // the actions and the recipe list are drawn by their pages
     }
-    // nothing sticks out at 390 wide
-    assert.ok(await page.evaluate(() => [...document.querySelectorAll('.ed-set-inner *')].every((e) => e.getBoundingClientRect().right <= innerWidth + 0.5)), `${g}: nothing clipped at 390`);
+    // nothing sticks out at 390 wide (once the page has come to rest: it comes in from the side)
+    await until(() => page.evaluate(() => [...document.querySelectorAll('.ed-set-inner *')].every((e) => e.getBoundingClientRect().right <= innerWidth + 0.5)), { message: `${g}: nothing clipped at 390` });
   }
   assert.deepEqual(catalogue.map((d) => d.key).filter((k) => !seen.has(k)), [], 'every key is on its page');
   // search finds a key by its words, and its row works there

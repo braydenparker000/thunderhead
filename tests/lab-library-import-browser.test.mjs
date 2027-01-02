@@ -31,7 +31,7 @@ const chooseFiles = async (page, files) => {
   await page.getByRole('button', { name: /^Import( photos)?$/ }).click();   // (an empty Library has one key, in its middle)
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByText('Choose photos').click()]);
   await chooser.setFiles(files);
-  await page.waitForSelector('.lib-imp');
+  await page.waitForSelector('.lib-imp');   // (one day: open at once)
 };
 /** Polls the page until `fn(arg)` is true (an async check, which waitForFunction would take as true at once). */
 const until = async (page, fn, arg, ms = 20_000) => { const end = Date.now() + ms; while (!(await page.evaluate(fn, arg))) { if (Date.now() > end) throw new Error(`not so after ${ms} ms: ${fn}`); await page.waitForTimeout(100); } };
@@ -48,8 +48,8 @@ test('import: the ones already here marked and left out, the rest copied into a 
   // the same two again, with two new: the two marked, left out
   await chooseFiles(page, set);
   assert.equal(await page.locator('.lib-imp.dupe').count(), 2);
-  assert.match(await page.textContent('.lib-imp-body'), /4 photos found · .* · 2 already here/);
-  await page.getByRole('combobox', { name: 'Put them in' }).selectOption('+');
+  assert.match(await page.textContent('.lib-imp-body'), /4 photos found/); assert.match(await page.textContent('.lib-imp-body'), /2 already here/);
+  await page.getByRole('button', { name: 'New album', exact: true }).click();
   await page.getByRole('textbox', { name: 'New album’s name' }).fill('Studio test');
   await page.getByRole('button', { name: 'Import 2 photos' }).click();
   assert.equal(await done(page), '2 photos copied · 2 already here');
@@ -62,9 +62,9 @@ test('import: the ones already here marked and left out, the rest copied into a 
   assert.equal(got.n, 4);
   assert.deepEqual(got.album, ['C.jpg', 'D.jpg']);
   assert.ok(got.batch[0] && got.batch[0] === got.batch[1] && got.batch[2] !== got.batch[0], 'one import, one batch');
-  // chosen again on purpose ("Skip ones already here" off): copied again
+  // chosen again on purpose: copied again
   await chooseFiles(page, set.slice(0, 1));
-  await page.getByRole('button', { name: 'Skip ones already here' }).click();
+  await page.getByRole('button', { name: 'Import again', exact: true }).click();
   await page.getByRole('button', { name: 'Import 1 photo' }).click();
   assert.equal(await done(page), '1 photo copied');
   assert.deepEqual(errors, []);

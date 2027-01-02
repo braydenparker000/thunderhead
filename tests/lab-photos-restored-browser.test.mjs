@@ -35,6 +35,9 @@ async function until(page, fn, arg, timeout = 60_000) {
 /** A photo's current edit (the open one's as it is now). */
 const editOf = (page, id) => page.evaluate(async (id) => (await import('/photos/app/doc/match.js')).editOf(id), id);
 const shown = (page, sel) => page.locator(`.ed-screen:not([hidden]) ${sel}`).first();
+/** A tool's room, in the strip's place, and back to the strip (ui/editor/sheet.js). */
+const room = async (page, tab, section) => { await page.evaluate(async ([tab, section]) => { (await import('/photos/ui/editor/sheet.js')).toolEvents.dispatchEvent(new CustomEvent('open', { detail: { tab, section } })); }, [tab, section]); await page.locator('.t2-done:visible').waitFor(); };
+const leave = async (page) => { const d = page.locator('.t2-done:visible'); if (await d.count()) { await d.tap(); await d.waitFor({ state: 'hidden' }); } };
 const sheetAt = (page, h) => page.evaluate(async (h) => (await import('/photos/ui/editor/screen.js')).editorNow().setHeight(h), h);
 /** The editor on a photo (each test can run alone: `--test-name-pattern`). */
 async function inEditor(page, id) {
@@ -63,7 +66,7 @@ test('Match: the Library’s Edit › Match to the first, and the editor’s ⋯
   // the editor: this photo (shot a stop darker) matched to the reference from ⋯
   await openPhoto(page, ids[2]);
   await shown(page, '.t2-bar [aria-label="More"]').tap();
-  await page.locator('.t2-prow', { hasText: 'Copy and match' }).tap();
+  await page.locator('.t2-tb [data-id="copy"]').tap();
   await page.locator('.t2-prow', { hasText: 'Match another photo' }).tap();
   await page.locator('.t2-prow', { hasText: 'DSCF0001.JPG' }).tap();
   await until(page, async () => (await import('/photos/app/doc/open.js')).current()?.edit.light.exposure === 1.5);
@@ -76,14 +79,14 @@ test('White balance: Auto and the eyedropper in Color', opts, async () => {
   const { page } = ed;
   await inEditor(page, ids[2]);
   await shown(page, '#t2-tab-color').tap();
-  await sheetAt(page, 'half');
+  await room(page, 'color', 'wb');
   // (a white of its own first: nothing in this photo is neutral, so Auto goes back to the camera's, and is a step only from another)
   await page.evaluate(async () => (await import('/photos/app/session.js')).setValues({ Temp: 4200, Tint: 12 }, '', 'Warmer'));
   const n0 = (await lastStep(page)).at;
   await shown(page, '.t2-sheet-body .t2-act[aria-label="Auto"]').tap();
   await until(page, async ([n0]) => { const x = (await import('/photos/app/doc/open.js')).history(); return x.at > n0 && /^White balance · Auto/.test(x.items[x.at - 1].label); }, [n0]);
   // the eyedropper: armed, a tap on the photo picks the white there
-  await shown(page, '[title^="Pick white balance from the photo"]').tap();
+  await shown(page, '.t2-sheet-body [aria-label^="Pick white balance from the photo"]').tap();
   await page.waitForSelector('.t2-pick-layer');
   // (on the picture itself, once it lies still: it moves up as the sheet comes, and a tap beside it picks nothing)
   const spot = () => page.evaluate(async () => {
@@ -95,6 +98,7 @@ test('White balance: Auto and the eyedropper in Color', opts, async () => {
   await page.locator('.t2-pick-layer').tap({ position: at });
   await until(page, async () => { const x = (await import('/photos/app/doc/open.js')).history(); return x.items[x.at - 1]?.label === 'White balance Picked'; });
   assert.equal(await page.locator('.t2-pick-layer').count(), 0, 'the picker is put away after its tap');
+  await leave(page);
 });
 
 test('XMP: ⋯ › Presets › Import XMP settings lays a sidecar on as one step; Save XMP sidecar downloads the edit', opts, async () => {
@@ -105,7 +109,7 @@ test('XMP: ⋯ › Presets › Import XMP settings lays a sidecar on as one step
     return X.editToXmp({ ...e, light: { ...e.light, exposure: 1.25, contrast: 20 } }, { doc: false });   // (crs: values only, as Lightroom writes them)
   });
   await shown(page, '.t2-bar [aria-label="More"]').tap();
-  await page.locator('.t2-prow', { hasText: 'Presets' }).tap();
+  await page.locator('.t2-tb [data-id="presets"]').tap();
   const chooser = page.waitForEvent('filechooser');
   await page.locator('.t2-prow', { hasText: 'Import XMP settings' }).tap();
   await (await chooser).setFiles({ name: 'DSCF0003.xmp', mimeType: 'application/rdf+xml', buffer: Buffer.from(xml) });
@@ -114,7 +118,7 @@ test('XMP: ⋯ › Presets › Import XMP settings lays a sidecar on as one step
   assert.equal((await lastStep(page)).label, 'XMP · DSCF0003');
   // and out again: the edit as a file other editors read, with our exact copy inside
   await shown(page, '.t2-bar [aria-label="More"]').tap();
-  await page.locator('.t2-prow', { hasText: 'Presets' }).tap();
+  await page.locator('.t2-tb [data-id="presets"]').tap();
   const dl = page.waitForEvent('download');
   await page.locator('.t2-prow', { hasText: 'Save XMP sidecar' }).tap();
   const file = await dl, text = await (await file.createReadStream()).toArray().then((c) => Buffer.concat(c).toString('utf8'));
@@ -124,13 +128,12 @@ test('XMP: ⋯ › Presets › Import XMP settings lays a sidecar on as one step
 });
 
 test('a slider’s + held steps on (the old dial’s run-on) as one step of history; two taps on the label reset it', opts, async () => {
-  const { page } = ed;
-  await inEditor(page, ids[2]);
-  await shown(page, '#t2-tab-light').tap();
-  await sheetAt(page, 'half');
+  const desk = await openEditor(browser, base, { viewport: { width: 1280, height: 800 }, context: { hasTouch: false, isMobile: false } }), { page } = desk;   // (− and + are a mouse's: a finger has the whole line)
+  const [id] = await addDrawn(page, [{ name: 'DSCF0005.JPG', hue: 40 }]);
+  await openPhoto(page, id);
   const row = shown(page, '.t2-sheet-body .t2-sl[data-path="light.contrast"]'), plus = row.locator('.t2-sl-step[data-by="1"]');
   await row.scrollIntoViewIfNeeded();
-  await row.locator('.t2-sl-label').tap();   // (a list shows − and + on the row in hand alone)
+  await row.hover();
   await plus.waitFor();
   const n0 = (await lastStep(page)).at, v0 = await page.evaluate(async () => (await import('/photos/app/doc/open.js')).get('light.contrast'));
   // (the + is pressed where it has come to rest: the sheet may still be gliding to its height after the scroll)
@@ -143,12 +146,13 @@ test('a slider’s + held steps on (the old dial’s run-on) as one step of hist
   assert.ok(v1 >= v0 + 8 && v1 < 100, `held, it stepped on (${v0} → ${v1})`);
   assert.equal((await lastStep(page)).at, n0 + 1, 'the whole hold is one step');
   // the − key once: one step down
-  await row.locator('.t2-sl-step[data-by="-1"]').tap();
+  await row.locator('.t2-sl-step[data-by="-1"]').click();
   await until(page, async ([v1]) => (await import('/photos/app/doc/open.js')).get('light.contrast') === v1 - 1, [v1]);
   // two taps on the label: back to its start
   const label = row.locator('.t2-sl-label');
   await label.dblclick();
   await until(page, async () => (await import('/photos/app/doc/open.js')).get('light.contrast') === 0);
+  await desk.context.close();
 });
 
 test('the kept view: a photo opened again shows its last edit at once, before the engine has it', opts, async () => {
@@ -208,12 +212,13 @@ test('the fitted photo has no seam: a regular chequer stays regular across the v
   await until(page, async (S) => { const s = await import(S); return s.ready && !s.busy(); }, SESSION);
   evenSquares(await edgesAcross(page), 'Light');
   await shown(page, '#t2-tab-crop').tap();
-  await sheetAt(page, 'half');
-  await shown(page, '.t2-pane[data-tab="crop"] .t2-sec-toggle:has-text("Frame options")').tap();   // (the guides' choice is kept there, closed)
-  await shown(page, '.t2-sheet-body button:text-is("None")').tap();   // (the thirds guides are lines of their own)
+  await room(page, 'crop', 'frame');   // (the guides' choice is kept there)
+  const guides = (/** @type {string} */ k) => shown(page, `.t2-sheet-body [aria-label="Lines over the photo"] .t2-seg-b:text-is("${k}")`).tap();
+  await guides('None');   // (the thirds guides are lines of their own)
   await until(page, async (S) => { const s = await import(S); return s.ready && !s.busy(); }, SESSION);
   evenSquares(await edgesAcross(page), 'Crop');
-  await shown(page, '.t2-sheet-body button:text-is("Thirds")').tap();
+  await guides('Thirds');
+  await leave(page);
 });
 
 test('settings load sweeps the old layers host’s keys (th.layers.host.*), as it did th.editor.shell', opts, async () => {

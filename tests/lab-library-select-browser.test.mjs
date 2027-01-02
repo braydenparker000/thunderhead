@@ -52,7 +52,7 @@ test('select: paint a run, a section, a range; rate, flag, label with Undo; albu
   assert.equal((await rec(page, 'p2')).flag, 'reject');
   // an album made from the selection
   await key(page, 'Add to').click();
-  await page.getByRole('textbox', { name: 'New collection’s name' }).fill('Harbour walk');
+  await page.getByRole('textbox', { name: 'New album’s name' }).fill('Harbour walk');
   await page.getByRole('button', { name: 'Create' }).click();
   await until(page, async () => (await import('/photos/ui/library/collections.js')).list().some((c) => c.name === 'Harbour walk' && c.ids.length === 9));
   // the section's Select: all of the day; again: none of it

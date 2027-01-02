@@ -13,7 +13,7 @@ import { getAt } from './paths.js';
  * @typedef {import('./types.js').OpBody} OpBody @typedef {import('./types.js').Stroke} Stroke */
 
 /** What the owner reads for each kind of mask item. */
-export const NAMES = /** @type {Record<MaskItem['kind'], string>} */ ({ all: 'Everything', brush: 'Brush', linear: 'Linear gradient', radial: 'Radial gradient', luma: 'Luminance', color: 'Color', subject: 'Subject', sky: 'Sky' });
+export const NAMES = /** @type {Record<MaskItem['kind'], string>} */ ({ all: 'Everything', brush: 'Brush', linear: 'Linear gradient', radial: 'Radial gradient', luma: 'Brightness', color: 'Color', subject: 'Subject', sky: 'Sky' });
 /** The next free id with a prefix ('L4', 'I2'). @param {{ id: string }[]} list @param {string} prefix */
 export const nextId = (list, prefix) => `${prefix}${list.reduce((m, x) => Math.max(m, x.id.startsWith(prefix) ? Number(x.id.slice(prefix.length)) || 0 : 0), 0) + 1}`;
 

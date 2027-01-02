@@ -24,8 +24,8 @@ after(async () => { await s?.browser.close(); s?.server.close(); });
 test('the add menu offers Subject and Sky; the networks download into their own cache, sized and removable', opts, async () => {
   const { page } = ed;
   await until(() => page.evaluate(async () => (await import('/photos/ui/layers/store.js')).segmentation()), { message: 'the package was found' });
-  await page.waitForSelector('.ly-tile');   // (no mask yet: the tiles stand in the tab)
-  const words = await page.locator('.ly-tile').allTextContents();
+  await page.waitForSelector('.ly-kinds [data-kind]');   // (no mask yet: the tiles stand in the tab)
+  const words = await page.locator('.ly-kinds [data-kind]').allTextContents();
   assert.ok(words.some((w) => /Subject/.test(w)) && words.some((w) => /Sky/.test(w)), words.join(' | '));
   const r = await page.evaluate(async (SEG) => {
     const seg = await import(SEG), steps = [];
@@ -64,7 +64,7 @@ test('the sky network on WebGPU in the worker agrees with the CPU; the mask is r
 
 test('a Sky layer added from the menu is a frozen raster item, kept beside the photo, drawn by the engine, there after a reload', opts, async () => {
   const { page } = ed;
-  await page.click('.ly-tile[data-kind="sky"]');
+  await page.click('.ly-kinds [data-kind="sky"]');
   const item = await until(() => page.evaluate(async () => {
     const it = (await import('/photos/ui/layers/store.js')).layers().flatMap((l) => l.mask.items).find((m) => m.kind === 'sky');
     return it ? JSON.parse(JSON.stringify(it)) : null;

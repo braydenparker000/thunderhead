@@ -27,6 +27,9 @@ async function tools() {
   await ed.page.waitForSelector('.t2-ed .t2-sl');
   return ed;
 }
+/** A tool's room, in the strip's place, and back to the strip (ui/editor/sheet.js). */
+const room = async (page, tab, section) => { await page.evaluate(async ([tab, section]) => { (await import('/photos/ui/editor/sheet.js')).toolEvents.dispatchEvent(new CustomEvent('open', { detail: { tab, section } })); }, [tab, section]); await page.locator('.t2-done:visible').waitFor(); await page.waitForTimeout(500); };
+const leave = async (page) => { await page.locator('.t2-done:visible').click(); await page.locator('.t2-done').waitFor({ state: 'hidden' }); };
 /** In the page: the picture's hash once the engine rests. */
 const HASH = `async () => { const s = await import('${SESSION}'); for (let i = 0; i < 400 && s.busy(); i++) await new Promise((r) => setTimeout(r, 25)); const im = await s.pixels(); let h = 0x811c9dc5; for (let i = 0; i < im.data.length; i += 7) h = Math.imul(h ^ im.data[i], 0x01000193); return (h >>> 0).toString(36); }`;
 
@@ -82,10 +85,9 @@ test('every slider on every tab moves the picture, and its reset puts it back', 
 test('curves: channels and points move the picture; the editor keeps its points; reset straightens', opts, async () => {
   const { context, page } = await tools();
   const hash = () => page.evaluate(`(${HASH})()`);
-  await page.evaluate(async () => { const s = (await import('/photos/ui/editor/screen.js')).editorNow(); s.route({ tool: 'light' }); s.setHeight('full'); });
+  await page.evaluate(async () => { const s = (await import('/photos/ui/editor/screen.js')).editorNow(); s.route({ tool: 'light' }); });
+  await room(page, 'light', 'curves');
   const sec = page.locator('.t2-sec[data-section="curves"]');
-  if (!(await sec.evaluate((e) => e.classList.contains('open')))) await sec.locator('.t2-sec-toggle').click();
-  await sec.scrollIntoViewIfNeeded();
   const base = await hash();
   const box = await sec.locator('.t2-cv-box').boundingBox();
   // a tap on the line adds a point; a drag moves it by its travel
@@ -121,31 +123,33 @@ test('a grading wheel, copy with the group picker, paste, and the History list',
   const { context, page } = await tools();
   const hash = () => page.evaluate(`(${HASH})()`);
   const deps = (expr) => page.evaluate(`(async () => { const deps = await import('/photos/ui/editor/deps.js'); return ${expr}; })()`);
-  await page.evaluate(async () => { const s = (await import('/photos/ui/editor/screen.js')).editorNow(); s.route({ tool: 'color' }); s.setHeight('full'); });
+  await page.evaluate(async () => { const s = (await import('/photos/ui/editor/screen.js')).editorNow(); s.route({ tool: 'color' }); });
+  await room(page, 'color', 'grading');
   const sec = page.locator('.t2-sec[data-section="grading"]');
-  await sec.locator('.t2-sec-toggle').click(); await sec.scrollIntoViewIfNeeded();
   const base = await hash();
   const disc = await sec.locator('.t2-wh-disc').boundingBox(), cx = disc.x + disc.width / 2, cy = disc.y + disc.height / 2;
   await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx + 50, cy, { steps: 6 }); await page.mouse.up();
   assert.notEqual(await hash(), base, 'the wheel tinted the shadows');
   const sat = await deps(`deps.doc().get('color.grading.shadows.s')`);
-  assert.ok(sat > 40 && sat < 70, `moved by its travel (${sat})`);
+  const all = (50 / (disc.width / 2)) * 100;
+  assert.ok(sat > all * 0.4 && sat < all * 1.15, `moved by its travel (${sat}, ${all.toFixed(0)} at a quick finger's pace)`);
+  await leave(page);
   // copy (Color only) → reset → paste
   await page.locator('.t2-bar-k[aria-label="More"]').click();
-  await page.getByRole('button', { name: /Copy and match/ }).click();
-  await page.getByRole('button', { name: 'Copy', exact: true }).click();
-  await page.getByRole('button', { name: 'None' }).click();
-  await page.locator('.t2-checkrow', { hasText: /^Color$/ }).locator('input').check();
-  await page.getByRole('button', { name: 'Copy', exact: true }).click();
+  await page.locator('.t2-tb [data-id="copy"]').click();
+  const groups = page.locator('.t2-tb.four');
+  for (const b of await groups.locator('[aria-pressed="true"]').all()) { if ((await b.getAttribute('data-id')) !== 'color') await b.click(); }
+  if ((await groups.locator('[data-id="color"]').getAttribute('aria-pressed')) !== 'true') await groups.locator('[data-id="color"]').click();
+  await page.getByRole('button', { name: 'Copy 1', exact: true }).click();
   await deps(`deps.doc().reset(['color.grading.shadows.h', 'color.grading.shadows.s'], 'x')`);
   assert.equal(await deps(`deps.doc().get('color.grading.shadows.s')`), 0);
   await page.keyboard.press('Control+v');
   await waitUntil(async () => (await deps(`deps.doc().get('color.grading.shadows.s')`)) === sat, { message: 'the paste landed' });
   assert.equal(await deps(`deps.doc().get('color.grading.shadows.s')`), sat, 'pasted');
-  // the History list: back to as opened (inside Versions sheet, History tab active by default)
+  // the History, a strip of film: back to as opened
   await page.locator('.t2-bar-k[aria-label="More"]').click();
-  await page.getByRole('button', { name: /Versions/ }).click();
-  await page.locator('.t2-ver-slot .t2-prow').first().click();
+  await page.locator('.t2-tb [data-id="history"]').click();
+  await page.locator('.t2-fs [role=option]').first().click();
   assert.equal(await deps(`deps.doc().get('color.grading.shadows.s')`), 0);
   assert.equal(await hash(), base);
   await context.close();

@@ -78,27 +78,23 @@ test('390×844 real-touch smoke: slider drag, hold-for-Before, pinch+pan+Crop+Ba
   await openPhoto(page, id, 'light');
   await settled(page);
 
-  // 4. Open Looks (tapping active tab toggles peek -> half on 390×844), return to Light and verify sliders still drive pixels
+  // 4. Open Looks, return to Light and verify sliders still drive pixels
   await page.click('#t2-tab-looks');
   await page.waitForSelector('#t2-tab-looks[aria-selected="true"]');
-  await page.click('#t2-tab-looks');
-  await page.waitForSelector('.t2-pane[data-tab="looks"]:not([hidden])');
+  await page.waitForSelector('.t2-peek .t2-subs-list[aria-label="Looks"]');
   await page.click('#t2-mode-edit');   // (Light is one of Edit's own: back where Edit was left)
   await page.waitForSelector('#t2-tab-light[aria-selected="true"]');
-  await page.click('#t2-tab-light');
-  await page.waitForSelector('.t2-pane[data-tab="light"]:not([hidden])');
-  const contrastTrack = page.locator('.t2-pane[data-tab="light"] .t2-sl[data-path="light.contrast"] [role=slider]').first();
+  const contrastTrack = page.locator('.t2-peek .t2-tl[data-path="light.contrast"]');   // (its tile, closed: a finger has it at once)
   await contrastTrack.waitFor({ state: 'visible' });
-  await contrastTrack.scrollIntoViewIfNeeded();
   const cb = await contrastTrack.boundingBox();
-  await swipe(cdp, Array.from({ length: 8 }, (_, i) => [cb.x + cb.width * (0.5 + i * 0.04), cb.y + cb.height / 2]), 20);
+  await swipe(cdp, Array.from({ length: 8 }, (_, i) => [cb.x + cb.width / 2 + i * 11, cb.y + cb.height / 2]), 20);
   await settled(page);
   const contrastVal = await page.evaluate(async (S) => (await import(S)).value('Contrast'), SESSION);
   assert.ok(contrastVal > 10, `Contrast moved after switching through Looks: ${contrastVal}`);
 
   // 5. Paint a brush mask stroke with real touch and confirm layer exists
   await page.click('#t2-tab-layers');
-  await page.waitForSelector('.ly-tile');
+  await page.waitForSelector('.ly-kinds [data-kind]');
   await addLayer(page, 'Brush');
   const pr = await photoRect(page);
   await swipe(cdp, Array.from({ length: 8 }, (_, i) => [pr.left + pr.width * (0.3 + i * 0.05), pr.top + pr.height * 0.5]), 20);

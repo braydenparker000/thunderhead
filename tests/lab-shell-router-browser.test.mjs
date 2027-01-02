@@ -86,7 +86,7 @@ test('the back ladder (§3.3), every rung with the browser\'s Back; no document 
   // compare mode (Y), then Back: edit mode on the same photo
   await page.keyboard.press('y');
   await until(page, () => ((r) => r.current().mode === 'compare')(window.R));
-  assert.ok(await page.isVisible('.vw-cmp-done'));
+  await page.locator('.t2-done:visible').waitFor();   // (the compare's keys stand in the editor's own foot, its Done with them)
   await page.goBack();
   await until(page, () => ((r) => r.current().mode === 'edit')(window.R));
   // a tab is not a rung
@@ -129,7 +129,7 @@ test('the same ladder with the on-screen back; the Home arrow; Escape', opts, as
   await until(page, () => !document.querySelector('.t2-pop-layer'));
   await page.keyboard.press('y');
   await until(page, () => ((r) => r.current().mode === 'compare')(window.R));
-  await page.locator('.vw-cmp-done').tap();
+  await page.locator('.t2-done:visible').tap();
   await until(page, () => ((r) => r.current().mode === 'edit')(window.R));
   await shown(page, '.t2-bar-export').tap();
   await atScreen(page, 'export');

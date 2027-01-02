@@ -33,18 +33,20 @@ export async function tools(o = {}) {
 const rest = (page) => page.evaluate(async (S) => { const s = await import(S); for (let i = 0; i < 400 && s.busy(); i++) await new Promise((r) => setTimeout(r, 25)); await new Promise((r) => setTimeout(r, 120)); }, SESSION);
 const value = (page, name) => page.evaluate(async ([S, n]) => (await import(S)).value(n), [SESSION, name]);
 const steps = (page) => page.evaluate(async (S) => (await import(S)).history().steps.length, SESSION);
-/** The Light tab at half height, its Exposure slider's row box. */
+/** All of Light's controls, its Exposure slider's row box. */
 async function exposureRow(page) {
-  await page.evaluate(async () => (await import('/photos/ui/editor/screen.js')).editorNow().setHeight('half'));
+  await page.evaluate(async () => (await import('/photos/ui/editor/screen.js')).editorNow().setHeight('full'));
   await page.waitForTimeout(500);
   const row = page.locator('.t2-sheet-body .t2-sl[data-path="light.exposure"]');
   await row.scrollIntoViewIfNeeded();
-  return { row, box: /** @type {{ x: number, y: number, width: number, height: number }} */ (await row.boundingBox()) };
+  // (two to a row, but a finger's travel is a whole line's: ui/tools/kit.js)
+  const travel = await row.evaluate((e) => Math.max(300, /** @type {HTMLElement} */ (e.parentElement).clientWidth * 0.9));
+  return { row, travel, box: /** @type {{ x: number, y: number, width: number, height: number }} */ (await row.boundingBox()) };
 }
 
 test('a drag moves Exposure by its travel, as one step, at most a draft frame a display frame', opts, async () => {
   const { context, page, errors } = await tools();
-  const { row, box } = await exposureRow(page);
+  const { row, box, travel } = await exposureRow(page);
   const before = await steps(page);
   // touching the track far right of the thumb does not jump the value
   const y = box.y + box.height - 8, x0 = box.x + box.width * 0.85;
@@ -53,12 +55,11 @@ test('a drag moves Exposure by its travel, as one step, at most a draft frame a 
   await page.mouse.move(x0, y); await page.mouse.down();
   await outlast(page, 60);
   assert.equal(await value(page, 'Exposure'), 0, 'no jump to the touch');
-  // taken as a drag at 3 px (counted from there), then a quarter of the track to the right: a quarter of the range
+  // taken as a drag at 3 px (counted from there), then a quarter of the travel to the right: a quarter of the range
   // (10 EV) is +2.5 EV at a quick finger's full gain and 0.3 of that at a slow one's (slider.js `glide`; the exact gain for
   // a speed is tests/photos-slider-glide.test.mjs's), and how quick these moves are is the machine's
-  const track = await row.locator('.t2-sl-track').boundingBox();
   await page.mouse.move(x0 + 3, y);
-  for (let i = 1; i <= 20; i++) { await page.mouse.move(x0 + 3 + (track.width / 4) * (i / 20), y); }
+  for (let i = 1; i <= 20; i++) { await page.mouse.move(x0 + 3 + (travel / 4) * (i / 20), y); }
   await page.mouse.up();
   await rest(page);
   const v = await value(page, 'Exposure');
@@ -114,14 +115,14 @@ test('the strip at peek: a finger on any tile has it at once and moves it in the
 
 test('an edit made with a slider is kept: back to the Library, opened again, and after a reload', opts, async () => {
   const { context, page, errors } = await tools();
-  const { row, box } = await exposureRow(page);
-  const y = box.y + box.height - 8, x0 = box.x + box.width * 0.5, track = await row.locator('.t2-sl-track').boundingBox();
+  const { row, box, travel } = await exposureRow(page);
+  const y = box.y + box.height - 8, x0 = box.x + box.width * 0.5;
   await page.mouse.move(x0, y); await page.mouse.down();
-  for (let i = 1; i <= 10; i++) await page.mouse.move(x0 + (track.width / 10) * (i / 10), y);
+  for (let i = 1; i <= 10; i++) await page.mouse.move(x0 + (travel / 10) * (i / 10), y);
   await page.mouse.up();
   await rest(page);
   const v = await value(page, 'Exposure');
-  assert.ok(v >= 0.25, `moved, by at least the slow gain of a tenth of the track (${v})`);
+  assert.ok(v >= 0.25, `moved, by at least the slow gain of a tenth of the travel (${v})`);
   const id = await page.evaluate(async (S) => (await import(S)).current().id, SESSION);
   const reopen = async () => {
     await page.waitForSelector(`.lib-tile[data-id="${id}"]`);
@@ -147,17 +148,17 @@ test('an edit made with a slider is kept: back to the Library, opened again, and
 
 test('a slow finger, typing, the ± keys and the keyboard', opts, async () => {
   const { context, page } = await tools();
-  const { row, box } = await exposureRow(page);
-  const track = await row.locator('.t2-sl-track').boundingBox(), y = box.y + box.height - 8, x0 = box.x + box.width * 0.5;
-  // held still first changes nothing now (no fine mode); dragged slowly, a quarter of the track moves 0.3 of it
+  const { row, box, travel } = await exposureRow(page);
+  const y = box.y + box.height - 8, x0 = box.x + box.width * 0.5;
+  // held still first changes nothing now (no fine mode); dragged slowly, a quarter of the travel moves 0.3 of it
   await page.mouse.move(x0, y); await page.mouse.down();
   await outlast(page, 450);   // (longer than the old hold: nothing may change in it)
   assert.equal(await row.locator('.t2-sl-fine').isHidden(), true, 'no fine mode on a hold');
   await page.mouse.move(x0 + 3, y);
-  for (let i = 1; i <= 40; i++) { await page.waitForTimeout(40); await page.mouse.move(x0 + 3 + (track.width / 4) * (i / 40), y); }
+  for (let i = 1; i <= 40; i++) { await page.waitForTimeout(40); await page.mouse.move(x0 + 3 + (travel / 4) * (i / 40), y); }
   await page.mouse.up(); await rest(page);
   const slow = await value(page, 'Exposure');
-  assert.ok(Math.abs(slow - 0.75) < 0.08, `a slow quarter of the track moves 0.3 as far (${slow})`);
+  assert.ok(Math.abs(slow - 0.75) < 0.08, `a slow quarter of the travel moves 0.3 as far (${slow})`);
   // typed: clamped into the range
   await row.locator('.t2-sl-value').click();
   const input = row.locator('input');

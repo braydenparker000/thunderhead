@@ -37,12 +37,14 @@ export async function mountEditor(el, o = {}) {
   const sheetEl = h('div', { class: 't2-sheet' });
   const undo = () => { settle(); const t = deps.doc().undo(); deps.say(t ? `Undid ${t}` : 'Nothing to undo'); if (t) deps.tick('end'); };
   const redo = () => { settle(); const t = deps.doc().redo(); deps.say(t ? `Redid ${t}` : 'Nothing to redo'); if (t) deps.tick('end'); };
+  /** The photo as it was, in place of the one edited (the viewer's before pane when it is there). @param {boolean} on */
+  const before = (on) => { settle(); const v = deps.viewer(); if (v?.holdBefore) v.holdBefore(on); else deps.doc().compare('*', on); root.classList.toggle('comparing', on); corner?.place(); };
   const bar = topbar({
     back: () => deps.back(),
     undo: () => undo(), redo: () => redo(),
     history: () => history(),
     compare: () => compare(),
-    peek: (on) => { settle(); const v = deps.viewer(); if (v?.holdBefore) v.holdBefore(on); else deps.doc().compare('*', on); root.classList.toggle('comparing', on); corner?.place(); },   // (the viewer's before pane when it is there)
+    peek: (on) => before(on),
     histogram: (on) => scopes(on),
     menu: () => openMenu({ viewer: () => vw, compare: () => compare(), closer: () => closer(), view: () => view(), find: () => find(), history: () => history() }),
     exportIt: () => deps.openExport(),
@@ -205,15 +207,20 @@ export async function mountEditor(el, o = {}) {
     if (k === 'r' || k === 'm' || k === 'q') { done(); show(k === 'r' ? 'crop' : k === 'm' ? 'layers' : 'retouch'); return; }
     if (k === 'p' || k === 'x' || k === 'u') { done(); const flag = k === 'p' ? 'pick' : k === 'x' ? 'reject' : 'none'; void deps.markPhoto({ flag }); deps.say(flag === 'pick' ? 'Picked' : flag === 'reject' ? 'Rejected' : 'Unflagged'); return; }
     if (k === 'y' && vw?.toggleCompare) { done(); vw.toggleCompare(); return; }
-    if (e.key === '\\') { done(); if (!e.repeat) peekKey(); return; }
+    if (e.key === '\\') { done(); if (!e.repeat) peekKey(e.timeStamp); return; }
     if (k === 'h') { done(); scopes(); return; }
     if (e.key === '/') { done(); find(); return; }
     if (k === 't') { done(); aim.toggle(); return; }
     if (k === 'f') { done(); bare(!root.classList.contains('bare')); return; }
     if ((k === 'z' || e.key === ' ') && !t.closest('button, [role=slider], [role=tab]')) { done(); void deps.zoomToggle(); return; }
   };
-  /** The backslash key: the photo as it was, while it is down. */
-  const peekKey = () => { const v = deps.viewer(), up = (/** @type {KeyboardEvent} */ e) => { if (e.key !== '\\') return; removeEventListener('keyup', up, true); v?.holdBefore?.(false); }; v?.holdBefore?.(true); addEventListener('keyup', up, true); };
+  /** The backslash key: the photo as it was, while it is down, or after a short press until the next. @param {number} t */
+  const peekKey = (t) => {
+    if (stays) { stays = false; before(false); return; }
+    const up = (/** @type {KeyboardEvent} */ e) => { if (e.key !== '\\') return; removeEventListener('keyup', up, true); stays = e.timeStamp - t < 250; if (!stays) before(false); };
+    before(true); addEventListener('keyup', up, true);
+  };
+  let stays = false;
   document.addEventListener('keydown', keys);
   const onZoom = () => void deps.zoomToggle(), onTab = (/** @type {Event} */ e) => show(/** @type {CustomEvent} */ (e).detail);
   document.addEventListener('tools:zoom', onZoom); document.addEventListener('tools:tab', onTab);

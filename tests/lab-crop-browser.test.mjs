@@ -12,13 +12,14 @@ const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GP
 let env;
 before(async () => { if (!opts.skip) env = await start(); });
 after(async () => { await env?.browser.close(); env?.server.close(); });
-const size = async (page) => { const t = await page.locator('.ly-size span').first().textContent(); const m = /([\d,]+) × ([\d,]+)/.exec(t); return [Number(m[1].replace(/,/g, '')), Number(m[2].replace(/,/g, ''))]; };
+/** The crop's size as the export has it (ui/layers/cropmath.js `outSize`, what the Frame room says). */
+const size = (page) => page.evaluate(async () => { const M = await import('/photos/ui/layers/cropmath.js'), { engine } = await import('/photos/ui/layers/deps.js'), F = await import('/photos/ui/layers/cropframe.js'), [w, h] = engine.uncropped(); return M.outSize(F.geo(), w, h, engine.cell()); });
 
 test('aspect, lock, turn, flip, straighten and a drawn horizon, each one step', opts, async () => {
   const { page, errors, cdp } = await opened(env.browser, env.base, { tab: 'crop' });
   const s0 = await size(page); assert.ok(s0[0] === 1200 && Math.abs(s0[1] - 800) <= 3, `the whole picture, in whole editing-copy pixels (app/shown.js outSize): ${s0}`);
   await shot(page, 'crop-whole');
-  await page.click('.t2-act[aria-label="1:1"]'); await settled(page);
+  await page.click('.ly-shapes [data-shape="1:1"]'); await settled(page);
   let [w, h] = await size(page); assert.equal(w, h, 'square');
   assert.equal((await saved(page)).geo.aspect, '1:1');
   // a corner dragged in: still square
@@ -27,7 +28,7 @@ test('aspect, lock, turn, flip, straighten and a drawn horizon, each one step', 
   await settled(page);
   [w, h] = await size(page); assert.ok(Math.abs(w - h) <= 3 && w < 800, `still square, smaller: ${w} × ${h}`);
   await shot(page, 'crop-square-thirds');
-  await page.click('.t2-act[aria-label="Original"]'); await settled(page);
+  await page.click('.ly-shapes [data-shape="Original"]'); await settled(page);
   // a quarter turn stands it up
   await page.click('[aria-label="Rotate right 90°"]'); await settled(page);
   [w, h] = await size(page); assert.ok(h > w, `upright: ${w} × ${h}`);
@@ -40,11 +41,10 @@ test('aspect, lock, turn, flip, straighten and a drawn horizon, each one step', 
   for (let k = 0; k < 3; k++) assert.ok(Math.abs(l1[k] - r0[k]) < 12, `flipped: left now as the right was ${l1} vs ${r0}`);
   await undo(page); void l0;
   // the ruler: a drag straightens; undo, one step
-  await page.locator('.ly-ruler').scrollIntoViewIfNeeded();
-  const rb = await page.locator('.ly-ruler').boundingBox();
+  const rb = await page.locator('.t2-peek .ly-ang .t2-sl-track').boundingBox();
   await swipe(cdp, Array.from({ length: 10 }, (_, i) => [rb.x + rb.width / 2 + i * 4, rb.y + rb.height / 2]));
   await settled(page);
-  const a = (await saved(page)).geo.angle; assert.ok(a < -2 && a > -5, `straightened by the drag: ${a}`);
+  const a = (await saved(page)).geo.angle; assert.ok(a < -0.5 && a > -3, `straightened by the drag: ${a}`);
   await shot(page, 'crop-straighten');
   await undo(page);
   assert.ok(!(await saved(page)).geo?.angle, 'one step');
@@ -75,7 +75,7 @@ test('earlier masks, spots and a crop draw exactly as before once the new tabs o
   await page.click('#t2-tab-crop'); await settled(page);
   await shot(page, 'landscape-crop');
   await page.click('#t2-tab-layers'); await settled(page);
-  await page.locator('.ly-row').first().click(); await settled(page);
+  await page.locator('.t2-ed .ly-row:visible, .t2-ed .ly-m:visible').first().click(); await settled(page);
   await shot(page, 'landscape-layers');
   const px1 = await sample(page, pts), s1 = await saved(page);
   assert.deepEqual(s1, s0, 'saved as before');
