@@ -80,10 +80,10 @@ test('White balance: Auto and the eyedropper in Color', opts, async () => {
   // (a white of its own first: nothing in this photo is neutral, so Auto goes back to the camera's, and is a step only from another)
   await page.evaluate(async () => (await import('/photos/app/session.js')).setValues({ Temp: 4200, Tint: 12 }, '', 'Warmer'));
   const n0 = (await lastStep(page)).at;
-  await shown(page, '[title="Auto white balance"]').tap();
+  await shown(page, '.t2-sheet-body .t2-act[aria-label="Auto"]').tap();
   await until(page, async ([n0]) => { const x = (await import('/photos/app/doc/open.js')).history(); return x.at > n0 && /^White balance · Auto/.test(x.items[x.at - 1].label); }, [n0]);
   // the eyedropper: armed, a tap on the photo picks the white there
-  await shown(page, '[aria-label^="Pick white balance from the photo"]').tap();
+  await shown(page, '[title^="Pick white balance from the photo"]').tap();
   await page.waitForSelector('.t2-pick-layer');
   // (on the picture itself, once it lies still: it moves up as the sheet comes, and a tap beside it picks nothing)
   const spot = () => page.evaluate(async () => {

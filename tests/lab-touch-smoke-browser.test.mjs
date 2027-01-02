@@ -31,7 +31,7 @@ test('390×844 real-touch smoke: slider drag, hold-for-Before, pinch+pan+Crop+Ba
   await track.scrollIntoViewIfNeeded();
   const tb = await track.boundingBox();
   assert.ok(tb && tb.width > 40, 'Exposure slider visible');
-  await swipe(cdp, Array.from({ length: 10 }, (_, i) => [tb.x + tb.width * (0.5 + i * 0.03), tb.y + tb.height / 2]), 20);
+  await swipe(cdp, Array.from({ length: 10 }, (_, i) => [tb.x + tb.width * 0.5 + i * 11, tb.y + tb.height / 2]), 20);   // (11 px a step whatever the tile's width: a slower finger is a finer one)
   await settled(page);
   const expVal = await page.evaluate(async (S) => (await import(S)).value('Exposure'), SESSION);
   assert.ok(expVal > 0.4, `Exposure moved by touch drag: ${expVal}`);

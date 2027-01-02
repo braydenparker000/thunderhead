@@ -20,8 +20,12 @@ export function target(sheet) {
   let layer = /** @type {HTMLElement | null} */ (null), im = /** @type {ImageData | null} */ (null), stamp = -1;
   const btn = h('button', { type: 'button', class: 't2-aim', 'aria-pressed': 'false', 'aria-label': 'Drag on the photo to change that part', title: 'Drag on the photo' }, icon('target', 24));
   const fits = () => ['light', 'color'].includes(sheet.tab());
-  /** The photo's pixels as shown now (read ahead: a finger does not wait for them). */
-  const look = () => { if (!layer || deps.drafting() || stamp === deps.engine.stamp()) return; stamp = deps.engine.stamp(); void deps.engine.pixels().then((x) => { if (x) im = x; }); };
+  /** The photo's pixels as shown now, read ahead so a finger does not wait for them; one reading at a time (a second one asked for
+   * beside it can come back with nothing), asked again when it does. @type {Promise<ImageData | null> | null} */
+  let reading = null;
+  const read = () => (reading ||= deps.engine.pixels().catch(() => null).then((x) => { reading = null; if (x && layer) { im = x; layer.dataset.ready = ''; } else if (!x) stamp = -1; return x; }));
+  const look = () => { if (!layer || deps.drafting() || stamp === deps.engine.stamp()) return; stamp = deps.engine.stamp(); void read(); };
+  const pixels = async () => { for (let i = 0; i < 3 && layer; i++) { const x = await read(); if (x) return x; } return null; };
   const off = deps.onSession(look);
   const stop = () => { layer?.remove(); layer = null; im = null; stamp = -1; btn.setAttribute('aria-pressed', 'false'); };
 
@@ -33,9 +37,9 @@ export function target(sheet) {
       const mono = bwOn(), by = mixerBy(), bands = bandsAt(rgb);
       if (!bands.length) { deps.say('There is no color there'); return null; }
       const own = bands.map(([b, w]) => { const p = mono ? `color.bw.mix.${b}` : `color.mixer.${b}.${by}`, c = /** @type {any} */ (deps.controlAt(p)); return { b, w, p, c, v: Number(d.get(p)) }; });
-      return { set: (n, g, done) => {
+      return { set: (n, g) => {
         const now = own.map((o) => ({ ...o, to: Math.max(o.c.min, Math.min(o.c.max, Math.round(o.v + n * o.w))) })), words = now.map((o) => `${o.b[0].toUpperCase() + o.b.slice(1)} ${o.c.format(o.to)}`).join('   ');
-        if (done) deps.doc().batch(now.map((o) => /** @type {[string, any]} */ ([o.p, o.to])), words, g); else for (const o of now) deps.doc().input(o.p, o.to, g);
+        deps.doc().batch(now.map((o) => /** @type {[string, any]} */ ([o.p, o.to])), words, g);   // (two colours at once: one change, so one step)
         return words;
       } };
     }
@@ -58,7 +62,7 @@ export function target(sheet) {
     const l = h('div', { class: 't2-aim-layer', role: 'application', 'aria-label': 'Drag up or down on a part of the photo' }, tag);
     layer = l; host.append(l); btn.setAttribute('aria-pressed', 'true'); look();
     deps.say('Drag up or down on any part of the photo');
-    /** @type {null | { id: number, y: number, g: string, w: ReturnType<typeof held>, got: Promise<unknown>, n: number, last: number, raf: number }} */
+    /** @type {null | { id: number, x: number, y: number, y0: number, g: string, w: ReturnType<typeof held>, got: Promise<unknown>, n: number, last: number, raf: number }} */
     let g = null;
     const place = (/** @type {number} */ x, /** @type {number} */ y, /** @type {string} */ words) => {
       const r = l.getBoundingClientRect();
@@ -67,27 +71,29 @@ export function target(sheet) {
       tag.style.transform = `translate(${Math.max(half, Math.min(r.width - half, x - r.left)).toFixed(1)}px, ${Math.max(44, y - r.top - 56).toFixed(1)}px) translate(-50%, -50%)`;
     };
     l.addEventListener('pointerdown', (e) => {
-      if (g || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      if (g) { const q = g; g = null; cancelAnimationFrame(q.raf); tag.hidden = true; void q.got.then(() => deps.doc().drop(q.g)); return; }   // a second finger: not a drag after all, so what it moved goes back
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
       const pt = deps.viewer()?.toPicture?.(e.clientX, e.clientY);
       if (!pt || !(pt.u >= 0 && pt.u <= 1 && pt.v >= 0 && pt.v <= 1)) return;
       const id = gestureId(), take = (/** @type {ImageData | null} */ x) => { if (x) { im = x; me.w = held(colourAt(x, pt.u, pt.v)); } };
-      const me = /** @type {{ id: number, y: number, g: string, w: ReturnType<typeof held>, got: Promise<unknown>, n: number, last: number, raf: number }} */ ({ id: e.pointerId, y: e.clientY, g: id, w: null, n: 0, last: 0, raf: 0, got: Promise.resolve() });
+      const me = /** @type {{ id: number, x: number, y: number, y0: number, g: string, w: ReturnType<typeof held>, got: Promise<unknown>, n: number, last: number, raf: number }} */ ({ id: e.pointerId, x: e.clientX, y: e.clientY, y0: e.clientY, g: id, w: null, n: 0, last: 0, raf: 0, got: Promise.resolve() });
       g = me;
       try { l.setPointerCapture(e.pointerId); } catch { /* still followed */ }
-      if (im) take(im); else me.got = deps.engine.pixels().then(take);   // (the photo's pixels are still being read: the drag counts from where it began)
-      if (me.w) place(e.clientX, e.clientY, me.w.set(0, id, false));
+      if (im) take(im);
+      else me.got = pixels().then((x) => { take(x); if (g === me && me.w) place(me.x, me.y, me.w.set(Math.round(me.n), id, false)); });   // (the key was pressed this moment and the photo is still being read, which waits for a finger to lift: the drag then counts from where it began)
+      if (me.w || !im) place(e.clientX, e.clientY, me.w ? me.w.set(0, id, false) : '…');
     });
     l.addEventListener('pointermove', (e) => {
       if (!g || e.pointerId !== g.id) return;
-      g.n = Math.max(-200, Math.min(200, (g.y - e.clientY) * 0.55 * env.sensitivity()));
-      const at = { x: e.clientX, y: e.clientY };
-      if (!g.raf) g.raf = requestAnimationFrame(() => { if (!g) return; g.raf = 0; const n = Math.round(g.n); if (n !== g.last) { if (n * g.last < 0 || n === 0) env.tick('detent'); g.last = n; } if (g.w) place(at.x, at.y, g.w.set(n, g.g, false)); });
+      g.n = Math.max(-200, Math.min(200, (g.y0 - e.clientY) * 0.55 * env.sensitivity()));
+      g.x = e.clientX; g.y = e.clientY;
+      if (!g.raf) g.raf = requestAnimationFrame(() => { if (!g) return; g.raf = 0; const n = Math.round(g.n); if (n !== g.last) { if (n * g.last < 0 || n === 0) env.tick('detent'); g.last = n; } if (g.w) place(g.x, g.y, g.w.set(n, g.g, false)); });
     });
     const end = (/** @type {PointerEvent} */ e) => {
       if (!g || e.pointerId !== g.id) return;
       const q = g; g = null; cancelAnimationFrame(q.raf); tag.hidden = true;
       const n = Math.round(q.n);
-      void q.got.then(() => { if (!q.w || !layer) return; q.w.set(n, q.g, n !== 0); if (n) env.tick('done'); });
+      void q.got.then(() => { if (!q.w || !layer) return; if (!n) { deps.doc().drop(q.g); return; } q.w.set(n, q.g, true); env.tick('done'); });
     };
     l.addEventListener('pointerup', end); l.addEventListener('pointercancel', end);
   }

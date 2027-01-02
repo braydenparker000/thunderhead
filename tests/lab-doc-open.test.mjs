@@ -46,6 +46,17 @@ test('set: held to its range, one op, an event with its path; a drag is one Undo
   await O.flush(); assert.equal(wrote.docs, 1, 'nothing owed, nothing written');
 });
 
+test('a drag given up: what it changed goes back and the history never had it; an op of another gesture stays', () => {
+  const { heard } = fresh();
+  O.set('light.exposure', 1); const kept = O.history().items.length;
+  for (let i = 1; i <= 5; i++) { t += 16; O.set('light.contrast', i, { gesture: 'drag-9' }); }
+  assert.equal(O.drop('drag-8'), false, 'not its gesture'); assert.equal(O.get('light.contrast'), 5);
+  assert.equal(O.drop('drag-9'), true); assert.equal(O.get('light.contrast'), 0); assert.deepEqual(heard.at(-1).paths, ['light.contrast']);
+  assert.equal(O.history().items.length, kept); assert.equal(O.canRedo(), false, 'nothing to do again');
+  assert.equal(O.drop('drag-9'), false); assert.equal(O.get('light.exposure'), 1);
+  assert.ok(O.undo()); assert.equal(O.drop('drag-9'), false, 'nor with something ahead');
+});
+
 test('white balance: Temp moved by hand is the owner\'s white, one op with its mode; batch and replace are one Undo', () => {
   fresh();
   for (let i = 0; i < 5; i++) { t += 10; O.set('wb.temp', 5000 + i * 100, { gesture: 'wb' }); }

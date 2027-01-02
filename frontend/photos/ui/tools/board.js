@@ -74,7 +74,7 @@ export function boardFor(tab, rows, labels = {}, listen = onRefresh) {
         on: (yes) => {
           if (yes && !s) { s = made(); box.append(s.el); }
           box.classList.toggle('on', yes); face.tabIndex = yes ? -1 : 0;
-          if (s) { s.el.inert = !yes; s.active(yes); }
+          if (s) { s.el.inert = !yes; if (!yes) s.active(false); s.el.classList.toggle('active', yes); }   // (its strip's own mark: a strip out of sight, drawn again with the photo, does not take the row in hand elsewhere)
         },
         destroy: () => s?.destroy(),
       };

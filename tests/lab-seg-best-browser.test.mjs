@@ -76,8 +76,8 @@ test('Remove: a brushed stroke is filled by LaMa, kept as the spot\'s patch, dra
   const { sample, photoRect, swipe, saved, until, settled, shot } = await import('./helpers/layers.mjs');
   const e = await opened(s.browser, s.base, { tab: 'retouch', photo: { name: 'IMG_0302.jpg', w: 900, h: 600 } }), page = e.page;
   await page.evaluate(async (SEG) => { const seg = await import(SEG); await seg.downloadNet(seg.BEST.find((n) => n.id === 'lama')); }, SEG);
-  await page.click('.ly-seg-key:has-text("Remove")');
-  await page.waitForSelector('.ly-seg[aria-label="Remove region"] .ly-seg-key.on:has-text("Brush")');
+  await page.click('.t2-tl[data-key="Remove"] .t2-tl-face');
+  await page.waitForSelector('.t2-tl[data-key="Remove"].lit');
   const r = await photoRect(page), A = [0.3, 0.5], B = [0.5, 0.5], M = [0.4, 0.5], px = (p) => [r.left + r.width * p[0], r.top + r.height * p[1]];
   const [m0] = await sample(page, [M]);
   const a = px(A), b = px(B);

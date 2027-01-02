@@ -168,6 +168,18 @@ function step(fn) {
   s.histories[v.id] = r.history; const before = v.edit; put(r.edit); tell(diff(before, r.edit), r.op, 'undo');
   return true;
 }
+/** A drag given up (a second finger came down): what its gesture had changed goes back, and the history never had it. False
+ * when the last op is not that gesture's. @param {string} gesture */
+export function drop(gesture) {
+  if (!s || !gesture) return false;
+  const v = variant(), h = s.histories[v.id], at = h.at - 1;
+  if (h.at !== h.ops.length || h.ops[at]?.g !== gesture) return false;
+  const r = undoAt(h, v.edit);
+  if (!r) return false;
+  s.histories[v.id] = { ...r.history, ops: h.ops.slice(0, at), checkpoints: Object.fromEntries(Object.entries(h.checkpoints).filter(([k]) => Number(k) <= at)) };
+  const before = v.edit; put(r.edit); tell(diff(before, r.edit), r.op, 'undo');
+  return true;
+}
 export const canUndo = () => !!s && s.histories[variant().id].at > 0;
 export const canRedo = () => !!s && s.histories[variant().id].at < s.histories[variant().id].ops.length;
 /** To the point after the first `i` ops of the History list (0: as opened). @param {number} i */

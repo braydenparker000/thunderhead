@@ -52,7 +52,7 @@ export const GLYPHS = {
   minus: [['S', ln(5.5, 12, 18.5, 12)]], plus: [['S', ln(5.5, 12, 18.5, 12, 12, 5.5, 12, 18.5)]],
   x: [['S', X]], check: [['S', TICK]], pick: [['S', TICK, 2.2]], flag: [['S', TICK, 2.2]], reject: [['S', X, 2.2]],
   // what a photo is, and is given
-  'circle-half': HALVES, columns: HALVES, compare: HALVES, match: HALVES, 'split-v': HALVES,
+  'circle-half': HALVES, compare: HALVES, columns: [['S', box(2.5, 5, 8.2, 14, 2.4)], ['s', box(13.3, 5, 8.2, 14, 2.4)]], match: HALVES, 'split-v': HALVES,
   'split-h': [['S', bend([[4.5, 10], [4.5, 3], [19.5, 3], [19.5, 10]], false, 2.8) + bend([[4.5, 14], [4.5, 21], [19.5, 21], [19.5, 14]], false, 2.8)], ['s', ln(2, 12, 22, 12)]],
   beside: [['S', box(2.5, 6, 8.5, 12, 2.2)], ['s', box(13, 6, 8.5, 12, 2.2)]],
   'chart-bar': [['S', bend([[2.5, 20], [6, 18.5], [9, 5], [12, 11.5], [15, 8.5], [18.5, 18.5], [21.5, 20]], false, 1.8)], ['s', ln(2.5, 20, 21.5, 20)]],

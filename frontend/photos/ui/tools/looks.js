@@ -20,7 +20,7 @@ import { note, onRefresh } from './kit.js';
 
 const FAV = 't2.looks.fav';
 const favs = () => { try { return new Set(/** @type {string[]} */ (JSON.parse(localStorage.getItem(FAV) || '[]'))); } catch { return new Set(); } };
-const star = (/** @type {string} */ id) => { const f = favs(); if (f.has(id)) f.delete(id); else f.add(id); try { localStorage.setItem(FAV, JSON.stringify([...f])); } catch { /* not kept */ } lists.forEach((l) => l()); };
+const star = (/** @type {string} */ id) => { const f = favs(); if (f.has(id)) f.delete(id); else f.add(id); try { localStorage.setItem(FAV, JSON.stringify([...f])); } catch { /* not kept */ } for (const l of lists) l(); };
 /** @typedef {'profiles' | 'recipes' | 'styles' | 'luts'} Kind */
 const KINDS = /** @type {[Kind, string][]} */ ([['profiles', 'Profiles'], ['recipes', 'Recipes'], ['styles', 'Styles'], ['luts', 'LUTs']]);
 let show = 'all', what = /** @type {Kind} */ ('profiles');
@@ -28,7 +28,7 @@ const lists = /** @type {Set<() => void>} */ (new Set());
 /** The kinds this photo has a use for: a JPEG's colours are already the camera's, so no profiles and none of their recipes. */
 const kinds = () => KINDS.filter(([k]) => deps.photo()?.kind !== 'jpeg' || k === 'styles' || k === 'luts');
 const at = () => (kinds().some(([k]) => k === what) ? what : kinds()[0][0]);
-const tell = () => { lists.forEach((l) => l()); };
+const tell = () => { for (const l of lists) l(); };
 /** Another kind in sight, in the sheet's every height. @param {Kind} k */
 const turnTo = (k) => { if (k === what) return; what = k; toolEvents.dispatchEvent(new Event('refresh')); tell(); };
 /** The groups a style puts on with a tap: what a look is, never the photo's own (its white balance, lens, crop, layers, spots). */

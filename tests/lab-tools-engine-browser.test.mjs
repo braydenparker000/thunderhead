@@ -102,7 +102,7 @@ test('curves: channels and points move the picture; the editor keeps its points;
   const pts = await page.evaluate(async () => (await import('/photos/ui/editor/deps.js')).doc().get('curves.rgb'));
   assert.equal(pts.length, 3); assert.ok(pts[1][1] > 0.55, `the point went up (${pts[1][1]})`);
   // the selected point's output, typed
-  const out = sec.locator('input[aria-label="Output"]');
+  const out = sec.locator('input[aria-label="Out"]');
   await out.fill('200'); await out.press('Enter');
   const curveRgb = () => page.evaluate(async () => (await import('/photos/ui/editor/deps.js')).doc().get('curves.rgb'));
   await waitUntil(async () => Math.abs((await curveRgb())[1][1] * 255 - 200) < 0.6, { message: 'the typed output reached the curve' });

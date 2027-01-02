@@ -64,7 +64,8 @@
 .t2-tl .t2-sl-head{display:grid;grid-template-columns:1fr auto;align-content:center;padding:0 11px 0 13px;gap:3px 0}
 .t2-tl .t2-sl-label{grid-row:1;height:18px;font-size:16px;overflow:visible;color:var(--ed-ink-key)}
 .t2-tl .t2-sl-num{grid-row:2;margin:0;justify-self:start}
-.t2-tl .t2-sl-value{min-width:44px;height:32px;padding:0;justify-content:start;font-size:32px;line-height:32px;color:var(--ed-ink-on)}
+.t2-tl .t2-sl-value::before{content:'';position:absolute;inset:-6px -12px -12px -13px}
+.t2-tl .t2-sl-value{position:relative;min-width:44px;height:32px;padding:0;justify-content:start;font-size:32px;line-height:32px;color:var(--ed-ink-on)}
 .t2-tl .t2-sl-step{display:none}
 .t2-tl .t2-sl-sign{grid-column:2;grid-row:1/3;align-self:start;margin:0}
 .t2-tl .t2-sl-fine{position:absolute;right:11px;bottom:9px}

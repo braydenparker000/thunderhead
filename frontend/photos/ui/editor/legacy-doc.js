@@ -12,7 +12,7 @@
  *   get: (path: string) => any, startOf: (path: string) => any, shotOf: (path: string) => number | undefined, edited: (path: string) => boolean,
  *   renders: (path: string) => boolean,
  *   input: (path: string, v: any, gesture: string) => void, commit: (path: string, v: any, gesture: string, label?: string) => void,
- *   batch: (pairs: [string, any][], label: string, gesture?: string) => void, reset: (paths: string[], label: string) => void,
+ *   batch: (pairs: [string, any][], label: string, gesture?: string) => void, drop: (gesture: string) => unknown, reset: (paths: string[], label: string) => void,
  *   compare: (paths: string[] | '*', on: boolean) => void,
  *   edit: () => any, replace: (edit: any, label: string, gesture?: string) => void,
  *   undo: () => string, redo: () => string, canUndo: () => boolean, canRedo: () => boolean,
@@ -135,6 +135,7 @@ export function sessionDoc(S, legacy, schema, doc) {
     renders: (p) => !MIRRORS.has(p) && (!!NAME[p] || !!curveCh(p) || ['wb.mode', 'look.profile', 'look.lut.id', 'curves'].includes(p)),
     input: (p, v) => write(p, v),
     commit: (p, v) => write(p, v),
+    drop: () => false,
     batch: (pairs, name) => {
       const c = cur();
       if (!c) return;

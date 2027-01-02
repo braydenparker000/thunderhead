@@ -47,10 +47,13 @@ test('390 × 844: nothing clipped, every target 44 px or more, the five tools an
         if (!el.checkVisibility() || el.closest('.t2-sel-list[hidden]') || /\bvw-/.test(el.className)) continue;   // (the viewer's own keys are WP10's)
         const b = el.getBoundingClientRect();
         if (b.width === 0) continue;
-        const whole = el.matches('[role=slider]') ? el.closest('.t2-sl') : el.matches('[type=checkbox]') ? el.closest('label') : null;   // (a slider is touched on its whole row, a tick on its words)
+        const whole = el.matches('[role=slider]') ? el.closest('.t2-sl') : el.matches('[type=checkbox]') ? el.closest('label') : el.matches('.t2-tl .t2-sl-label') ? el.closest('.t2-tl') : null;   // (a slider is touched on its whole row, a tick on its words, a tile of the strip anywhere)
         const box = whole ? whole.getBoundingClientRect() : b;
-        if (box.height < 43.5 || box.width < 43.5) out.small.push(`${el.className || el.tagName} ${el.getAttribute('aria-label') || el.textContent.trim().slice(0, 20)} ${Math.round(box.width)}×${Math.round(box.height)}`);
-        const inStrip = el.closest('.t2-chips, .t2-strip, .t2-bands, .ly-chips');   // (rows that scroll sideways on purpose)
+        // (a key drawn smaller than its touch area, as the red Export one: what counts is how far about its middle a finger still has it)
+        const cx = box.x + box.width / 2, cy = box.y + box.height / 2, run = (/** @type {number} */ dx, /** @type {number} */ dy) => { let n = 0; while (n < 60 && el.contains(document.elementFromPoint(cx + dx * (n + 1), cy + dy * (n + 1)))) n++; return n; };
+        const has = () => run(1, 0) + run(-1, 0) >= 43 && run(0, 1) + run(0, -1) >= 43;
+        if ((box.height < 43.5 || box.width < 43.5) && !has()) out.small.push(`${el.className || el.tagName} ${el.getAttribute('aria-label') || el.textContent.trim().slice(0, 20)} ${Math.round(box.width)}×${Math.round(box.height)}`);
+        const inStrip = el.closest('.t2-chips, .t2-strip, .t2-bands, .ly-chips, .t2-acts.scroll, .t2-shelf');   // (rows that scroll sideways on purpose)
         if (!inStrip && (b.right > W + 0.5 || b.left < -0.5)) out.clipped.push(`${el.className} ${Math.round(b.left)}..${Math.round(b.right)}`);
       }
       return out;

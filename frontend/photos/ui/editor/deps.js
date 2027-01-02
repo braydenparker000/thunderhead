@@ -112,7 +112,7 @@ function docOfOpen() {
     renders: (p) => offered(p) && !UNDRAWN.has(p) && !(SENSOR_ONLY.has(p) && !!S?.current()?.plain),   // (a layer's Noise draws from 2026-12-02: finish.js, at 100 % and in the export)
     edited: (p) => { const a = get(p), b = startOf(p); return typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) > 1e-6 : JSON.stringify(a ?? null) !== JSON.stringify(b ?? null) && !(p.startsWith('curves') && !a); },
     input: (p, v, g) => put(p, v, g), commit: (p, v, g, label) => put(p, v, g, label),
-    batch: (pairs, label, g) => O.batch(pairs, label, 'ui', g ? { gesture: g } : {}),
+    batch: (pairs, label, g) => O.batch(pairs, label, 'ui', g ? { gesture: g } : {}), drop: (g) => O.drop(g),
     reset: (paths, label) => {
       const pairs = /** @type {[string, any][]} */ (paths.filter((p) => p !== 'wb.temp' && p !== 'wb.tint').map((p) => [p, O.startOf(p)]));
       if (paths.some((p) => p === 'wb.temp' || p === 'wb.tint')) pairs.push(['wb', { ...O.get('wb'), mode: 'shot', temp: S.shotWb()[0], tint: S.shotWb()[1] }]);
